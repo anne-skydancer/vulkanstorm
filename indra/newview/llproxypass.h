@@ -4,7 +4,7 @@
 #include "llproxyapi.h"
 #include "llproxygeometry.h"
 #include "llproxygl.h"
-#include "../../experiments/llrender/proof/generated/proxy_caster.inl"
+#include "llproxyshaders.inl"
 
 namespace llproxy
 {

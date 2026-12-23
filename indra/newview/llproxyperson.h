@@ -183,7 +183,7 @@ inline bool unit(V v, V& result)
     return true;
 }
 
-// Closed shells mirror experiments/llrender/proof/coverage_person.py.
+// Closed shells mirror the coverage_person.py proof kept under the tag archive/llrender-redesign/2026-12-23.
 // Keep winding and vertex order deterministic so every pose can share indices.
 struct Shape
 {

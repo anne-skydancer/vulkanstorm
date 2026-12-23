@@ -292,6 +292,78 @@ float sampleDirectionalShadow(vec3 pos, vec3 norm, vec2 pos_screen)
 // blockers' distance (PCSS, RTR4 7.6), on bilinear gathers of the light's tile at a fixed disc of offsets in the
 // tile's own uv (no screen, frame or pixel term: the value of a receiver depends on its one tile, or its one cell of a wide lamp, alone).
 
+#ifdef PROXY_LAMP
+uniform usampler2DArray proxyMap_0;
+
+float saturate_0(float x_0)
+{
+    return clamp(x_0, 0.0, 1.0);
+}
+
+vec4 proxyWeights_0(float t_0)
+{
+    float s_0 = 1.0 - t_0;
+    return vec4(s_0 * s_0 * s_0, 4.0 - 6.0 * t_0 * t_0 + 3.0 * t_0 * t_0 * t_0, 4.0 - 6.0 * s_0 * s_0 + 3.0 * s_0 * s_0 * s_0, t_0 * t_0 * t_0) / 6.0;
+}
+
+float proxyQuad_0(uvec4 taps_0, vec2 wx_0, vec2 wy_0, float axial_0, float farZ_0)
+{
+    uvec4 p_0 = taps_0.wzxy;
+    float _S1 = max(0.01200000010430813, farZ_0 / 4095.0);
+    vec4 _S2 = vec4(_S1);
+    vec4 _S3 = vec4(_S1 + 0.03500000014901161);
+    return dot(vec4((p_0 >> 24) & 15U) * smoothstep(_S2, _S3, axial_0 - vec4(p_0 & 4095U) * (farZ_0 / 4095.0)) + vec4(p_0 >> 28) * smoothstep(_S2, _S3, axial_0 - vec4((p_0 >> 12) & 4095U) * (farZ_0 / 4095.0)), wx_0.xyxy * wy_0.xxyy) * 0.125;
+}
+
+float gentleOnset_0(float shadow_0)
+{
+    float t_1 = saturate_0(shadow_0 * 8.0);
+    return shadow_0 * t_1 * (2.0 - t_1);
+}
+
+float proxyVisibility_0(vec2 pixel_0, int face_0, float axial_1, float farZ_1)
+{
+    vec2 base_0 = floor(pixel_0);
+    vec4 x_1 = proxyWeights_0(pixel_0.x - base_0.x);
+    vec4 y_0 = proxyWeights_0(pixel_0.y - base_0.y);
+    float _S4 = float(face_0);
+    uvec4 _S5 = (textureGather((proxyMap_0), (vec3(base_0 / 544.0, _S4)), (0)));
+    vec2 _S6 = x_1.xy;
+    vec2 _S7 = y_0.xy;
+    float a_0 = proxyQuad_0(_S5, _S6, _S7, axial_1, farZ_1);
+    uvec4 _S8 = (textureGather((proxyMap_0), (vec3((base_0 + vec2(2.0, 0.0)) / 544.0, _S4)), (0)));
+    vec2 _S9 = x_1.zw;
+    float b_0 = proxyQuad_0(_S8, _S9, _S7, axial_1, farZ_1);
+    uvec4 _S10 = (textureGather((proxyMap_0), (vec3((base_0 + vec2(0.0, 2.0)) / 544.0, _S4)), (0)));
+    vec2 _S11 = y_0.zw;
+    float c_0 = proxyQuad_0(_S10, _S6, _S11, axial_1, farZ_1);
+    uvec4 _S12 = (textureGather((proxyMap_0), (vec3((base_0 + 2.0) / 544.0, _S4)), (0)));
+    return 1.0 - gentleOnset_0(saturate_0(a_0 + b_0 + c_0 + proxyQuad_0(_S12, _S9, _S11, axial_1, farZ_1)));
+}
+
+
+uniform ivec4 proxyBounds[6];
+uniform float proxyFar;
+float proxyLookup(vec2 pixel, int face, float axial)
+{
+    if (proxyFar <= 0.0) return 1.0;
+    ivec4 bounds = proxyBounds[face];
+    if (bounds.z == 0 || any(lessThan(pixel,vec2(bounds.xy))) ||
+        any(greaterThanEqual(pixel,vec2(bounds.zw)))) return 1.0;
+    return proxyVisibility_0(pixel, face, axial, proxyFar);
+}
+
+vec2 solidSlope_0(vec2 raw_0, float cosine_0)
+{
+    return raw_0 * smoothstep(0.0, 0.04500000178813934, cosine_0);
+}
+
+float solidLimit_0(vec2 slope_0, float radius_0, float width_0, float zTex_0, float original_0)
+{
+    return max(original_0, min(length(slope_0) / width_0, 24.0 * zTex_0) * (radius_0 + 1.41421401500701904));
+}
+
+#endif
 uniform sampler2D proj_shadow_atlas;  // the pool's live atlas (D32F, depth as is: no compare, NEAREST, CLAMP_TO_EDGE)
 uniform mat4 proj_shadow_matrix;      // view space -> this light's tile, [0,1]^3 (of the pose the tile was drawn with)
 uniform vec4 proj_shadow_tile;        // atlas texel origin x, y; tile size N (texels); 1 / atlas size (a wide lamp: 0, 0, 0, 1 / atlas: its cells carry the rects)
@@ -441,7 +513,11 @@ float stSpotFilterTile(vec4 tile, vec3 c, vec2 g, float z_bias, float z_tex, vec
     vec2 res = vec2(tile.z);
     // the search: any blocker between the near plane (z = 0) and the receiver, widened slightly over the filter floor
     vec2 rs = clamp(max(pen * c.z, vec2(ST_SPOT_KERNEL_MIN + 1.0)), vec2(ST_SPOT_KERNEL_MIN), kmax);
+#ifdef PROXY_LAMP
+    float rp_max = solidLimit_0(g, max(rs.x, rs.y), tile.z, z_tex, z_tex * max(SHADOW_PLANE_BIAS_MAX_TEXELS, ST_SPOT_PLANE_SLOPE * (max(rs.x, rs.y) + 1.0)));
+#else
     float rp_max = z_tex * max(SHADOW_PLANE_BIAS_MAX_TEXELS, ST_SPOT_PLANE_SLOPE * (max(rs.x, rs.y) + 1.0));
+#endif
     // the filter's radius never exceeds the search's (the nearest blocker's depth is >= 0), so the search radius bounds every tap;
     // one texel of margin covers the rounding of uv * res per tap
     vec2 tc = c.xy * res - 0.5;
@@ -678,10 +754,18 @@ vec3 sampleProjectorCubeShadowRGB(vec3 pos_px, vec3 norm, vec2 pos_screen, float
     vec3 nl = mat3(proj_shadow_matrix) * ng;
     vec3 nf = stCubeFaceNormal(nl, face);
     float denom = nf.x * u_ndc.x + nf.y * u_ndc.y + nf.z;
+#ifdef PROXY_LAMP
+    vec2 grad = vec2(0.0), planeSlope = vec2(0.0);
+#else
     vec2 grad = vec2(0.0);
+#endif
     if (abs(denom) > 1.0e-4)
     {
+#ifdef PROXY_LAMP
+        planeSlope = clamp(vec2(-nf.x, -nf.y) * (2.0 * c1 * nc / (ni * fp.z * denom)), vec2(-1.0e4), vec2(1.0e4)); grad = planeSlope
+#else
         grad = clamp(vec2(-nf.x, -nf.y) * (2.0 * c1 * nc / (ni * fp.z * denom)), vec2(-1.0e4), vec2(1.0e4))
+#endif
              * smoothstep(0.05, 0.30, ndotl_g);
     }
 
@@ -690,8 +774,14 @@ vec3 sampleProjectorCubeShadowRGB(vec3 pos_px, vec3 norm, vec2 pos_screen, float
     vec2 pen = (0.5 / c1) * proj_shadow_light_size * vec2(kn);
     vec2 kmax = clamp(ST_SPOT_RADIUS_MAX_M * vec2(kn) / fp.z, vec2(ST_SPOT_KERNEL_MIN), vec2(ST_SPOT_KERNEL_TEXELS_MAX));
     float z_bias = SHADOW_BIAS_TEXELS * z_tex;
+#ifdef PROXY_LAMP
+    float sh = stSpotFilterTile(tile, vec3(uv_tile, z_face), solidSlope_0(planeSlope, ndotl_g), z_bias, z_tex, pen, kmax);
+    sh *= proxyLookup(271.5 + 256.0 * u_ndc, face, fp.z);
+if (sh > 0.05)
+#else
     float sh = stSpotFilterTile(tile, vec3(uv_tile, z_face), grad, z_bias, z_tex, pen, kmax);
     if (sh > 0.05)
+#endif
     {
         sh *= stContactShadow(pos_px, ng, light_dir, length(proj_shadow_origin - pos_px));
     }
@@ -763,10 +853,20 @@ vec3 sampleProjectorShadowRGB(vec3 pos, vec3 norm, vec2 pos_screen)
     vec2 light = proj_shadow_light_size;
     vec2 pen = (0.5 / sp.c1) * light * sp.k * res;
     vec2 kmax = clamp(ST_SPOT_RADIUS_MAX_M * sp.k * res / s0.w, vec2(ST_SPOT_KERNEL_MIN), vec2(ST_SPOT_KERNEL_TEXELS_MAX));
+#ifdef PROXY_LAMP
+    vec2 planeSlope = (stSpotGradient(m, pos, ng, c) / tscale); vec2 grad = planeSlope * smoothstep(0.05, 0.30, ndotl_g);
+#else
     vec2 grad = (stSpotGradient(m, pos, ng, c) / tscale) * smoothstep(0.05, 0.30, ndotl_g);
+#endif
     float z_bias = SHADOW_BIAS_TEXELS * z_tex;
+#ifdef PROXY_LAMP
+    float shadow = stSpotFilterTile(tile, c_tile, solidSlope_0(planeSlope, ndotl_g), z_bias, z_tex, pen, kmax);
+    shadow *= proxyLookup(15.5 + 512.0 * c.xy, 0, s0.w);
+if (shadow > 0.05)
+#else
     float shadow = stSpotFilterTile(tile, c_tile, grad, z_bias, z_tex, pen, kmax);
     if (shadow > 0.05)
+#endif
     {
         shadow *= stContactShadow(pos_px, ng, light_dir, length(proj_shadow_origin - pos_px));
     }

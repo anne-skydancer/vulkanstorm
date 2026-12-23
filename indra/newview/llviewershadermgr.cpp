@@ -33,8 +33,6 @@
 #include "llshadowmethod.h" // <Vulkanstorm/> shadow method
 #include "llviewershadermgr.h"
 #include "llproxyapi.h"
-#include "../../experiments/llrender/proof/generated/proxy_caster.inl"
-#include "../../experiments/llrender/proof/generated/grid_plane.inl"
 #include "lllocalshadows.h"
 #include "llshadowcascadefit.h" // <Vulkanstorm/> S2 constants
 
@@ -431,60 +429,12 @@ namespace
 {
 constexpr char proxyKey[]="deferred/proxyShadow.frag";
 
-bool gridReceiver()
-{
-    return llproxy::enabled();
-}
-
-// Specialise a private shader object. The shared util and on-disk files
-// remain identical for every other program, including the sun and Legacy.
-GLuint proxyFragment(GLuint base)
-{
-    using namespace llproxy::source;
-    GLint length=0;
-    glGetShaderiv(base,GL_SHADER_SOURCE_LENGTH,&length);
-    if (length<=1) return 0;
-    std::string src(length,'\0');
-    glGetShaderSource(base,length,&length,src.data());
-    src.resize(length);
-    auto add=[&](const char* needle,const char* text) {
-        const auto at=src.find(needle);
-        if (at==std::string::npos || src.find(needle,at+1)!=std::string::npos) return false;
-        src.insert(at,text);
-        return true;
-    };
-    if (!add(declarationsAt,declarations) || !add(cubeAt,cube) ||
-        !add(narrowAt,llproxy::source::narrow)) return 0;
-    if (gridReceiver())
-    {
-        for (const auto& edit : llproxy::grid::edits)
-        {
-            const auto at=src.find(edit.match);
-            if (at==std::string::npos || src.find(edit.match,at+1)!=std::string::npos) return 0;
-            src.replace(at,std::char_traits<char>::length(edit.match),edit.replacement);
-        }
-    }
-    GLuint object=glCreateShader(GL_FRAGMENT_SHADER);
-    const char* text=src.c_str();
-    glShaderSource(object,1,&text,nullptr);
-    glCompileShader(object);
-    GLint compiled=0;
-    glGetShaderiv(object,GL_COMPILE_STATUS,&compiled);
-    if (compiled) return object;
-    char reason[2048]{};
-    glGetShaderInfoLog(object,sizeof(reason),nullptr,reason);
-    LL_WARNS("Shader") << "ProxyReceiverV1 compile failed " << reason << LL_ENDL;
-    glDeleteShader(object);
-    return 0;
-}
-
 template<typename Objects>
 bool createLamp(LLGLSLShader& light,Objects& objects)
 {
     if (!use_projector_shadow_pool()) return light.createShader();
     if (!objects.count(proxyKey)) return false;
-    light.addPermutation(std::string("PROXY_LAMP_")+llproxy::source::version,"1");
-    if (gridReceiver()) light.addPermutation(std::string("GRID_PLANE_")+llproxy::grid::version,"1");
+    light.addPermutation("PROXY_LAMP","1"); // the program cache key keeps the lamp programs apart from the plain form
     std::swap(objects.at(STOCHASTIC_SHADOW_UTIL),objects.at(proxyKey));
     const bool success=light.createShader();
     std::swap(objects.at(STOCHASTIC_SHADOW_UTIL),objects.at(proxyKey));
@@ -496,8 +446,7 @@ bool createLamp(LLGLSLShader& light,Objects& objects)
     glProgramUniform1i(p,sampler,23);
     glProgramUniform1f(p,range,0.f);
     LL_INFOS("Shader") << "ProxyReceiverV1 ready " << light.mName << LL_ENDL;
-    if (gridReceiver()) LL_INFOS("Shader") << "GridPlaneV1 ready " << light.mName
-        << " " << llproxy::grid::version << LL_ENDL;
+    LL_INFOS("Shader") << "GridPlaneV1 ready " << light.mName << LL_ENDL;
     return true;
 }
 }
@@ -1312,16 +1261,24 @@ std::string LLViewerShaderMgr::loadBasicShaders()
         }
         mFragmentShaderObjects[STOCHASTIC_SHADOW_COMMON_DEPTH_KEY] = with_depth;
         mFragmentShaderObjects[STOCHASTIC_SHADOW_COMMON_KEY] = no_depth;
+        if (use_projector_shadow_pool())
+        {
+            // the same file compiled with the lamp lookups (PROXY_LAMP), kept for the three lamp programs (createLamp)
+            std::map<std::string, std::string> lamp_attribs = common_attribs;
+            lamp_attribs["PROXY_LAMP"] = "1";
+            const GLuint lamp = loadShaderFile(STOCHASTIC_SHADOW_UTIL, level, GL_FRAGMENT_SHADER, &lamp_attribs, -1);
+            if (lamp == 0)
+            {
+                LL_WARNS("Shader") << "Failed to load fragment shader " << STOCHASTIC_SHADOW_UTIL << " with PROXY_LAMP" << LL_ENDL;
+                return proxyKey;
+            }
+            mFragmentShaderObjects.erase(STOCHASTIC_SHADOW_UTIL);
+            mFragmentShaderObjects[proxyKey] = lamp;
+        }
         if (loadShaderFile(STOCHASTIC_SHADOW_UTIL, level, GL_FRAGMENT_SHADER, &common_attribs, -1) == 0)
         {
             LL_WARNS("Shader") << "Failed to load fragment shader " << STOCHASTIC_SHADOW_UTIL << LL_ENDL;
             return STOCHASTIC_SHADOW_UTIL;
-        }
-        if (use_projector_shadow_pool())
-        {
-            const GLuint object=proxyFragment(mFragmentShaderObjects.at(STOCHASTIC_SHADOW_UTIL));
-            if (!object) return proxyKey;
-            mFragmentShaderObjects[proxyKey]=object;
         }
     }
     // </Vulkanstorm>
