@@ -149,7 +149,7 @@ namespace tut
         LLExperienceCache::instance().get(id, slot());
         ensure_equals("not cached: no call yet", mCalls, 0);
 
-        int in_coro = callsInCoroutine([id]() { LLExperienceCache::instance().insert(experience(id)); });
+        int in_coro = callsInCoroutine([id]() { LLExperienceCache::instance().insert(experiencecache_data::experience(id)); });
         ensure_equals("not called inside the coroutine", in_coro, 0);
         ensure("the cache row is stored at once", LLExperienceCache::instance().get(id).has(LLExperienceCache::NAME));
 
@@ -208,7 +208,7 @@ namespace tut
         const LLUUID id("8a3b6a0e-6b1f-4d5e-9e3c-1a2b3c4d5e04");
 
         LLExperienceCache::instance().get(id, slot());
-        int in_coro = callsInCoroutine([id]() { LLExperienceCache::instance().insert(experience(id)); });
+        int in_coro = callsInCoroutine([id]() { LLExperienceCache::instance().insert(experiencecache_data::experience(id)); });
         ensure_equals("called inside the coroutine", in_coro, 1);
     }
 
@@ -245,7 +245,7 @@ namespace tut
         const LLUUID id("8a3b6a0e-6b1f-4d5e-9e3c-1a2b3c4d5e05");
 
         LLExperienceCache::instance().get(id, slot());
-        int in_coro = callsInCoroutine([id]() { LLExperienceCache::instance().insert(experience(id)); });
+        int in_coro = callsInCoroutine([id]() { LLExperienceCache::instance().insert(experiencecache_data::experience(id)); });
         ensure_equals("not called inside the coroutine", in_coro, 0);
 
         LLExperienceCache::deleteSingleton();
