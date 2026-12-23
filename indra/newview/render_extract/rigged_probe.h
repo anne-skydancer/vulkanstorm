@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 #include "llriggedrevision.h"
-#include "llshadowranges.h"
+#include "../llshadowranges.h"
 #include "llvertexbuffer.h"
 
 namespace render_extract
