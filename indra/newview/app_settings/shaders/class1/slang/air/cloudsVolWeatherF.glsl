@@ -54,7 +54,7 @@ void main()
     float detail_0 = noiseAt_0(fine_0 + cvw_density2.xy);
     float shape_0 = noiseAt_0(coarse_0 + (cvw_density1.xy + warp_0 * 0.20000000298023224)) - 0.5 + (detail_0 - 0.5) * cvw_density2.z;
     float cover_1 = smoothstep(-0.05000000074505806, 0.44999998807907104, shape_0 + 2.0 * (cvw_sky.x - 0.25) * (1.0 - _S4 * _S4));
-    float sheet_0 = clamp((smoothstep(0.0, 1.0, clamp((cvw_sky.x - 0.10000000149011612) / 0.56000000238418579, 0.0, 1.0)) - 0.5) * 2.0, 0.0, 1.0);
+    float sheet_0 = clamp((smoothstep(0.0, 1.0, clamp((cvw_sky.x - 0.10000000149011612) / 0.75, 0.0, 1.0)) - 0.5) * 2.0, 0.0, 1.0);
     vec2 cells_0 = uv_1 * cvw_growth.w;
     vec2 tiled_0 = uv_1 * cvw_sky.w;
     float g_0 = cvw_cover.w;

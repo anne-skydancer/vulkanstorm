@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Pair sky, cloud and water Slang outputs with the original GL programs on Windows."""
 import ctypes as C
+from hashlib import sha256
 from pathlib import Path
 import sys
 import tempfile
@@ -20,8 +21,22 @@ BASE = ('#version 420\n#define FRAGMENT_SHADER 1\n#define GBUFFER_FLAG_SKIP_ATMO
         '#define GBUFFER_FLAG_HAS_HDRI 1.0\n')
 
 
+# Original M5 colour and density controls at 4d99fb833b3. The pre-M5
+# fallback in the viewer intentionally retains the earlier cloud model.
+# Only these inputs use the frozen M5 source. No generated program is
+# compared with itself, even when running from a shallow checkout.
+M5 = {
+    'deferred/cloudsVolFuncsF': 'cbd4147f4ac99d83ae314487007078ad5ea1ce495e14ae4f65c51f392e781494',
+    'deferred/cloudsVolWeatherF': 'c8b6bc4b55ee9378b2696a46cfd606e52096822b81a743c3f2807a4104acad15',
+    'windlight/atmosphericsFuncs': '546d092962c95406c87bea07d30db68a3c87ae8f9cb4c76ff833382524ffbe49',
+}
+
+
 def original(key, flags=()):
-    if key.startswith('class') or key.startswith('../class'):
+    if key in M5:
+        path = Path(__file__).parent / 'fixtures' / 'llrender-m5' / (key + '.glsl')
+        assert sha256(path.read_text(encoding='utf-8').encode()).hexdigest() == M5[key], path
+    elif key.startswith('class') or key.startswith('../class'):
         path = air.CLASS1.parent / (key.removeprefix('../') + '.glsl')
     else:
         path, = air.CLASS1.parent.glob('class*/' + key + '.glsl')

@@ -93,14 +93,14 @@ LLCloudscape::Tuning read_tuning()
     static LLCachedControl<F32> high_scale(gSavedSettings, "RenderCloudscapeHighScale", 0.05f);
     static LLCachedControl<F32> congestus(gSavedSettings, "RenderCloudscapeCongestusDensity", 1.f);
     static LLCachedControl<F32> cumulonimbus(gSavedSettings, "RenderCloudscapeCumulonimbusDensity", 2.f);
-    static LLCachedControl<F32> ac_cover(gSavedSettings, "RenderCloudscapeAltocumulusCover", 0.f);
-    static LLCachedControl<F32> ci_base(gSavedSettings, "RenderCloudscapeCirrusBase", 0.f);
+    static LLCachedControl<F32> ac_cover(gSavedSettings, "RenderCloudscapeAltocumulusCover", 0.15f);
+    static LLCachedControl<F32> ci_base(gSavedSettings, "RenderCloudscapeCirrusBase", 0.22f);
     static LLCachedControl<F32> ci_variance(gSavedSettings, "RenderCloudscapeCirrusVariance", 0.8f);
-    static LLCachedControl<F32> patch_base(gSavedSettings, "RenderCloudscapePatchBase", 0.3f);
+    static LLCachedControl<F32> patch_base(gSavedSettings, "RenderCloudscapePatchBase", 0.35f);
     static LLCachedControl<F32> patch_variance(gSavedSettings, "RenderCloudscapePatchVariance", 0.4f);
-    static LLCachedControl<F32> growth(gSavedSettings, "RenderCloudscapeGrowth", 0.3f);
-    static LLCachedControl<F32> lifetime(gSavedSettings, "RenderCloudscapeLifetime", 1200.f);
-    static LLCachedControl<F32> shear(gSavedSettings, "RenderCloudscapeShearHeight", 4.f);
+    static LLCachedControl<F32> growth(gSavedSettings, "RenderCloudscapeGrowth", 0.45f);
+    static LLCachedControl<F32> lifetime(gSavedSettings, "RenderCloudscapeLifetime", 240.f);
+    static LLCachedControl<F32> shear(gSavedSettings, "RenderCloudscapeShearHeight", 20.f);
 
     // a finite value within a sane range, or the default (debug settings can hold anything); an etage threshold of 0
     // never lifts the layer, and the high one is at most the middle one (LLCloudscape::altitude_of)
@@ -471,7 +471,10 @@ void LLVolumetricClouds::update()
     static LLCachedControl<F32> sky_gain(gSavedSettings, "RenderVolumetricCloudsSkyGain", 0.9f);
     const F32 sun = sun_gain;
     const F32 sky = sky_gain;
-    set4(mGain, std::isfinite(sun) ? llclamp(sun, 0.f, 50.f) : 4.5f, std::isfinite(sky) ? llclamp(sky, 0.f, 50.f) : 0.9f, 0.0, 0.0);
+    // Erosion follows the same clock as the weather field. Convection
+    // pauses with cloud growth, including when a sky freezes cloud scroll.
+    const F64 billow_km = fmod(mGrowthTime * 0.008, 30.0);
+    set4(mGain, std::isfinite(sun) ? llclamp(sun, 0.f, 50.f) : 4.5f, std::isfinite(sky) ? llclamp(sky, 0.f, 50.f) : 0.9f, billow_km, 0.0);
 
     // the weather pass's inputs
     const LLCloudscape::Band* middle = nullptr;

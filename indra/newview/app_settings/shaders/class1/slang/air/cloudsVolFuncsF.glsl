@@ -67,7 +67,7 @@ void illumination_0(out vec3 direct_0, out vec3 ambient_0)
     vec3 filtered_0 = linear_to_srgb_unclamped(_S4 * cloud_light_transmittance);
     vec3 diffuse_0 = ambientSky_0() * cloud_color;
     float scale_0 = scaleHDR_0();
-    const vec3 _S5 = vec3(2.0);
+    const vec3 _S5 = vec3(1.0);
     vec3 _S6 = srgb_to_linear(clamp(filtered_0 * (1.0 - cloud_moon_blend) * cloud_color * 2.0, _S3, _S5));
     direct_0 = _S6 * scale_0;
     vec3 _S7 = srgb_to_linear(clamp(diffuse_0 * 2.0, _S3, _S5));
@@ -78,7 +78,7 @@ void illumination_0(out vec3 direct_0, out vec3 ambient_0)
 float farBoundary_0(vec3 direction_0, float radius_0)
 {
     float along_0 = 6371.0 * direction_0.y;
-    return - along_0 + sqrt(along_0 * along_0 - (4.058964e+07 - radius_0 * radius_0));
+    return - along_0 + sqrt(max(along_0 * along_0 - (4.058964e+07 - radius_0 * radius_0), 0.0));
 }
 
 float altitude_0(vec3 point_0)
@@ -123,13 +123,13 @@ vec4 baseNoise_0(vec3 position_0, int band_1)
 
 float cut_0(float value_0, float limit_0)
 {
-    return saturate_1((value_0 - limit_0) / (1.0 - limit_0));
+    return saturate_1((value_0 - limit_0) / max(1.0 - limit_0, 9.99999997475242708e-07));
 }
 
-float profile_0(float height_1, float type_0, float detail_0, float anvil_0)
+float profile_0(float height_1, float type_0, float detail_0, float anvil_0, float cover_0)
 {
-    float end_0 = mix(mix(1.0, mix(0.44999998807907104, 1.0, detail_0), type_0), 1.0, anvil_0);
-    return smoothstep(0.0, mix(0.34999999403953552, 0.07999999821186066, type_0), height_1) * (1.0 - smoothstep(mix(mix(0.55000001192092896, 0.15000000596046448, type_0), 0.85000002384185791, anvil_0) * end_0, end_0, height_1));
+    float end_0 = mix(mix(1.0, clamp(mix(0.34000000357627869, 1.0, smoothstep(0.03999999910593033, 0.51999998092651367, cover_0)) * mix(0.62000000476837158, 1.0, detail_0), 0.2800000011920929, 1.0), type_0), 1.0, anvil_0);
+    return smoothstep(0.0, mix(0.2199999988079071, 0.14000000059604645, type_0), height_1) * (1.0 - smoothstep(mix(mix(0.64999997615814209, 0.44999998807907104, type_0), 0.81999999284744263, anvil_0) * end_0, end_0, height_1));
 }
 
 float densityAt_0(vec3 point_2, int band_2, bool detailed_0, out float grain_0)
@@ -155,8 +155,8 @@ float densityAt_0(vec3 point_2, int band_2, bool detailed_0, out float grain_0)
     vec4 placement_0 = cv_place[band_2];
     vec4 weather_0 = (textureLod((cloud_vol_weather), ((point_2.xz + cv_place[band_2].xy) / cv_map.x), (0.0)));
     int channel_0 = int(cv_place[band_2].w);
-    float cover_0 = weather_0[channel_0] * bounds_0.w;
-    if(cover_0 < 0.00999999977648258)
+    float cover_1 = weather_0[channel_0] * bounds_0.w;
+    if(cover_1 < 0.00999999977648258)
     {
         return 0.0;
     }
@@ -168,21 +168,21 @@ float densityAt_0(vec3 point_2, int band_2, bool detailed_0, out float grain_0)
     float _S10 = base_2.y;
     grain_0 = _S10;
     float _S11 = base_2.z;
-    float value_1 = cut_0(base_2.x, _S10 * 0.625 + _S11 * 0.25 + base_2.w * 0.125 - 1.0);
-    float lift_0 = 0.11999999731779099 * type_1;
-    float _S12 = (fraction_0 - lift_0 * saturate_1(_S11 * 1.60000002384185791 - 0.20000000298023224)) / (1.0 - lift_0) / mix(mix(0.25, 1.0, saturate_1(_S10 * 1.5)), 1.0, type_1);
-    float _S13;
+    float value_1 = cut_0(base_2.x, (1.0 - (_S10 * 0.625 + _S11 * 0.25 + base_2.w * 0.125)) * 0.44999998807907104);
+    float lift_0 = 0.14000000059604645 * type_1;
+    float _S12 = saturate_1((fraction_0 - lift_0 * saturate_1(_S11 * 1.5 - 0.20000000298023224)) / (1.0 - lift_0)) / mix(mix(0.30000001192092896, 1.0, saturate_1(_S10 * 1.5)), 1.0, type_1);
+    float amount_0;
     if(channel_0 == 0)
     {
-        _S13 = weather_0.w;
+        amount_0 = weather_0.w;
     }
     else
     {
-        _S13 = 0.5;
+        amount_0 = 0.5;
     }
-    float coverage_0 = saturate_1(mix(cover_0 * 0.85000002384185791 * (mix(1.0, mix(1.0, 0.55000001192092896, fraction_0), type_1) + anvil_1 * smoothstep(0.75, 0.89999997615814209, fraction_0) * 0.89999997615814209), 1.0, sheet_0));
-    float value_2 = cut_0(value_1 * profile_0(_S12, type_1, _S13, anvil_1) * mix(mix(0.44999998807907104, 1.0, saturate_1(_S10 * 1.79999995231628418)), 1.0, type_1), 1.0 - coverage_0);
-    float value_3 = value_2 * (mix(smoothstep(0.03999999910593033, 0.23999999463558197, value_2), 1.0, sheet_0) * mix(0.55000001192092896, 1.0, coverage_0));
+    float coverage_0 = saturate_1(mix(cover_1 * 0.85000002384185791 * (mix(1.0, mix(1.0, 0.72000002861022949, fraction_0 * fraction_0), type_1) + anvil_1 * smoothstep(0.72000002861022949, 0.92000001668930054, fraction_0) * 0.94999998807907104), max(cover_1, 0.85000002384185791), smoothstep(0.44999998807907104, 1.0, sheet_0)));
+    float value_2 = cut_0(value_1 * profile_0(_S12, type_1, amount_0, anvil_1, cover_1) * mix(mix(0.47999998927116394, 1.0, saturate_1(_S10 * 1.79999995231628418)), 1.0, type_1), 1.0 - coverage_0);
+    float value_3 = value_2 * (mix(smoothstep(0.02999999932944775, 0.2199999988079071, value_2), 1.0, sheet_0) * mix(0.55000001192092896, 1.0, coverage_0));
     if(!detailed_0)
     {
         _S9 = true;
@@ -195,10 +195,32 @@ float densityAt_0(vec3 point_2, int band_2, bool detailed_0, out float grain_0)
     {
         return value_3;
     }
-    vec2 curl_0 = (textureLod((cloud_vol_curl), (samplePoint_0.xz / 3.0), (0.0))).xy * 2.0 - 1.0;
-    vec3 erosion_0 = (textureLod((cloud_vol_erosion), ((samplePoint_0 + vec3(curl_0.x, 0.0, curl_0.y) * 0.11999999731779099 * (1.0 - fraction_0)) / 0.5), (0.0))).xyz;
-    float fbm_0 = erosion_0.x * 0.625 + erosion_0.y * 0.25 + erosion_0.z * 0.125;
-    return cut_0(value_3, mix(fbm_0, 1.0 - fbm_0, saturate_1(fraction_0 * 4.0)) * cv_shape[band_2].y);
+    bool cirrus_0 = (cv_noise[band_2].z) > 1.0;
+    float billow_0 = cv_gain.z * type_1;
+    float _S13 = - billow_0;
+    vec2 curl_0 = (textureLod((cloud_vol_curl), ((samplePoint_0.xz + vec2(billow_0 * 0.40000000596046448, _S13 * 0.25)) / 3.0), (0.0))).xy * 2.0 - 1.0;
+    if(cirrus_0)
+    {
+        amount_0 = 0.44999998807907104;
+    }
+    else
+    {
+        amount_0 = 0.20000000298023224 * (1.0 - 0.64999997615814209 * fraction_0);
+    }
+    vec3 displaced_0 = samplePoint_0 + vec3(curl_0.x * amount_0, _S13 * 0.55000001192092896, curl_0.y * amount_0);
+    vec3 coarse_0 = (textureLod((cloud_vol_erosion), (displaced_0 / 0.5), (0.0))).xyz;
+    vec2 fine_0 = (textureLod((cloud_vol_erosion), ((displaced_0 + vec3(0.17000000178813934, 0.31000000238418579, 0.43000000715255737)) / 0.25), (0.0))).xy;
+    float fbm_0 = (coarse_0.x * 0.55000001192092896 + coarse_0.y * 0.30000001192092896 + coarse_0.z * 0.15000000596046448) * 0.72000002861022949 + (fine_0.x * 0.60000002384185791 + fine_0.y * 0.40000000596046448) * 0.2800000011920929;
+    float edge_0;
+    if(cirrus_0)
+    {
+        edge_0 = fbm_0;
+    }
+    else
+    {
+        edge_0 = mix(fbm_0, 1.0 - fbm_0, smoothstep(0.0, 0.30000001192092896, fraction_0));
+    }
+    return cut_0(value_3, edge_0 * (min(cv_shape[band_2].y * 1.14999997615814209, 0.80000001192092896) * mix(1.0, 0.64999997615814209, value_3)));
 }
 
 float cv_density(vec3 point_3, int band_3, bool detailed_1)
@@ -298,118 +320,157 @@ float draine_0(float angle_1, float g_1, float a_0)
 
 float phaseMie_0(float angle_2)
 {
-    return mix(henyeyGreenstein_0(angle_2, 0.99459999799728394), draine_0(angle_2, 0.59380000829696655, 27.1100006103515625), 0.49819999933242798);
-}
-
-float scatter_0(float opticalDepth_2, float cosine_0)
-{
-    int i_2 = 0;
-    float scale_1 = 1.0;
-    float value_4 = 0.0;
-    for(;;)
-    {
-        if(i_2 < 3)
-        {
-        }
-        else
-        {
-            break;
-        }
-        float value_5 = value_4 + scale_1 * exp(- opticalDepth_2 * scale_1) * mix(0.07957746833562851, min(phaseMie_0(cosine_0), 1.20000004768371582), scale_1);
-        float scale_2 = scale_1 * 0.5;
-        i_2 = i_2 + 1;
-        scale_1 = scale_2;
-        value_4 = value_5;
-    }
-    return value_4;
-}
-
-float powderAt_0(float sigma_0)
-{
-    return 1.0 - 0.60000002384185791 * exp(- sigma_0 * 0.15000000596046448);
+    return mix(min(mix(henyeyGreenstein_0(angle_2, 0.99459999799728394), draine_0(angle_2, 0.59380000829696655, 27.1100006103515625), 0.49819999933242798), 1.35000002384185791), henyeyGreenstein_0(angle_2, -0.25), 0.11999999731779099);
 }
 
 float ambientVisibility_0(vec3 p_3, int band_6, float extinction_1)
 {
     vec3 up_0 = normalize(p_3 + vec3(0.0, 6371.0, 0.0));
-    return mix(0.25, 1.0, exp(- ((cv_density(p_3 + up_0 * 0.30000001192092896, band_6, false) * 0.30000001192092896 + cv_density(p_3 + up_0 * 0.60000002384185791, band_6, false) * 0.40000000596046448 + cv_density(p_3 + up_0, band_6, false) * 0.40000000596046448) * extinction_1 + above_0(p_3, up_0, band_6)) * 0.01200000010430813));
+    return mix(0.20000000298023224, 1.0, exp(- ((cv_density(p_3 + up_0 * 0.25, band_6, false) * 0.25 + cv_density(p_3 + up_0 * 0.60000002384185791, band_6, false) * 0.34999999403953552 + cv_density(p_3 + up_0 * 1.10000002384185791, band_6, false) * 0.44999998807907104) * extinction_1 + above_0(p_3, up_0, band_6)) * 0.07000000029802322));
 }
 
-float phasePi_0()
+vec3 shadeSample_0(int band_7, vec3 p_4, float grain_2, int steps_1, float cosine_0, vec3 direct_1, vec3 ambient_1)
 {
-    return 3.14159274101257324;
+    float extinction_2 = cv_shape[band_7].x;
+    float _S18 = phaseMie_0(cosine_0);
+    float _S19 = - incoming_0(p_4, cv_light.xyz, band_7, steps_1, extinction_2);
+    float _S20 = cv_layer[band_7].x;
+    float fraction_1 = saturate_1((altitude_0(p_4) - _S20) / (cv_layer[band_7].y - _S20));
+    float _S21 = cv_layer[band_7].z;
+    return (direct_1 * (cv_gain.x * ((exp(_S19) * mix(0.07957746833562851, _S18, 1.0) + 0.51999998092651367 * exp(_S19 * 0.5) * mix(0.07957746833562851, _S18, 0.5) + 0.27039998769760132 * exp(_S19 * 0.25) * mix(0.07957746833562851, _S18, 0.25) + 0.14060798287391663 * exp(_S19 * 0.125) * mix(0.07957746833562851, _S18, 0.125)) * 0.51999998092651367) * 4.0 * 3.14159274101257324 * mix(1.0, 1.0 - 0.64999997615814209 * exp(_S19 * 1.39999997615814209), 0.40000000596046448 + 0.60000002384185791 * smoothstep(-0.34999999403953552, 0.64999997615814209, cosine_0)) * mix(0.44999998807907104, 1.0, _S21)) + (ambient_1 * (cv_gain.y * mix(0.23999999463558197, 0.87999999523162842, fraction_1) * ambientVisibility_0(p_4, band_7, extinction_2)) + ambient_1 * (0.20000000298023224 * (1.0 - fraction_1) * mix(0.69999998807907104, 1.14999997615814209, saturate_1(grain_2 * 1.5)) * _S21))) * mix(mix(0.31999999284744263, 0.92000001668930054, saturate_1(grain_2 * 1.79999995231628418)), 1.0, _S21);
 }
 
-vec3 luminosity_0(vec3 direct_1, float sunlight_0, float powder_0, vec3 ambient_1, float fraction_1, float visible_0)
+void march_0(int band_8, vec3 ray_0, int samples_0, int lightSteps_0, float jitter_0, float cosine_1, vec3 direct_2, vec3 ambient_2, inout vec3 integrated_0, inout float transmission_0, inout float weighted_0)
 {
-    return direct_1 * cv_gain.x * sunlight_0 * 4.0 * phasePi_0() * powder_0 + ambient_1 * cv_gain.y * mix(0.5, 1.0, fraction_1) * visible_0;
-}
-
-void march_0(int band_7, vec3 ray_0, int samples_0, int lightSteps_0, float jitter_0, float cosine_1, vec3 direct_2, vec3 ambient_2, inout vec3 integrated_0, inout float transmission_0, inout float weighted_0)
-{
-    vec4 bounds_1 = cv_layer[band_7];
-    float _S18 = cv_layer[band_7].x;
-    float start_0 = farBoundary_0(ray_0, 6371.0 + _S18);
-    float _S19 = cv_layer[band_7].y;
-    float _S20 = min(farBoundary_0(ray_0, 6371.0 + _S19), cv_noise[band_7].w);
-    if(start_0 >= _S20)
+    float start_0 = farBoundary_0(ray_0, 6371.0 + cv_layer[band_8].x);
+    float _S22 = min(farBoundary_0(ray_0, 6371.0 + cv_layer[band_8].y), cv_noise[band_8].w);
+    if(start_0 >= _S22)
     {
         return;
     }
-    float span_0 = _S20 - start_0;
-    vec3 _S21 = cv_light.xyz;
-    float _S22 = cv_shape[band_7].x;
-    int _S23 = max(samples_0, min(int(ceil(span_0 / 0.30000001192092896)), int(cv_march[band_7].z)));
-    float _S24 = float(_S23);
-    float _S25 = clamp(0.30000001192092896 * _S24 / span_0, 1.0, 1.60000002384185791);
+    float span_0 = _S22 - start_0;
+    float _S23 = cv_shape[band_8].x;
+    int _S24 = max(samples_0, min(int(ceil(span_0 / 0.30000001192092896)), int(cv_march[band_8].z)));
+    float _S25 = float(_S24);
+    float _S26 = clamp(0.30000001192092896 * _S25 / span_0, 1.0, 1.60000002384185791);
     bool inside_0 = false;
+    int emptyRun_0 = 0;
     float previous_0 = start_0;
-    int i_3 = 0;
+    int i_2 = 0;
     for(;;)
     {
-        if(i_3 < _S23)
+        if(i_2 < _S24)
         {
         }
         else
         {
             break;
         }
-        float x_2 = (float(i_3) + max(jitter_0, 0.01999999955296516)) / _S24;
-        float at_0 = start_0 + span_0 * pow(x_2, _S25);
-        float width_0 = span_0 * _S25 * pow(x_2, _S25 - 1.0) / _S24;
+        float _S27 = max(jitter_0, 0.01999999955296516);
+        float x_2 = (float(i_2) + _S27) / _S25;
+        float at_0 = start_0 + span_0 * pow(x_2, _S26);
+        float _S28 = span_0 * _S26;
+        float _S29 = _S26 - 1.0;
+        float _S30 = _S28 * pow(x_2, _S29) / _S25;
         vec3 point_7 = ray_0 * at_0;
-        float grain_2;
-        float sampleDensity_0 = densityAt_0(point_7, band_7, true, grain_2);
-        bool _S26;
+        bool inside_1;
+        bool inside_2;
+        int emptyRun_1;
+        int i_3;
+        int emptyRun_2;
+        float at_1;
+        float width_0;
+        float x_3;
+        vec3 point_8;
+        if(!inside_0)
+        {
+            if((cv_density(point_7, band_8, false)) <= 0.0020000000949949)
+            {
+                int i_4 = i_2 + 2;
+                inside_2 = inside_0;
+                emptyRun_2 = emptyRun_0;
+                previous_0 = at_0;
+                i_2 = i_4;
+                inside_0 = inside_2;
+                emptyRun_0 = emptyRun_2;
+                continue;
+            }
+            if(i_2 > 0)
+            {
+                int i_5 = i_2 - 1;
+                float x_4 = (float(i_5) + _S27) / _S25;
+                float at_2 = start_0 + span_0 * pow(x_4, _S26);
+                float _S31 = _S28 * pow(x_4, _S29) / _S25;
+                point_8 = ray_0 * at_2;
+                at_1 = at_2;
+                width_0 = _S31;
+                x_3 = x_4;
+                emptyRun_1 = i_5;
+            }
+            else
+            {
+                point_8 = point_7;
+                at_1 = at_0;
+                width_0 = _S30;
+                x_3 = x_2;
+                emptyRun_1 = i_2;
+            }
+            int _S32 = emptyRun_1;
+            emptyRun_1 = 0;
+            inside_1 = true;
+            i_3 = _S32;
+        }
+        else
+        {
+            point_8 = point_7;
+            emptyRun_1 = emptyRun_0;
+            at_1 = at_0;
+            width_0 = _S30;
+            x_3 = x_2;
+            inside_1 = inside_0;
+            i_3 = i_2;
+        }
+        float grain_3;
+        float sampleDensity_0 = densityAt_0(point_8, band_8, true, grain_3);
+        bool _S33;
         if(sampleDensity_0 > 0.0020000000949949)
         {
-            _S26 = !inside_0;
+            _S33 = emptyRun_1 == 0;
         }
         else
         {
-            _S26 = false;
+            _S33 = false;
         }
-        bool _S27;
-        if(_S26)
+        bool _S34;
+        if(_S33)
         {
-            _S27 = i_3 > 0;
+            _S34 = previous_0 < at_1;
         }
         else
         {
-            _S27 = false;
+            _S34 = false;
+        }
+        bool _S35;
+        if(_S34)
+        {
+            _S35 = i_3 > 0;
+        }
+        else
+        {
+            _S35 = false;
         }
         float sampleDensity_1;
         float width_1;
-        float at_1;
-        vec3 point_8;
-        if(_S27)
+        float at_3;
+        vec3 point_9;
+        if(_S35)
         {
             sampleDensity_1 = previous_0;
-            width_1 = at_0;
-            int k_0 = 0;
+            width_1 = at_1;
+            emptyRun_2 = 0;
             for(;;)
             {
-                if(k_0 < 4)
+                if(emptyRun_2 < 4)
                 {
                 }
                 else
@@ -417,7 +478,7 @@ void march_0(int band_7, vec3 ray_0, int samples_0, int lightSteps_0, float jitt
                     break;
                 }
                 float middle_0 = 0.5 * (sampleDensity_1 + width_1);
-                if((cv_density(ray_0 * middle_0, band_7, false)) > 0.0020000000949949)
+                if((cv_density(ray_0 * middle_0, band_8, false)) > 0.0020000000949949)
                 {
                     width_1 = middle_0;
                 }
@@ -425,43 +486,68 @@ void march_0(int band_7, vec3 ray_0, int samples_0, int lightSteps_0, float jitt
                 {
                     sampleDensity_1 = middle_0;
                 }
-                k_0 = k_0 + 1;
+                emptyRun_2 = emptyRun_2 + 1;
             }
-            float _S28 = min(width_0, at_0 - width_1 + 0.5 * (width_1 - sampleDensity_1));
-            float at_2 = 0.5 * (width_1 + at_0);
-            vec3 point_9 = ray_0 * at_2;
-            float _S29 = densityAt_0(point_9, band_7, true, grain_2);
-            sampleDensity_1 = _S29;
-            point_8 = point_9;
-            width_1 = _S28;
-            at_1 = at_2;
+            float _S36 = min(width_0, at_1 - width_1 + 0.5 * (width_1 - sampleDensity_1));
+            float at_4 = 0.5 * (width_1 + at_1);
+            vec3 point_10 = ray_0 * at_4;
+            float _S37 = densityAt_0(point_10, band_8, true, grain_3);
+            sampleDensity_1 = _S37;
+            point_9 = point_10;
+            width_1 = _S36;
+            at_3 = at_4;
         }
         else
         {
             sampleDensity_1 = sampleDensity_0;
-            point_8 = point_7;
+            point_9 = point_8;
             width_1 = width_0;
-            at_1 = at_0;
+            at_3 = at_1;
         }
-        bool inside_1 = sampleDensity_1 > 0.0020000000949949;
-        if(inside_1)
+        float _S38 = start_0 + span_0 * pow(x_3, _S26);
+        if(sampleDensity_1 > 0.0020000000949949)
         {
-            float sigma_1 = sampleDensity_1 * _S22;
-            float remaining_0 = exp(- sigma_1 * width_1);
+            float remaining_0 = exp(- (sampleDensity_1 * _S23) * width_1);
             float absorbed_0 = transmission_0 * (1.0 - remaining_0);
-            integrated_0 = integrated_0 + luminosity_0(direct_2, scatter_0(incoming_0(point_8, _S21, band_7, lightSteps_0, _S22), cosine_1), powderAt_0(sigma_1), ambient_2, saturate_1((altitude_0(point_8) - _S18) / (_S19 - _S18)), ambientVisibility_0(point_8, band_7, _S22)) * mix(mix(0.55000001192092896, 1.0, saturate_1(grain_2 * 1.79999995231628418)), 1.0, bounds_1.z) * absorbed_0;
-            weighted_0 = weighted_0 + at_1 * absorbed_0;
-            float _S30 = transmission_0 * remaining_0;
-            transmission_0 = _S30;
-            if(_S30 < 0.00999999977648258)
+            integrated_0 = integrated_0 + shadeSample_0(band_8, point_9, grain_3, lightSteps_0, cosine_1, direct_2, ambient_2) * absorbed_0;
+            weighted_0 = weighted_0 + at_3 * absorbed_0;
+            float _S39 = transmission_0 * remaining_0;
+            transmission_0 = _S39;
+            if(_S39 < 0.00999999977648258)
             {
                 break;
             }
+            inside_2 = inside_1;
+            emptyRun_2 = 1;
         }
-        int i_4 = i_3 + 1;
-        inside_0 = inside_1;
-        previous_0 = at_0;
-        i_3 = i_4;
+        else
+        {
+            if(emptyRun_1 >= 1)
+            {
+                emptyRun_2 = emptyRun_1 + 1;
+            }
+            else
+            {
+                emptyRun_2 = 2;
+            }
+            int emptyRun_3;
+            if(emptyRun_2 >= 3)
+            {
+                inside_2 = false;
+                emptyRun_3 = 0;
+            }
+            else
+            {
+                inside_2 = inside_1;
+                emptyRun_3 = emptyRun_2;
+            }
+            emptyRun_2 = emptyRun_3;
+        }
+        int i_6 = i_3 + 1;
+        previous_0 = _S38;
+        i_2 = i_6;
+        inside_0 = inside_2;
+        emptyRun_0 = emptyRun_2;
     }
     return;
 }
@@ -469,14 +555,14 @@ void march_0(int band_7, vec3 ray_0, int samples_0, int lightSteps_0, float jitt
 vec3 hazeAt_0(vec3 direction_3, float distance_0, vec3 integrated_1, float transmission_1)
 {
     vec3 total_0 = abs(blue_density) + abs(haze_density);
-    vec3 _S31 = max(total_0, vec3(9.99999997475242708e-07));
-    float _S32 = direction_3.y;
-    vec3 transparency_0 = sqrt(exp(- total_0 * min(distance_0 * 1000.0, max_y / max(_S32, 0.01999999955296516)) * density_multiplier));
+    vec3 _S40 = max(total_0, vec3(9.99999997475242708e-07));
+    float _S41 = direction_3.y;
+    vec3 transparency_0 = sqrt(exp(- total_0 * min(distance_0 * 1000.0, max_y / max(_S41, 0.01999999955296516)) * density_multiplier));
     vec3 ambient_3 = ambientSky_0();
-    vec3 light_0 = sunlight_color * (1.0 - cloud_moon_blend) * exp(- ((blue_density + haze_density * 0.25) * (density_multiplier * max_y)) * (1.0 / max(9.99999997475242708e-07, max(0.0, _S32) + cv_light.y))) * (1.0 - cloud_shadow);
-    vec3 _S33 = srgb_to_linear(clamp((blue_horizon * (blue_density / _S31) * (light_0 + ambient_3) + haze_horizon * (haze_density / _S31) * (light_0 * ((1.0 - cloud_moon_blend) * (pow(max(1.0 - dot(direction_3, cv_light.xyz), 0.00100000004749745) * glow.x, glow.z) + 0.25)) + ambient_3)) * 2.0, vec3(0.0), vec3(2.0)));
+    vec3 light_0 = sunlight_color * (1.0 - cloud_moon_blend) * exp(- ((blue_density + haze_density * 0.25) * (density_multiplier * max_y)) * (1.0 / max(9.99999997475242708e-07, max(0.0, _S41) + cv_light.y))) * (1.0 - cloud_shadow);
+    vec3 _S42 = srgb_to_linear(clamp((blue_horizon * (blue_density / _S40) * (light_0 + ambient_3) + haze_horizon * (haze_density / _S40) * (light_0 * ((1.0 - cloud_moon_blend) * (pow(max(1.0 - dot(direction_3, cv_light.xyz), 0.00100000004749745) * glow.x, glow.z) + 0.25)) + ambient_3)) * 2.0, vec3(0.0), vec3(1.0)));
     vec3 fade_1 = pow(saturate_0(transparency_0), vec3(2.20000004768371582));
-    return integrated_1 * fade_1 + (1.0 - transmission_1) * (_S33 * scaleHDR_0()) * (1.0 - fade_1);
+    return integrated_1 * fade_1 + (1.0 - transmission_1) * (_S42 * scaleHDR_0()) * (1.0 - fade_1);
 }
 
 void cv_trace(vec3 direction_4, float jitter_1, bool still_0, out vec3 color_0, out float transmission_2, out float depth_2)
@@ -491,62 +577,62 @@ void cv_trace(vec3 direction_4, float jitter_1, bool still_0, out vec3 color_0, 
     vec3 direct_3;
     vec3 ambient_4;
     illumination_0(direct_3, ambient_4);
-    float _S34 = dot(direction_4, cv_light.xyz);
+    float _S43 = dot(direction_4, cv_light.xyz);
     float weighted_1 = 0.0;
-    int _S35 = int(cv_map.w);
-    int band_8 = 0;
+    int _S44 = int(cv_map.w);
+    int band_9 = 0;
     for(;;)
     {
-        if(band_8 < 3)
+        if(band_9 < 3)
         {
         }
         else
         {
             break;
         }
-        bool _S36;
-        if(band_8 >= _S35)
+        bool _S45;
+        if(band_9 >= _S44)
         {
-            _S36 = true;
+            _S45 = true;
         }
         else
         {
-            _S36 = transmission_2 < 0.00999999977648258;
+            _S45 = transmission_2 < 0.00999999977648258;
         }
-        if(_S36)
+        if(_S45)
         {
             break;
         }
-        int _S37 = int(cv_march[band_8].x);
-        int _S38;
+        int _S46 = int(cv_march[band_9].x);
+        int _S47;
         if(still_0)
         {
-            _S38 = 2;
+            _S47 = 2;
         }
         else
         {
-            _S38 = 1;
+            _S47 = 1;
         }
-        int samples_1 = _S37 * _S38;
-        int _S39 = int(cv_march[band_8].y);
-        int _S40;
+        int samples_1 = _S46 * _S47;
+        int _S48 = int(cv_march[band_9].y);
+        int _S49;
         if(still_0)
         {
-            _S40 = 1;
+            _S49 = 1;
         }
         else
         {
-            _S40 = 0;
+            _S49 = 0;
         }
-        march_0(band_8, direction_4, samples_1, _S39 + _S40, jitter_1, _S34, direct_3, ambient_4, color_0, transmission_2, weighted_1);
-        band_8 = band_8 + 1;
+        march_0(band_9, direction_4, samples_1, _S48 + _S49, jitter_1, _S43, direct_3, ambient_4, color_0, transmission_2, weighted_1);
+        band_9 = band_9 + 1;
     }
     if(transmission_2 < 0.99900001287460327)
     {
-        float _S41 = weighted_1 / (1.0 - transmission_2);
-        depth_2 = _S41;
-        vec3 _S42 = hazeAt_0(direction_4, _S41, color_0, transmission_2);
-        color_0 = _S42;
+        float _S50 = weighted_1 / (1.0 - transmission_2);
+        depth_2 = _S50;
+        vec3 _S51 = hazeAt_0(direction_4, _S50, color_0, transmission_2);
+        color_0 = _S51;
     }
     return;
 }

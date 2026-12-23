@@ -242,5 +242,5 @@ inline constexpr Route helpers[] =
     {"windlight/atmosphericsV.glsl", "slang/world/atmosphericsV.glsl", 1},
     {"windlight/atmosphericsVarsV.glsl", "slang/world/atmosphericsVarsV.glsl", 1},
 };
-inline constexpr char revision[] = "76100a162841ce509e1d5cfc4723b4913257ef43007f8c06c7d8df8aad3784c4";
+inline constexpr char revision[] = "dab2e6c052391f0cfdf1ff0184c1ac83377d89f48fedfbf00d298711630b96a5";
 }

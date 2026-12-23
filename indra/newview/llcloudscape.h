@@ -100,15 +100,14 @@ struct Tuning
     double high_scale = 0.05;          // below this, in the high etage (Cc, Cs); 0 never; at most middle_scale
     double congestus_density = 1.0;    // Density D from which heaps grow into congestus (sheets thicken)
     double cumulonimbus_density = 2.0; // Density D from which heaps become cumulonimbus
-    double altocumulus_cover = 0.0;    // the mean cover of a band of altocumulus cells over a low creator's layer; 0 none
-                                       // (no EEP lever drives it: which one, or new EEP keys, is the owner's decision D2)
-    double cirrus_base = 0.0;          // the cirrus band's cover at cloud_variance 0
+    double altocumulus_cover = 0.15;   // the mean cover of a band of altocumulus cells over a low creator's layer; 0 none
+    double cirrus_base = 0.22;         // the cirrus band's cover at cloud_variance 0
     double cirrus_variance = 0.8;      // and per unit of cloud_variance
-    double patch_base = 0.3;           // the patch field's amplitude at cloud_variance 0
+    double patch_base = 0.35;          // the patch field's amplitude at cloud_variance 0
     double patch_variance = 0.4;       // and per unit of cloud_variance
-    double growth = 0.3;               // the growth and decay field's amplitude
-    double lifetime_s = 1200.0;        // a cell's life (fair-weather cumulus live 10-30 min)
-    double shear_height_km = 4.0;      // the wind's height scale: wind(h) ~ 1 + h / shear_height_km
+    double growth = 0.45;              // the growth and decay field's amplitude
+    double lifetime_s = 240.0;         // a cell's life in seconds (visible evolution and dissolution)
+    double shear_height_km = 20.0;     // the wind's height scale: wind(h) ~ 1 + h / shear_height_km (gentle shear so high cirrus glides slowly across the sky)
 };
 
 struct Band
@@ -166,10 +165,11 @@ inline double smoothstep(double e0, double e1, double x)
     return t * t * (3.0 - 2.0 * t);
 }
 
-// The cover class of a sky's cloud_shadow (clouds.rs coverage()).
+// Match the weather field in air/weather.slang. Midday (0.54) has gaps.
+// The deck closes as coverage approaches 0.85.
 inline double coverage(double cloud_shadow)
 {
-    const double t = std::clamp((cloud_shadow - 0.1) / 0.56, 0.0, 1.0);
+    const double t = std::clamp((cloud_shadow - 0.1) / 0.75, 0.0, 1.0);
     return t * t * (3.0 - 2.0 * t);
 }
 
@@ -407,7 +407,7 @@ inline Scape make(const Sliders& s, const Tuning& t, bool has_texture = true)
     const double cover_class = coverage(s.coverage);
     const double type = cloud_type(cover_class);
     // the Aurora ladder's sheet: as the cover passes one half a closed sheet takes over (env.wgsl fs_cloud_weather)
-    const double sheet = std::clamp((smoothstep(0.0, 1.0, std::clamp((s.coverage - 0.1) / 0.56, 0.0, 1.0)) - 0.5) * 2.0, 0.0, 1.0);
+    const double sheet = std::clamp((cover_class - 0.5) * 2.0, 0.0, 1.0);
     const double ext = extinction_scale(s.density);
 
     Band bands[MAX_BANDS];
@@ -424,6 +424,16 @@ inline Scape make(const Sliders& s, const Tuning& t, bool has_texture = true)
         b.channel = 0;
         b.base_km = e.base;
         b.top_km = e.top;
+        // Scale low-etage heap thickness gently with horizontal tile size when Cloud Scale is small (< 0.42),
+        // keeping small cumulus puffs plump instead of stretched into vertical spires, while fading out smoothly
+        // as the layer lifts into the already-thin middle etage.
+        const double ref_tile = tile_km(0.41);
+        if (sc.tile_km < ref_tile - 1e-9 && e.anvil < 0.01 && sc.altitude < 1.0)
+        {
+            const double scale_h = std::clamp(std::sqrt(sc.tile_km / ref_tile), 0.72, 1.0);
+            const double heap_w = smoothstep(0.25, 0.75, e.shape) * (1.0 - sc.altitude);
+            b.top_km = b.base_km + (b.top_km - b.base_km) * detail::lerp(1.0, scale_h, heap_w);
+        }
         b.shape = e.shape;
         b.sigma = e.sigma * ext;
         b.erosion = e.erosion;
@@ -536,7 +546,10 @@ inline Scape make(const Sliders& s, const Tuning& t, bool has_texture = true)
     {
         if (sc.bands[i].channel != 0)
         {
-            sc.bands[i].drift = wind_ratio(0.5 * (sc.bands[i].base_km + sc.bands[i].top_km), h0, t.shear_height_km);
+            // Damp upper-band drift relative to SL's brisk foreground CloudScrollRate so altocumulus drifts calmly
+            // and high cirrus glides serenely (~4x slower angularly than raw wind_ratio).
+            const double damp = sc.bands[i].channel == 2 ? 0.25 : 0.70;
+            sc.bands[i].drift = damp * wind_ratio(0.5 * (sc.bands[i].base_km + sc.bands[i].top_km), h0, t.shear_height_km);
         }
     }
 
@@ -630,7 +643,7 @@ inline double primary_cover(const Tex& n, double ux, double uy, double cloud_sha
     const double detail_tap = n(uv3x + density2[0], uv3y + density2[1]);
     const double fine = n1 + (detail_tap - 0.5) * density2[2];
     const double wc0 = smoothstep(-0.05, 0.45, fine + cloud_density);
-    const double gc = smoothstep(0.0, 1.0, std::clamp((cloud_shadow - 0.1) / 0.56, 0.0, 1.0));
+    const double gc = coverage(cloud_shadow);
     const double wc1 = 0.55 + 0.45 * smoothstep(-0.25, 0.25, fine);
     const double sheet = std::clamp((gc - 0.5) * 2.0, 0.0, 1.0);
     const double compressed = std::min(wc0, HEAP_KNEE) + std::max(wc0 - HEAP_KNEE, 0.0) * HEAP_SLOPE;
@@ -689,8 +702,8 @@ inline CloudLight cloud_light(const SkyLight& s)
         const double sun_srgb = sun_cloud * (1.0 - s.moon_blend) * cloud;                 // the glow's handover, the cloud's tint
         const double tmp_ambient = amb + (1.0 - amb) * s.cloud_shadow * 0.5;              // more clouds, more ambient
         const double amb_srgb = tmp_ambient * cloud;
-        sun_out = srgb_to_linear(std::clamp(sun_srgb * 2.0, 0.0, 2.0)) * final_scale;
-        amb_out = srgb_to_linear(std::clamp(amb_srgb * 2.0, 0.0, 2.0)) * final_scale;
+        sun_out = srgb_to_linear(std::clamp(sun_srgb * 2.0, 0.0, 1.0)) * final_scale;
+        amb_out = srgb_to_linear(std::clamp(amb_srgb * 2.0, 0.0, 1.0)) * final_scale;
     };
     CloudLight l;
     channel(s.sunlight.r, s.ambient.r, s.cloud_color.r, s.cloud_T.r, l.sun.r, l.ambient.r);

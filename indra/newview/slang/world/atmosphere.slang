@@ -36,15 +36,18 @@ float cloudShadowTransmittance(float3 eye)
 {
     float4 params = air.cloud_shadow_params;
     if (params.x <= 0.0) return 1.0;
-    float mean = cloud_shadow_map.SampleLevel(float2(0.5), 9).r;
+    // RG8 stores the beam and additional diffuse transmission. Blend
+    // both across the border before applying the M5 diffuse share.
+    float2 transmission = cloud_shadow_map.SampleLevel(float2(0.5), 9).rg;
     if (params.y < 0.5)
     {
         float2 uv = mul(float4(eye, 1), air.cloud_shadow_mat).xy;
         float2 border = min(uv, 1.0 - uv);
         float weight = clamp(min(border.x, border.y) / params.z, 0.0, 1.0) * air.primary_shadow_strength;
-        if (weight > 0) mean = lerp(mean, cloud_shadow_map.SampleLevel(uv, params.w).r, weight);
+        if (weight > 0) transmission = lerp(transmission, cloud_shadow_map.SampleLevel(uv, params.w).rg, weight);
     }
-    return 1.0 - params.x * (1.0 - mean);
+    float transmitted = clamp(transmission.r + 0.35 * transmission.g, 0.0, 1.0);
+    return 1.0 - params.x * (1.0 - transmitted);
 }
 #endif
 

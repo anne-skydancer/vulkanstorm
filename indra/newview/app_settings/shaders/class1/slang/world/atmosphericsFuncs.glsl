@@ -91,8 +91,8 @@ float cloudShadowTransmittance(vec3 eye_1)
     {
         return 1.0;
     }
-    float mean_0 = (textureLod((cloud_shadow_map), (vec2(0.5)), (9.0))).x;
-    float mean_1;
+    vec2 transmission_0 = (textureLod((cloud_shadow_map), (vec2(0.5)), (9.0))).xy;
+    vec2 transmission_1;
     if((params_0.y) < 0.5)
     {
         vec2 uv_0 = (((cloud_shadow_mat) * (vec4(eye_1, 1.0)))).xy;
@@ -100,18 +100,18 @@ float cloudShadowTransmittance(vec3 eye_1)
         float weight_0 = clamp(min(border_0.x, border_0.y) / params_0.z, 0.0, 1.0) * primary_shadow_strength;
         if(weight_0 > 0.0)
         {
-            mean_1 = mix(mean_0, (textureLod((cloud_shadow_map), (uv_0), (params_0.w))).x, weight_0);
+            transmission_1 = mix(transmission_0, (textureLod((cloud_shadow_map), (uv_0), (params_0.w))).xy, vec2(weight_0));
         }
         else
         {
-            mean_1 = mean_0;
+            transmission_1 = transmission_0;
         }
     }
     else
     {
-        mean_1 = mean_0;
+        transmission_1 = transmission_0;
     }
-    return 1.0 - _S3 * (1.0 - mean_1);
+    return 1.0 - _S3 * (1.0 - clamp(transmission_1.x + 0.34999999403953552 * transmission_1.y, 0.0, 1.0));
 }
 
 void calcAtmosphericVarsLinear(vec3 eye_2, vec3 n_1, vec3 direction_2, out vec3 sun_1, out vec3 ambient_1, out vec3 additive_1, out vec3 attenuation_1)

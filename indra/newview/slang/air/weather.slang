@@ -67,7 +67,7 @@ float4 cloudsVolWeatherF(float4 pixel : SV_Position) : SV_Target
     float detail = noiseAt(fine);
     float shape = noiseAt(coarse) - 0.5 + (detail - 0.5) * weather.cvw_density2.z;
     float cover = smoothstep(-0.05, 0.45, shape + density);
-    float coverage = smoothstep(0.0, 1.0, clamp((weather.cvw_sky.x - 0.1) / 0.56, 0.0, 1.0));
+    float coverage = smoothstep(0.0, 1.0, clamp((weather.cvw_sky.x - 0.1) / 0.75, 0.0, 1.0));
     float deck = 0.55 + 0.45 * smoothstep(-0.25, 0.25, shape);
     float sheet = clamp((coverage - 0.5) * 2.0, 0.0, 1.0);
     float heaps = lerp(min(cover, 0.4) + max(cover - 0.4, 0.0) * 0.2, cover, sheet);
