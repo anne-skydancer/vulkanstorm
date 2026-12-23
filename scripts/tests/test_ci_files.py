@@ -26,6 +26,8 @@ STEP_KEYS = {"name", "id", "if", "run", "shell", "env", "uses", "with", "working
 # The build workflows are every .github/workflows/build-*.yaml or .yml (one per platform); the events
 # whose path filters must agree are the code-triggered ones they declare.
 FILTERED_EVENTS = ("pull_request", "push")
+# Build workflows that run only on demand (workflow_dispatch), not on pull requests.
+ON_DEMAND_ONLY = {"build-linux-lts.yaml"}
 SHOWN = 10  # differences listed in full before they are summarised
 # Build-ignored without being linted: documentation has nothing for ci-lint to check.
 DOC_ONLY_IGNORES = {"doc/**", "**/*.md"}
@@ -80,7 +82,7 @@ def check_path_lists(documents):
     for name in build_names:
         shorthand = not isinstance(raw_triggers(workflows[name]), dict)
         triggers = triggers_of(workflows[name])
-        if "pull_request" not in triggers:
+        if "pull_request" not in triggers and name not in ON_DEMAND_ONLY:
             errors.append(f"{name}: no pull_request trigger")
         for event in FILTERED_EVENTS:
             if event not in triggers:

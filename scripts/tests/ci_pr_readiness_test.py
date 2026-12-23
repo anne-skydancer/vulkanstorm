@@ -16,7 +16,7 @@ def run(name, status="completed", conclusion="success", id_=1, workflow=1):
             "details_url": f"https://github.com/o/r/actions/runs/{workflow}/job/{id_}"}
 
 
-GREEN = [run("windows", id_=1), run("linux", id_=2), run("linux-lts", id_=3), run("checks", id_=4)]
+GREEN = [run("windows", id_=1), run("linux", id_=2), run("checks", id_=4)]
 CODEX_P1 = {"nodes": [{"isResolved": False, "comments": {"nodes": [{
     "author": {"login": "chatgpt-codex-connector"}, "path": "indra/newview/a.cpp", "line": 42,
     "body": "**<sub><sub>![P1 Badge](https://img/p1.svg)</sub></sub>  Guard the null face**\n\nDetails here.",
@@ -36,18 +36,18 @@ class Verdict(unittest.TestCase):
         self.assertEqual((v["state"], v["description"]), ("success", "ready: builds green, no open threads"))
 
     def test_building(self):
-        runs = [run("windows"), run("linux", "in_progress", None), run("linux-lts", "queued", None)]
+        runs = [run("windows"), run("linux", "in_progress", None)]
         v = pr_readiness.evaluate(pr(check_runs=runs))
         self.assertEqual(v["state"], "pending")
-        self.assertEqual(v["description"], "waiting: builds running: linux, linux-lts")
+        self.assertEqual(v["description"], "waiting: builds running: linux")
 
     def test_builds_not_started(self):
         v = pr_readiness.evaluate(pr(check_runs=[]))
         self.assertEqual(v["state"], "pending")
-        self.assertIn("windows, linux, linux-lts", v["description"])
+        self.assertIn("windows, linux", v["description"])
 
     def test_failed_build(self):
-        runs = [run("windows", conclusion="failure"), run("linux"), run("linux-lts", "in_progress", None)]
+        runs = [run("windows", conclusion="failure"), run("linux", "in_progress", None)]
         v = pr_readiness.evaluate(pr(check_runs=runs))
         self.assertEqual((v["state"], v["description"]), ("failure", "windows failed"))
 
@@ -58,17 +58,17 @@ class Verdict(unittest.TestCase):
     def test_failed_other_check_and_rerun_wins(self):
         runs = GREEN + [run("ci-lint", conclusion="failure")]
         self.assertEqual(pr_readiness.evaluate(pr(check_runs=runs))["description"], "ci-lint failed")
-        rerun = [run("windows", conclusion="failure", id_=1), run("windows", id_=2), run("linux", id_=3), run("linux-lts", id_=4)]
+        rerun = [run("windows", conclusion="failure", id_=1), run("windows", id_=2), run("linux", id_=3)]
         self.assertEqual(pr_readiness.evaluate(pr(check_runs=rerun))["state"], "success")
 
     def test_skipped_viewer_job_is_not_green(self):
         # Windows' prerequisite failed, so its viewer job was skipped; another workflow's later,
         # successful `checks` job must not hide that.
         runs = [run("checks", conclusion="failure", id_=1, workflow=10), run("windows", conclusion="skipped", id_=2, workflow=10),
-                run("checks", id_=3, workflow=11), run("linux", id_=4, workflow=11), run("linux-lts", id_=5, workflow=12)]
+                run("checks", id_=3, workflow=11), run("linux", id_=4, workflow=11)]
         v = pr_readiness.evaluate(pr(check_runs=runs))
         self.assertEqual((v["state"], v["description"]), ("failure", "checks, windows failed"))
-        lone = pr_readiness.evaluate(pr(check_runs=[run("windows", conclusion="skipped"), run("linux", id_=2), run("linux-lts", id_=3)]))
+        lone = pr_readiness.evaluate(pr(check_runs=[run("windows", conclusion="skipped"), run("linux", id_=2)]))
         self.assertEqual((lone["state"], lone["description"]), ("failure", "windows failed"))
 
     def test_open_codex_thread(self):
@@ -115,7 +115,7 @@ class StaleAndRunning(unittest.TestCase):
     def test_failed_in_an_older_run_green_in_a_newer_one(self):
         runs = [run("check-description", conclusion="failure", id_=1, workflow=10),
                 run("check-description", id_=2, workflow=20), run("windows", id_=3, workflow=11),
-                run("linux", id_=4, workflow=12), run("linux-lts", id_=5, workflow=13)]
+                run("linux", id_=4, workflow=12)]
         v = pr_readiness.evaluate(pr(check_runs=runs, workflows={"10": 1, "20": 1}))
         self.assertEqual(v["state"], "success")
 
@@ -127,7 +127,7 @@ class StaleAndRunning(unittest.TestCase):
 
     def test_cancelled_older_build_run_does_not_haunt(self):
         runs = [run("windows", conclusion="cancelled", id_=1, workflow=100), run("windows", id_=2, workflow=200),
-                run("linux", id_=3, workflow=3), run("linux-lts", id_=4, workflow=4)]
+                run("linux", id_=3, workflow=3)]
         v = pr_readiness.evaluate(pr(check_runs=runs, workflows={"100": 7, "200": 7}))
         self.assertEqual(v["state"], "success")
 
