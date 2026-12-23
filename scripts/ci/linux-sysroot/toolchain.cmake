@@ -37,11 +37,14 @@ if(_vk_compiler MATCHES "^gcc-([0-9]+)$")
   # GCC looks for the libstdc++ headers relative to its own prefix, that is on the host: name the
   # sysroot's (the host's GCC 14 is 14.3, the sysroot's 14.2).
   set(CMAKE_CXX_FLAGS_INIT "-nostdinc++ -isystem ${_vk_cxx_headers} -isystem ${_vk_sysroot}/usr/include/x86_64-linux-gnu/c++/${_vk_gcc} -isystem ${_vk_cxx_headers}/backward")
-  # GCC's own library directory is the host's, whose libstdc++.so and libgcc_s.so lead to the
-  # host's (newer) runtime: the sysroot's directory comes first. Link lines carry the flags of
-  # both languages.
-  set(CMAKE_C_FLAGS_INIT "-L${_vk_gcc_dir}")
-  set(CMAKE_CXX_FLAGS_INIT "${CMAKE_CXX_FLAGS_INIT} -L${_vk_gcc_dir}")
+  # The driver finds its start files (Scrt1.o, crti.o, crtbeginS.o) and its library directories
+  # (and with them libc.so, libm.so, libstdc++.so, libgcc_s.so) relative to GCC's own prefix, that
+  # is on the HOST, and does not apply --sysroot to them: the host's glibc 2.43 would be linked.
+  # -B and -L name the sysroot's directories first (the first run showed the host's Scrt1.o and
+  # libc.so in the link). Link lines carry the flags of both languages.
+  set(_vk_link_dirs "-B${_vk_sysroot}/usr/lib/x86_64-linux-gnu/ -B${_vk_gcc_dir}/ -L${_vk_gcc_dir} -L${_vk_sysroot}/usr/lib/x86_64-linux-gnu -L${_vk_sysroot}/usr/lib")
+  set(CMAKE_C_FLAGS_INIT "${_vk_link_dirs}")
+  set(CMAKE_CXX_FLAGS_INIT "${CMAKE_CXX_FLAGS_INIT} ${_vk_link_dirs}")
 else()
   message(FATAL_ERROR "VKSTORM_LINUX_COMPILER='${_vk_compiler}': only gcc-<major> is supported by this toolchain file")
 endif()

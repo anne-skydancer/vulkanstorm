@@ -43,16 +43,18 @@ if [ -f "$build/CMakeCache.txt" ]; then
     done
 fi
 
-# Dependency files: Makefile generators write them next to each object as <object>.d.
-# (An empty find result is fine: a configure-only check has none.)
+# Dependency files: Makefile generators write one next to each object (<object>.d, every header
+# the compiler read) and one per link (link.d, every file the linker read). The compiler's own
+# header directories are allowed. (An empty find result is fine: a configure-only check has none.)
 while IFS= read -r -d '' file; do
-    tr -s ' \\\n' '\n\n\n' < "$file" | grep -E '^/(usr|lib|lib64)/' |
+    tr -s ' \\\n' '\n\n\n' < "$file" | sed 's/:$//' | grep -E '^/(usr|lib|lib64)/' |
         grep -Ev "$allowed" | sed "s|^|$file: |" >> "$leaks" || true
 done < <(find "$build" -name '*.d' -not -path '*/CMakeFiles/CMakeScratch/*' -print0 2>/dev/null)
 
-# Link lines.
+# Link lines: the library directories and the library and start files named. (The compiler's own
+# path, /usr/bin/g++-14, is a tool and not looked at.)
 while IFS= read -r -d '' file; do
-    tr -s ' \n' '\n\n' < "$file" | grep -E "$host_path" |
+    tr -s ' \n' '\n\n' < "$file" | grep -E '^-[LB]/(usr|lib|lib64)(/|$)|^/(usr|lib|lib64)/.*(\.so[0-9.]*|\.a|\.o)$' |
         sed "s|^|$file: |" >> "$leaks" || true
 done < <(find "$build" -path '*/CMakeFiles/*' -name link.txt -print0 2>/dev/null)
 
