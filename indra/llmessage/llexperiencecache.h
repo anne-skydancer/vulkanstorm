@@ -135,6 +135,12 @@ private:
 //--------------------------------------------
     void processExperience(const LLUUID& public_key, const LLSD& experience);
 
+    // <Vulkanstorm> Callers' callbacks build UI and take LLMutex locks, which is only
+    // allowed on the main coroutine. Runs work now on the main coroutine; from a
+    // coroutine it posts work to the "mainloop" WorkQueue, and drops it at shutdown.
+    static void callOnMainCoro(const std::function<void()>& work);
+    // </Vulkanstorm>
+
 //--------------------------------------------
     cache_t         mCache;
     signal_map_t    mSignalMap;
