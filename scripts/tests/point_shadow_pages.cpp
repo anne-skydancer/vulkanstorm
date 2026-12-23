@@ -38,7 +38,9 @@ void sharedSchedule()
           unpackPool(picks.fixed[1])==0 && unpackKey(picks.fixed[0])==unpackKey(picks.fixed[1]),
           "point and projector keys overlap");
     check(!cube.published && cube.pending==63 && point.never_drawn, "partial cold cube visible");
+    check(cube.needsBase(true) && !cube.needsBase(false), "missing receiver base or forced offscreen work");
     check(cube.finish(1.13f,ledger)==6 && cube.published, "cold publication");
+    check(!cube.needsBase(true), "already visible cube redrawn");
     check(!mayRunPick(ledger.left(kFrameCapMs),false,false,false), "projector spent point budget twice");
     ledger.begin(18);
     check(ledger.left(kFrameCapMs)<0.f && !ledger.untouched(), "second view reset the budget");
@@ -47,6 +49,7 @@ void sharedSchedule()
     check(!cube.request(0,19,1.f).pending, "unchanged cube scheduled");
     cube.invalidate(1u<<3,19);
     cube.invalidate(1u<<3,20);
+    check(!cube.needsBase(true), "incremental caster edits bypassed budget");
     point = cube.request(0,21,1.f);
     check(cube.published && point.age_frames==2 && !point.never_drawn, "pending edit lost published generation or age");
     check(point.last_cpu_ms>.18f && point.last_cpu_ms<.20f, "cost did not scale with affected faces");
@@ -54,6 +57,7 @@ void sharedSchedule()
     check(cube.finish(.42f,ledger)==2 && cube.pending==0, "dirty faces lost or duplicated");
     cube.moved(21);
     cube.moved(22);
+    check(cube.needsBase(true) && !cube.needsBase(false), "moved light had no current receiver base");
     point = cube.request(0,22,1.f);
     check(!cube.published && !point.never_drawn && point.age_frames==1 && cube.pending==63,
           "moving lamp jumped cold queue or exposed an obsolete pose");
@@ -76,6 +80,23 @@ void sharedSchedule()
         const auto idle = selectFrame({point},{},kFrameCapMs,kAvatarDrawsMax,true);
         check(idle.fixed.empty() && idle.dynamic.empty() && cube.published, "clean room refreshed");
     }
+    cube.invalidate(CubeWork::all,625);
+    check(cube.published && !cube.needsBase(true), "whole-room dirt treated as a light move");
+    ledger.begin(626);
+    // Cold and moving receivers cannot be handed to the unshadowed list.
+    // Both are payable once. No unrelated static work can then make use
+    // of the first-item exception, even on a second view in this display.
+    CubeWork cold;
+    cold.moved(626);
+    cube.moved(626);
+    for (auto* lamp : {&cold, &cube})
+    {
+        check(lamp->needsBase(true) && lamp->finish(.64f,ledger)==6, "incomplete visible cube");
+        check(lamp->published && !lamp->needsBase(true), "duplicate mandatory repair");
+    }
+    ledger.begin(626);
+    check(ledger.left(kFrameCapMs)<0 && !mayRunPick(ledger.left(kFrameCapMs),false,true,ledger.untouched()),
+          "first fill lost its charge");
     std::cout << "shared point and projector budget, intervening edits and 600 idle displays passed\n";
 }
 

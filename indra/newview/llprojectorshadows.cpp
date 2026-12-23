@@ -342,7 +342,8 @@ struct LLProjectorShadows::PointPool
     // to this call to LLProjectorShadows::update and never survives a frame.
     void prepare(LLProjectorShadows& owner, LLCamera& camera, U32 frame,
                  const std::vector<DirtyBox>& boxes, bool everything, bool shifted,
-                 std::vector<StaticItem>& items, std::vector<Cube*>& work)
+                 std::vector<StaticItem>& items, std::vector<Cube*>& work,
+                 std::vector<Cube*>& bases)
     {
         const F32 reach=spotReach(LLPipeline::RenderFarClip);
         static LLCachedControl<S32> localLightCount(gSavedSettings,"RenderLocalLightCount",256);
@@ -436,6 +437,20 @@ struct LLProjectorShadows::PointPool
             auto it = lamps.find(d);
             if (it == lamps.end() || !it->second.pending) continue;
             Cube& c = it->second;
+            // Match the broad phase in renderDeferredLighting. Offscreen
+            // lamps can prefill in the background. The light volume, never
+            // a caster or avatar, is what is tested against this view.
+            if (!c.published)
+            {
+                LLVector4a center, extent;
+                center.load3(c.origin.mV);
+                extent.splat(1.5f*c.radius);
+                if (c.needsBase(camera.AABBInFrustumNoFarClip(center,extent) != 0))
+                {
+                    bases.push_back(&c);
+                    continue;
+                }
+            }
             const F32 distance = llmax(0.f, (c.origin - camera.getOrigin()).length() - 1.5f*c.radius);
             items.push_back(c.request(U32(work.size()), frame, distance));
             work.push_back(&c);
@@ -2171,10 +2186,10 @@ void LLProjectorShadows::update(LLCamera& camera)
     const F32 camera_pos[3] = { camera.getOrigin().mV[VX], camera.getOrigin().mV[VY], camera.getOrigin().mV[VZ] };
     std::vector<StaticItem> static_items;
 #if LL_HAS_GL46_DEVICE
-    std::vector<PointPool::Cube*> point_work;
+    std::vector<PointPool::Cube*> point_work, point_bases;
     if (mProxyActive)
     {
-        mPoints->prepare(*this,camera,frame,boxes,everything,shifted,static_items,point_work);
+        mPoints->prepare(*this,camera,frame,boxes,everything,shifted,static_items,point_work,point_bases);
         static LLCachedControl<S32> localLightCount(gSavedSettings,"RenderLocalLightCount",256);
         if (localLightCount()>0 && (!mRecords.empty() || !mPoints->lamps.empty()))
             llproxy::pass.prepare(frame,casters);
@@ -2350,7 +2365,11 @@ void LLProjectorShadows::update(LLCamera& camera)
         LL_PROFILE_ZONE_NAMED_CATEGORY_PIPELINE("projector select"); // <Vulkanstorm> hotfix
         picks = selectFrame(static_items, dynamic_items, ledger.left(kFrameCapMs), kAvatarDrawsMax, ledger.untouched());
     }
-    if (picks.fixed.empty() && picks.dynamic.empty() && avatar_static_own.empty())
+    bool need_draw = !picks.fixed.empty() || !picks.dynamic.empty() || !avatar_static_own.empty();
+#if LL_HAS_GL46_DEVICE
+    need_draw |= !point_bases.empty();
+#endif
+    if (!need_draw)
     {
         return;
     }
@@ -2359,7 +2378,7 @@ void LLProjectorShadows::update(LLCamera& camera)
     LLLocalShadowGL::Scope gl_scope;
 
 #if LL_HAS_GL46_DEVICE
-    if (!point_work.empty()) mPoints->atlas.unbind();
+    if (!point_work.empty() || !point_bases.empty()) mPoints->atlas.unbind();
 #endif
     // L is a lighting unit's texture until the next lookup binds it again: not while it is written
     for (U32 unit = 0; unit < LL_NUM_TEXTURE_LAYERS; ++unit)
@@ -2370,6 +2389,18 @@ void LLProjectorShadows::update(LLCamera& camera)
             tex_unit->unbind(tex_unit->getCurrType());
         }
     }
+
+#if LL_HAS_GL46_DEVICE
+    if (!point_bases.empty())
+    {
+        // M5 first fills and pose repairs are indivisible. A cold view can
+        // exceed the normal refill allowance. Charge before checking the
+        // progress exemption, so no other queue can spend that time again.
+        LL_PROFILE_ZONE_NAMED_CATEGORY_PIPELINE("point shadow first fill and pose repair");
+        LL_PROFILE_GPU_ZONE("point shadow first fill and pose repair");
+        for (auto* cube : point_bases) mPoints->render(*this, *cube);
+    }
+#endif
 
     // the in-frame caps: a pick runs only while the measured time of the frame is inside the shared cap and, for the dynamic list,
     // inside its own share. The one exemption: the first pick of the frame when nothing else rendered this frame (no earlier cache,

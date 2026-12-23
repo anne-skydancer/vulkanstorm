@@ -45,6 +45,14 @@ struct CubeWork
         published = false;
     }
 
+    // A receiver cannot use a partial or displaced cube. Only the first
+    // fill or a change of light space can make all six faces unavailable.
+    // Caster edits retain the last coherent generation until selected.
+    bool needsBase(bool receiver) const
+    {
+        return receiver && !published && pending == all;
+    }
+
     llprojectorpool::StaticItem request(uint32_t index, uint32_t frame, float distance) const
     {
         llprojectorpool::StaticItem item;
