@@ -291,12 +291,6 @@ list(APPEND llcommon_HEADER_FILES "tea.h" )
 
 if (USE_TRACY)
   list(APPEND llcommon_SOURCE_FILES llprofiler.cpp)
-  if (LINUX)
-    # Tracy embeds LZ4, whose private U64 typedef conflicts with the
-    # viewer's U64 on LP64. Keep viewer headers out of the client unit.
-    list(APPEND llcommon_SOURCE_FILES lltracyclient.cpp)
-    set_source_files_properties(lltracyclient.cpp PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
-  endif ()
 endif ()
 
 list(APPEND llcommon_SOURCE_FILES ${llcommon_HEADER_FILES})

@@ -23,12 +23,9 @@
  * $/LicenseInfo$
  */
 
-invariant gl_Position;
-
 uniform mat4 texture_matrix0;
 uniform mat4 modelview_matrix;
 uniform mat4 projection_matrix;
-uniform mat4 modelview_projection_matrix;
 
 in vec3 position;
 in vec2 texcoord0;
@@ -38,6 +35,7 @@ out vec2 vary_texcoord0;
 void main()
 {
     //transform vertex
-    gl_Position = projection_matrix * (modelview_matrix * vec4(position.xyz, 1.0));
+    vec4 eye = modelview_matrix * vec4(position.xyz, 1.0);
+    gl_Position = projection_matrix * eye;
     vary_texcoord0 = (texture_matrix0 * vec4(texcoord0,0,1)).xy;
 }

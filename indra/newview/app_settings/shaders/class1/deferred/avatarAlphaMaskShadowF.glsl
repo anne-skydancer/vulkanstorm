@@ -52,8 +52,19 @@ void main()
     if (alpha < minimum_alpha)
     {
 #if defined(STOCHASTIC_SHADOW_ALPHA)
-      // <Vulkanstorm/> Mask faces never dither (match shadowAlphaMaskF.glsl for both sun and local shadows).
-      discard;
+      if (shadow_local_alpha_cutoff > 0.0)
+      {
+        discard;
+      }
+      else
+      {
+        // <Vulkanstorm/> Stochastic shadows: hashed per-texel dither instead of the column stipple (see shadowAlphaMaskF.glsl)
+        float ign = fract(52.9829189 * fract(0.06711056 * (gl_FragCoord.x - shadow_tile_origin.x) + 0.00583715 * (gl_FragCoord.y - shadow_tile_origin.y)));
+        if (ign >= alpha)
+        {
+          discard;
+        }
+      }
 #else
       if (fract(0.5*floor(target_pos_x / pos_w )) < 0.25)
       {

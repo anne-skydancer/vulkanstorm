@@ -21,9 +21,9 @@
 #define LL_LLPROJECTORSHADOWS_H
 
 #include <map>
+#include <memory>
 #include <unordered_map>
 #include <vector>
-#include <memory>
 
 #include "llpointer.h"
 #include "llquaternion.h"
@@ -31,20 +31,18 @@
 #include "v3dmath.h"
 #include "lldrawable.h"
 #include "llprojectorshadowpool.h"
-#include "llshadowcasterdetail.h"
-#include "llprojectorgrid.h"
-#include "lllamptransmission.h"
 #include "llshadowreceiver.h"
+#include "llshadowcost.h"
 #include "llglheaders.h"
 #include "llrender.h"
 
 class LLVOAvatar;
+class LLShadowPages;
 
 class LLCamera;
 class LLCullResult;
 class LLGLSLShader;
 class LLVOVolume;
-namespace lllamp { struct Light; struct Packet; }
 
 // Replaces the two re-rendered shadow slots of the Legacy method for the Stochastic method (RenderShadowMethod 2,
 // RenderShadowDetail 2): every projector (spotlight) within the shadows' reach of the camera's position has a tile of its
@@ -95,22 +93,20 @@ public:
     // Drops every record (and the tiles they hold). Does not touch the atlases.
     void clear();
 
-    // Apply the preceding display's fixed caster requests before the scene
-    // runs its geometry queue. Poses are prepared separately on this display.
-    void prepareCasterDetail();
-
     // Once a frame, from LLPipeline::generateSunShadow's Stochastic branch (not for probe renders): the light set, the
     // sizes and the placement, then the tile renders the budget allows, nearest first. The viewer's render state (the
     // framebuffer, viewport, matrices, camera id) is put back.
     void update(LLCamera& camera);
 
-    // From LLPipeline::setupSpotLight for each drawn projector: this light's lookup uniforms. A light without a drawn tile
+    // From LLPipeline::setupSpotLight / point-light draw: this light's lookup uniforms. A light without a drawn tile
     // gets proj_shadow_idx -1 (no lookup).
-    void setupLight(LLGLSLShader& shader, LLDrawable* light, lllamp::Light* entry = nullptr);
+    void setupLight(LLGLSLShader& shader, LLDrawable* light);
+
+    // Display-thread prepass for actual box and fullscreen point submissions.
+    void requestComposite(const LLDrawable* light) const;
+
+    // True when `light` (a point light) has at least one drawn shadow tile in the pool.
     bool hasPointShadow(const LLDrawable* light) const;
-    lltint::Cache& transmission() { return mTransmission; }
-    void setupPoint(LLGLSLShader& shader, LLDrawable* light, lllamp::Light* entry = nullptr);
-    void drawPacket(LLGLSLShader& shader, GLint location, lllamp::Packet& packet, bool screen);
 
     // From LLPipeline::bindShadowMaps: the live atlas on the program's sampler (if it has one).
     void bindAtlas(LLGLSLShader& shader);
@@ -118,8 +114,8 @@ public:
     // From LLPipeline::unlinkDrawable (a drawable is going away): its record and tile are dropped.
     void forget(const LLDrawable* drawable);
 
-    // Record fixed caster demand after this tile's sort, without changing
-    // the scene observed by any later tile, probe or camera.
+    // From LLPipeline::renderShadow, after the tile's cull and sort (LLPipeline::LOCAL_SHADOW_STATIC): the LOD pin. Every volume the
+    // tile is about to draw, inside the light's volume, is held at full detail (a counter on the volume, one per tile).
     void pinCasters(LLCullResult& result);
 
     // The longest a changed tile waited for its render (the time from the frame that applied the change to the end of its render, plus
@@ -135,7 +131,7 @@ public:
         U32 lights = 0;            // the lamps in range
         U32 cells = 0;             // their tiles (records): one per lamp, or the cells of a wide lamp
         U32 lightsWithoutTile = 0; // of the tiles, with no drawn tile (the O-4 gate: 0 after the first fill)
-        U64 resizes = 0;           // tile size changes made in place (a new rect, a blit of the old content, a redraw), since the atlases were made
+        U64 resizes = 0;           // tile size changes made in place since the atlases were made
         U64 resizeRepacks = 0;     // size changes that found no room and fell back to a whole repack
         U64 resizeDeferred = 0;    // size changes held back by the per-frame limit (kMaxResizesPerFrame), retried the next frame
         U64 tileRenders = 0;       // tile renders since the atlases were made
@@ -190,7 +186,8 @@ private:
         F32 fov = 0.f;
         F32 radius = 0.f;
         F32 dist = 0.f; // origin to the near plane
-        U32 width = 0;  // producer width, independent of the current allocation
+        U32 width = 0;  // physical width at rasterization, including the guard
+        bool isPoint = false;
         bool valid = false;
     };
 
@@ -211,8 +208,8 @@ private:
         U32 volumeNc = 0;                // the tile size `volume` (with its guard) was built for
         llprojectorpool::Rect rect;
         bool placed = false;
+        bool wantsPage = false;           // point face or projector touching an animated caster
         DrawnPose drawn;
-        llprojectorgrid::Stage<DrawnPose> stage;
         U32 drawnFrame = 0;        // 0: never drawn, the lookup is off
         F32 camDist = 0.f;         // distance of the lamp's edge to the camera's position
         F32 lastCpuMs = 0.f;       // the cost of its last render (the scheduler's prediction)
@@ -229,10 +226,17 @@ private:
         bool volumeValid = false;
         bool pending = false;              // a dirty box touched it since it was drawn
         llprojectorpool::Cause pendingCause = llprojectorpool::Cause::Other;
+        llprojectorpool::DirtySource pendingSource = llprojectorpool::DirtySource::Unknown;
+        U32 lastFixed = 0;
+        llshadowcost::Kind kind() const
+        {
+            return grid.gu == 6 ? llshadowcost::Point : grid.cells() ? llshadowcost::Wide : llshadowcost::Narrow;
+        }
         llprojectorpool::Cause verdictCause = llprojectorpool::Cause::Other; // this frame's classifyTile cause, for a tile in the work list
         U32 dirtyFrame = 0;                // the frame the first such box was applied
         F64 dirtyTime = 0.0;               // ... and its time (seconds)
         bool lowres = false;               // down-sized by a layout change: drawn again at the new size
+        bool inFrustum = true;             // tile volume intersects camera frustum this frame
         bool holdsAvatar = false;          // an avatar is in its light this frame
         U32 avatarCount = 0;
         bool avatarInLayer = false;        // L holds an avatar of this tile over S (the dynamic layer, P4): redrawn while served, restored from S after
@@ -244,18 +248,11 @@ private:
         U32 layerFrame = 0;                // the frame its avatar layer was last drawn or restored (the lag of the dynamic layer)
     };
 
-    struct PointPool;
-    llprojectorgrid::Cells<Record> cellsOf(U32 lamp);
-    std::unique_ptr<PointPool> mPoints;
-    lltint::Cache mTransmission;
-    bool mProxyAttempted = false;
-    bool mProxyActive = false;
-    void renderFixed(Record& rec, U32 framebuffer, const glm::mat4& view, const glm::mat4& proj,
-                     const LLVector3& origin, F32 far_clip);
     bool allocateAtlases(U32 size);
     void freeAtlases();
     void updateLightSet(LLCamera& camera);
     bool layoutChanged();
+    void placePages();
     bool relayout();
     void applyPlan(const std::vector<llprojectorpool::LayoutRequest>& requests, const llprojectorpool::RepackPlan& plan);
     void copyTile(U32 from_tex, const llprojectorpool::Rect& src, U32 to_tex, const llprojectorpool::Rect& dst);
@@ -278,6 +275,7 @@ private:
     void renderLayer(Record& rec);
     void unpinTile(U32 key);
     void forgetPinned(const LLDrawable* drawable);
+    void unpinObject(const llprojectorpool::Id128& id);
     void pinDrawable(LLDrawable* drawable);
     void dropRecord(std::map<U32, Record>::iterator it);
     void dropLamp(U32 lamp, const LLDrawable* drawable);
@@ -286,12 +284,17 @@ private:
 
     U32 mAtlasS = 0;   // the tiles as drawn: the fixed layer only (the avatars are not drawn into it since P4)
     U32 mAtlasL = 0;   // the live atlas: S plus the avatars drawn over it (P4); the only texture the lookups read
+    U32 mTransAtlasS = 0; // paired RGBA16 Beer-Lambert transmittance atlas (static layer, RGB trans + A min blocker depth)
+    U32 mTransAtlasL = 0; // live transmittance atlas (copied from S on tile render / repack)
     U32 mFboS = 0;
     U32 mFboL = 0;
     U32 mAtlasSize = 0;
+    std::unique_ptr<LLShadowPages> mPages; // optional sparse extension beyond the projector buddy square
 
     llprojectorpool::BuddyAtlas mBuddy;
     llprojectorpool::LevelController mLevel;
+    U32 mReceiverFloor = 0;
+    llshadowcost::Meter mWork;
     std::map<U32, Record> mRecords;
     std::unordered_map<const LLDrawable*, U32> mKeyOf;
     U32 mNextKey = 1;
@@ -312,7 +315,7 @@ private:
     U32 mLightsWithoutTile = 0;
 
     // P3
-    llprojectorpool::CasterDetail mPins;       // fixed view demand and outstanding scene updates
+    llprojectorpool::PinBook mPins;            // the LOD pin's books, per tile key and object id
     llprojectorpool::ChangeIndex mIndex;       // this frame's tile volumes, for the dirty boxes
     llprojectorpool::CauseCounts mCauses;
     Record* mRenderingRec = nullptr;           // the tile being drawn (pinCasters reads it)

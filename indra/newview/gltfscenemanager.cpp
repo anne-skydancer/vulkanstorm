@@ -35,11 +35,11 @@
 #include "llagent.h"
 #include "llnotificationsutil.h"
 #include "llvoavatarself.h"
+#include "render_extract/whole_avatar.h"
 #include "llvolumeoctree.h"
 #include "gltf/asset.h"
 #include "pipeline.h"
 #include "llproxyapi.h"
-#include "llshadowownership.h"
 #include "llviewershadermgr.h"
 #include "llstochasticstate.h" // <Vulkanstorm/>
 #include "llviewertexturelist.h"
@@ -612,6 +612,17 @@ void GLTFSceneManager::render(bool opaque, bool rigged, bool unlit, StochasticPa
     render(variant, pass, masks);
 }
 
+// <Vulkanstorm> raw glActiveTexture/glBindTexture (bindTexture) leave gGL's idea of the active unit
+// and of what its units hold behind GL's. The next LLTexUnit call that finds its own unit "already
+// active" would skip glActiveTexture and bind to whichever unit this code left active, so the active
+// unit is put back where gGL believes it is (the textures the loop bound stay on their units: gGL's
+// per-unit cache of them is stale, as it is after the stock draw).
+static void resync_gl_active_unit()
+{
+    glActiveTexture(GL_TEXTURE0 + gGL.getCurrentTexUnitIndex());
+}
+// </Vulkanstorm>
+
 void GLTFSceneManager::render(U8 variant, StochasticPass pass, U32 masks)
 {
     LL_PROFILE_ZONE_SCOPED_CATEGORY_GLTF;
@@ -628,8 +639,11 @@ void GLTFSceneManager::render(U8 variant, StochasticPass pass, U32 masks)
 
     bool rigged = variant & LLGLSLShader::GLTFVariant::RIGGED;
 
-    // Both UV variants traverse this list independently of the cull map.
-    const bool proxy_lamp = LLPipeline::sLocalShadowPass != LLPipeline::LOCAL_SHADOW_NONE &&
+    // This traversal bypasses LLPipeline's render map, including the
+    // recursive MULTI_UV path. Keep independent world scenes, but never
+    // submit an avatar or a rigid link from an attached/animated root.
+    const bool proxy_lamp = (LLPipeline::sLocalShadowPass == LLPipeline::LOCAL_SHADOW_STATIC ||
+                             LLPipeline::sLocalShadowPass == LLPipeline::LOCAL_SHADOW_DYNAMIC) &&
                             llproxy::enabled();
     for (U32 i = 0; i < mObjects.size(); ++i)
     {
@@ -640,7 +654,17 @@ void GLTFSceneManager::render(U8 variant, StochasticPass pass, U32 masks)
             continue;
         }
 
-        if (proxy_lamp && !llproxy::fixedWorldObject(mObjects[i].get())) continue;
+        if (proxy_lamp)
+        {
+            const auto* object = mObjects[i].get();
+            const auto* root = object->getRootEdit();
+            if (!root || root->isDead() || root->isAvatar() || root->isAttachment() ||
+                root->isHUDAttachment() || root->isAnimatedObject() || root->getAvatar() ||
+                object->isAttachment() || object->isHUDAttachment() || object->getAvatar())
+            {
+                continue;
+            }
+        }
 
         Asset* asset = mObjects[i]->mGLTFAsset.get();
         if (asset->mRenderData[0].mBatches[variant].empty() && asset->mRenderData[1].mBatches[variant].empty())
@@ -682,6 +706,21 @@ void GLTFSceneManager::render(Asset& asset, U8 variant, StochasticPass pass, U32
     // <Vulkanstorm> a stochastic pass draws the blended variants only, with their alpha-only variant
     // in the first two passes (total alpha, stochastic depth)
     const bool alpha_only = pass == ST_ALPHA || pass == ST_DEPTH || pass == ST_DEPTH_ONLY;
+    // Standalone glTF scene assets bypass LLDrawInfo. A shared asset or
+    // a matching skin does not identify a wearer. Resolve its instance.
+    bool measure_self = false;
+    if (!alpha_only && render_extract::wholeActive() && !LLPipeline::sRenderingHUDs &&
+        isAgentAvatarValid() && object_id.notNull())
+    {
+        for (auto& owner : mObjects)
+        {
+            if (!owner || owner->isDead() || owner->getID() != object_id || owner->mGLTFAsset.get() != &asset)
+                continue;
+            measure_self = owner->isAttachment() && !owner->isHUDAttachment() &&
+                           owner->getAvatarAncestor() == gAgentAvatarp.get();
+            break;
+        }
+    }
     LLGLSLShader* stochastic_shader = nullptr;
     if (pass != ST_NONE)
     {
@@ -741,8 +780,10 @@ void GLTFSceneManager::render(Asset& asset, U8 variant, StochasticPass pass, U32
                         const S32 channel = stochastic_shader->enableTexture(LLShaderMgr::STOCH_MASKS);
                         if (channel > -1)
                         {
-                            // A previous variant can have used this slot for
-                            // an image. Force a fresh mask binding.
+                            // bindTexture of an earlier asset or variant bound raw: put gGL's active
+                            // unit right, and forget what gGL thinks this unit holds (the previous
+                            // program may have used the unit for one of its own textures)
+                            resync_gl_active_unit();
                             LLTexUnit* unit = gGL.getTexUnit(channel);
                             unit->unbind(LLTexUnit::TT_TEXTURE);
                             unit->bindManual(LLTexUnit::TT_TEXTURE, masks);
@@ -817,12 +858,20 @@ void GLTFSceneManager::render(Asset& asset, U8 variant, StochasticPass pass, U32
                 {
                     LL_PROFILE_ZONE_NAMED_CATEGORY_GLTF("gltfdc - push vb");
 
-                    primitive.mVertexBuffer->drawRangeFast(primitive.mGLMode, primitive.mVertexOffset, primitive.mVertexOffset + primitive.getVertexCount() - 1, primitive.getIndexCount(), primitive.mIndexOffset);
+                    render_extract::wholeDraw(measure_self, [&] {
+                        primitive.mVertexBuffer->drawRangeFast(primitive.mGLMode, primitive.mVertexOffset, primitive.mVertexOffset + primitive.getVertexCount() - 1, primitive.getIndexCount(), primitive.mIndexOffset);
+                    });
                 }
             }
         }
     }
 
+    // <Vulkanstorm> bindTexture bound raw: leave GL's active unit where gGL believes it is
+    if (pass != ST_NONE)
+    {
+        resync_gl_active_unit();
+    }
+    // </Vulkanstorm>
 }
 
 void GLTFSceneManager::bindTexture(Asset& asset, TextureType texture_type, TextureInfo& info, LLViewerTexture* fallback)
@@ -847,14 +896,6 @@ void GLTFSceneManager::bindTexture(Asset& asset, TextureType texture_type, Textu
 
     if (channel > -1)
     {
-        // Keep the active unit coherent even between materials in ST_NONE.
-        // The default material can call bindFast before this pass ends.
-        // The scene owns its samplers, including an explicit name of zero.
-        // Always bind the supplied name without applying viewer image options.
-        LLTexUnit* unit = gGL.getTexUnit(channel);
-        if (unit->getIndex() >= 0) unit->activate();
-        else glActiveTexture(GL_TEXTURE0 + channel);
-
         if (info.mIndex != INVALID_INDEX)
         {
             Texture& texture = asset.mTextures[info.mIndex];
@@ -863,7 +904,7 @@ void GLTFSceneManager::bindTexture(Asset& asset, TextureType texture_type, Textu
             if (tex)
             {
                 LL_PROFILE_ZONE_NAMED_CATEGORY_GLTF("gl bind texture");
-                glBindTexture(GL_TEXTURE_2D, tex->getTexName());
+                gGL.getTexUnit(channel)->bindManual(LLTexUnit::TT_TEXTURE, tex->getTexName());
 
                 if (channel != -1 && texture.mSampler != -1)
                 { // set sampler state
@@ -884,15 +925,13 @@ void GLTFSceneManager::bindTexture(Asset& asset, TextureType texture_type, Textu
             }
             else
             {
-                glBindTexture(GL_TEXTURE_2D, fallback->getTexName());
+                gGL.getTexUnit(channel)->bindManual(LLTexUnit::TT_TEXTURE, fallback->getTexName());
             }
         }
         else
         {
-            glBindTexture(GL_TEXTURE_2D, fallback->getTexName());
+            gGL.getTexUnit(channel)->bindManual(LLTexUnit::TT_TEXTURE, fallback->getTexName());
         }
-        // A hardware unit outside LLRender's table has no active-unit cache.
-        if (unit->getIndex() < 0) glActiveTexture(GL_TEXTURE0 + gGL.getCurrentTexUnitIndex());
     }
 }
 

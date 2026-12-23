@@ -169,6 +169,9 @@ private:
 public:
 //#if LL_DEBUG
     static bool sIsDrawing;
+    // Optional viewer-thread trace of submitted widget rectangles. No widget data escapes.
+    using DrawObserver = void (*)(S32, const LLRect&, S32, S32) noexcept;
+    inline static thread_local DrawObserver sDrawObserver = nullptr;
 //#endif
     enum ESoundFlags
     {

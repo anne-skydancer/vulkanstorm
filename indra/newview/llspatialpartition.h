@@ -133,9 +133,6 @@ public:
     LLVector4 mSpecColor = LLVector4(1.f, 1.f, 1.f, 0.5f); // XYZ = Specular RGB, W = Specular Exponent
 
     std::vector<LLPointer<LLViewerTexture> > mTextureList;
-    // Bits for units actually encoded in the face vertices. Zero is
-    // unknown for draw producers which do not publish indexed faces.
-    U32 mFaceTextureUnits = 0;
 
     LLUUID mMaterialID; // id of LLGLTFMaterial or LLMaterial applied to this draw info
 

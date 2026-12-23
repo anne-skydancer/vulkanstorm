@@ -41,7 +41,6 @@
 #include "llexception.h"
 #include "llfasttimer.h"
 #include "llgl.h"
-#include "llgl46entry.h"
 #include "llstring.h"
 #include "lldir.h"
 #include "llsdutil.h"
@@ -64,7 +63,6 @@
 #include <iomanip>
 #include <future>
 #include <sstream>
-#include <stdexcept>
 #include <utility>                  // std::pair
 
 #include <d3d9.h>
@@ -1516,7 +1514,7 @@ bool LLWindowWin32::switchContext(bool fullscreen, const LLCoordScreen& size, bo
 
     gGLManager.initWGL();
 
-    if (LL_GL46_ENTRY(wglChoosePixelFormatARB) && LL_GL46_ENTRY(wglGetPixelFormatAttribivARB))
+    if (wglChoosePixelFormatARB && wglGetPixelFormatAttribivARB)
     {
         // OK, at this point, use the ARB wglChoosePixelFormatsARB function to see if we
         // can get exactly what we want.
@@ -1548,7 +1546,6 @@ bool LLWindowWin32::switchContext(bool fullscreen, const LLCoordScreen& size, bo
         attrib_list[cur_attrib++] = 0;
 
         U32 end_attrib = 0;
-        const auto sample_attributes = cur_attrib;
         if (mFSAASamples > 0)
         {
             end_attrib = cur_attrib;
@@ -1557,13 +1554,6 @@ bool LLWindowWin32::switchContext(bool fullscreen, const LLCoordScreen& size, bo
 
             attrib_list[cur_attrib++] = WGL_SAMPLES_ARB;
             attrib_list[cur_attrib++] = mFSAASamples;
-        }
-        else
-        {
-            // The viewer resolves AA before presentation. Prefer a single
-            // sample back buffer when selecting from the driver's formats.
-            attrib_list[cur_attrib++] = WGL_SAMPLE_BUFFERS_ARB;
-            attrib_list[cur_attrib++] = GL_FALSE;
         }
 
         // End the list
@@ -1574,12 +1564,6 @@ bool LLWindowWin32::switchContext(bool fullscreen, const LLCoordScreen& size, bo
 
         // First we try and get a 32 bit depth pixel format
         BOOL result = wglChoosePixelFormatARB(mhDC, attrib_list, NULL, 256, pixel_formats, &num_formats);
-        if (!mFSAASamples && (!result || !num_formats))
-        {
-            // Older WGL implementations may lack the multisample attribute.
-            attrib_list[sample_attributes] = 0;
-            result = wglChoosePixelFormatARB(mhDC, attrib_list, NULL, 256, pixel_formats, &num_formats);
-        }
 
         while(!result && mFSAASamples > 0)
         {
@@ -1786,7 +1770,7 @@ const   S32   max_format  = (S32)num_formats - 1;
         << LL_ENDL;
 
     mhRC = 0;
-    if (LL_GL46_ENTRY(wglCreateContextAttribsARB))
+    if (wglCreateContextAttribsARB)
     { //attempt to create a specific versioned context
         mhRC = (HGLRC) createSharedContext();
         if (!mhRC)
@@ -1795,15 +1779,7 @@ const   S32   max_format  = (S32)num_formats - 1;
         }
     }
 
-    else
-    {
-        // A legacy drawable cannot supply the shared upload contract.
-        mContextMajor = mContextMinor = 0;
-        mhRC = SafeCreateContext(mhDC);
-    }
-
-    if (!mhRC || !wglMakeCurrent(mhDC, mhRC) ||
-        wglGetCurrentContext() != mhRC || wglGetCurrentDC() != mhDC)
+    if (!wglMakeCurrent(mhDC, mhRC))
     {
         LLError::LLUserWarningMsg::show(mCallbacks->translateString("MBGLContextActErr"), 8/*LAST_EXEC_GRAPHICS_INIT*/);
         close();
@@ -1993,7 +1969,7 @@ void* LLWindowWin32::createSharedContext()
     // off. No step-down, no unshared legacy context, and the main window is never closed for a worker.
     if (mhRC)
     {
-        if (mContextMajor == 0 || !LL_GL46_ENTRY(wglCreateContextAttribsARB))
+        if (mContextMajor == 0)
         {
             return nullptr; // the main context is a legacy one: no attributes to share with
         }
@@ -2046,7 +2022,7 @@ void* LLWindowWin32::createSharedContext()
         }
     }
 
-    if (!rc && !(rc = SafeCreateContext(mhDC)))
+    if (!rc && !(rc = wglCreateContext(mhDC)))
     {
         close();
         LLError::LLUserWarningMsg::show(mCallbacks->translateString("MBGLContextErr"), 8/*LAST_EXEC_GRAPHICS_INIT*/);
@@ -2057,34 +2033,13 @@ void* LLWindowWin32::createSharedContext()
 
 void LLWindowWin32::makeContextCurrent(void* contextPtr)
 {
-    const auto context = static_cast<HGLRC>(contextPtr);
-    if (!context || context == mhRC || !wglMakeCurrent(mhDC, context) ||
-        wglGetCurrentContext() != context || wglGetCurrentDC() != mhDC)
-    {
-        throw std::runtime_error("could not activate the shared WGL context");
-    }
+    wglMakeCurrent(mhDC, (HGLRC) contextPtr);
 
-    // The display may have negotiated a lower version. The worker must
-    // still provide the requested version and the same profile.
-    GLint major = 0, minor = 0, mask = 0;
-    glGetIntegerv(GL_MAJOR_VERSION, &major);
-    glGetIntegerv(GL_MINOR_VERSION, &minor);
-    glGetIntegerv(GL_CONTEXT_PROFILE_MASK, &mask);
-    const GLint profile = LLRender::sGLCoreProfile ? GL_CONTEXT_CORE_PROFILE_BIT : GL_CONTEXT_COMPATIBILITY_PROFILE_BIT;
-    if (major < mContextMajor || (major == mContextMajor && minor < mContextMinor) || !(mask & profile))
-    {
-        throw std::runtime_error("shared WGL context does not match the display request");
-    }
 }
 
 void LLWindowWin32::destroySharedContext(void* contextPtr)
 {
-    const auto context = static_cast<HGLRC>(contextPtr);
-    if (!context || context == mhRC) return;
-    if (wglGetCurrentContext() == context && !wglMakeCurrent(nullptr, nullptr))
-        LL_WARNS("Window") << "Failed to detach shared WGL context" << LL_ENDL;
-    if (!wglDeleteContext(context))
-        LL_WARNS("Window") << "Failed to delete shared WGL context" << LL_ENDL;
+    wglDeleteContext((HGLRC)contextPtr);
 }
 
 void LLWindowWin32::toggleVSync(bool enable_vsync)

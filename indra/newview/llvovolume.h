@@ -31,7 +31,6 @@
 #include "llviewertexture.h"
 #include "llviewermedia.h"
 #include "llframetimer.h"
-#include "llhandle.h"
 #include "lllocalbitmaps.h"
 #include "m3math.h"     // LLMatrix3
 #include "m4math.h"     // LLMatrix4
@@ -143,7 +142,6 @@ public:
                 void    generateSilhouette(LLSelectNode* nodep, const LLVector3& view_point);
     /*virtual*/ bool    setParent(LLViewerObject* parent) override;
                 S32     getLOD() const override             { return mLOD; }
-    S32 firstWornLOD(LLVOAvatar& wearer);
                 void    setNoLOD()                          { mLOD = NO_LOD; mLODChanged = true; }
                 bool    isNoLOD() const                     { return NO_LOD == mLOD; }
     const LLVector3     getPivotPositionAgent() const override;
@@ -342,15 +340,6 @@ public:
     const LLMeshSkinInfo* getSkinInfo() const;
     const bool isSkinInfoUnavaliable() const { return mSkinInfoUnavaliable; }
 
-    // Repository callbacks may run in a later frame. Bind only on first
-    // registration, never during destruction or an avatar readiness check.
-    const LLHandle<LLVOVolume>& registerMeshHandle()
-    {
-        mMeshHandle.bind(this);
-        return mMeshHandle;
-    }
-    const LLHandle<LLVOVolume>& meshHandle() const { return mMeshHandle; }
-
     //convenience accessor for mesh ID (which is stored in sculpt id for legacy reasons)
     const LLUUID& getMeshID() const { return getVolume()->getParams().getSculptID(); }
 
@@ -441,7 +430,6 @@ public:
 
 protected:
     S32 computeLODDetail(F32 distance, F32 radius, F32 lod_factor);
-    S32 selectCameraLOD(F32& distance, F32 radius, F32 lod_factor);
     bool calcLOD();
     LLFace* addFace(S32 face_index);
 
@@ -520,7 +508,6 @@ private:
 
     bool mSkinInfoUnavaliable;
     LLConstPointer<LLMeshSkinInfo> mSkinInfo;
-    LLRootHandle<LLVOVolume> mMeshHandle;
     // statics
 public:
     static F32 sLODSlopDistanceFactor;// Changing this to zero, effectively disables the LOD transition slop

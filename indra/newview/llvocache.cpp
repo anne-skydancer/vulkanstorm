@@ -37,10 +37,6 @@
 #include "llagent.h" // <FS:Beq/> For gAgent
 #include "llworld.h" // For LLWorld::getInstance()
 
-#include <cstring>
-#include <iomanip>
-#include <sstream>
-
 //static variables
 U32 LLVOCacheEntry::sMinFrameRange = 0;
 F32 LLVOCacheEntry::sNearRadius = 1.0f;
@@ -1204,160 +1200,12 @@ LLVOCache::LLVOCache(bool read_only) :
 
 LLVOCache::~LLVOCache()
 {
-    flushPendingWrites();
-    if (mAsyncWriterThread.joinable())
-    {
-        {
-            std::scoped_lock lock(mAsyncMutex);
-            mAsyncStopping = true;
-            mAsyncWriterThread.request_stop();
-        }
-        mAsyncCv.notify_all();
-        mAsyncWriterThread.join();
-    }
     if(mEnabled)
     {
-        drainFailedAsyncWrites();
         writeCacheHeader();
         clearCacheInMemory();
     }
     delete mLocalAPRFilePoolp;
-}
-
-void LLVOCache::ensureAsyncWriterStarted()
-{
-    if (!mAsyncWriterThread.joinable())
-    {
-        mAsyncWriterThread = std::jthread([this](std::stop_token st) { asyncWriterLoop(st); });
-    }
-}
-
-void LLVOCache::asyncWriterLoop(std::stop_token stop_token)
-{
-    for (;;)
-    {
-        AsyncWriteJob job;
-        {
-            std::unique_lock lock(mAsyncMutex);
-            mAsyncCv.wait(lock, [this, &stop_token]()
-            {
-                return !mAsyncQueue.empty() || mAsyncStopping || stop_token.stop_requested();
-            });
-            if (mAsyncQueue.empty() && (mAsyncStopping || stop_token.stop_requested()))
-            {
-                return;
-            }
-            job = std::move(mAsyncQueue.front());
-            mAsyncQueue.pop_front();
-        }
-
-        bool job_failed = false;
-
-        if (job.write_primary && !job.primary_filename.empty())
-        {
-            llofstream out(job.primary_filename, std::ios::out | std::ios::binary | std::ios::trunc);
-            if (!out.good()
-                || (!job.primary_bytes.empty()
-                    && !out.write(reinterpret_cast<const char*>(job.primary_bytes.data()),
-                                  static_cast<std::streamsize>(job.primary_bytes.size())).good()))
-            {
-                out.close();
-                LLFile::remove(job.primary_filename);
-                LL_WARNS("VOCache") << "Async VOCache write failed for primary file "
-                                    << job.primary_filename << " (handle " << job.handle << ")" << LL_ENDL;
-                job_failed = true;
-            }
-        }
-
-        if (job.write_extras && !job.extras_filename.empty())
-        {
-            llofstream out(job.extras_filename, std::ios::out | std::ios::binary | std::ios::trunc);
-            if (!out.good()
-                || (!job.extras_bytes.empty()
-                    && !out.write(job.extras_bytes.data(),
-                                  static_cast<std::streamsize>(job.extras_bytes.size())).good()))
-            {
-                out.close();
-                LLFile::remove(job.extras_filename);
-                LL_WARNS("VOCache") << "Async VOCache write failed for extras file "
-                                    << job.extras_filename << " (handle " << job.handle << ")" << LL_ENDL;
-                job_failed = true;
-            }
-        }
-
-        {
-            std::scoped_lock lock(mAsyncMutex);
-            bool still_in_flight = false;
-            if (const auto it = mInFlightHandleCounts.find(job.handle); it != mInFlightHandleCounts.end())
-            {
-                if (--it->second == 0)
-                {
-                    mInFlightHandleCounts.erase(it);
-                }
-                else
-                {
-                    still_in_flight = true;
-                }
-            }
-            if (job_failed && !still_in_flight)
-            {
-                if (std::find(mFailedAsyncWriteHandles.begin(), mFailedAsyncWriteHandles.end(), job.handle)
-                    == mFailedAsyncWriteHandles.end())
-                {
-                    mFailedAsyncWriteHandles.push_back(job.handle);
-                }
-            }
-        }
-        mAsyncCv.notify_all();
-    }
-}
-
-void LLVOCache::drainFailedAsyncWrites()
-{
-    if (!mEnabled || mReadOnly || !mInitialized)
-    {
-        return;
-    }
-
-    std::vector<U64> failed;
-    {
-        std::scoped_lock lock(mAsyncMutex);
-        if (mFailedAsyncWriteHandles.empty())
-        {
-            return;
-        }
-        for (auto it = mFailedAsyncWriteHandles.begin(); it != mFailedAsyncWriteHandles.end(); )
-        {
-            if (!mInFlightHandleCounts.contains(*it))
-            {
-                failed.push_back(*it);
-                it = mFailedAsyncWriteHandles.erase(it);
-            }
-            else
-            {
-                ++it;
-            }
-        }
-    }
-
-    for (const U64 failed_handle : failed)
-    {
-        removeEntry(failed_handle);
-    }
-}
-
-void LLVOCache::waitForPendingWrite(U64 handle)
-{
-    LL_PROFILE_ZONE_SCOPED_CATEGORY_NETWORK;
-    std::unique_lock lock(mAsyncMutex);
-    mAsyncCv.wait(lock, [this, handle]() { return !mInFlightHandleCounts.contains(handle); });
-}
-
-void LLVOCache::flushPendingWrites()
-{
-    LL_PROFILE_ZONE_SCOPED_CATEGORY_NETWORK;
-    std::unique_lock lock(mAsyncMutex);
-    mAsyncCv.wait(lock, [this]() { return mAsyncQueue.empty() && mInFlightHandleCounts.empty(); });
 }
 
 void LLVOCache::setDirNames(ELLPath location)
@@ -1419,7 +1267,6 @@ void LLVOCache::initCache(ELLPath location, U32 size, U32 cache_version)
 
 void LLVOCache::removeCache(ELLPath location, bool started)
 {
-    flushPendingWrites();
     if(started)
     {
         removeCache();
@@ -1441,20 +1288,11 @@ void LLVOCache::removeCache(ELLPath location, bool started)
     LLFile::rmdir(cache_dir);
 
     clearCacheInMemory();
-    {
-        std::scoped_lock lock(mAsyncMutex);
-        mFailedAsyncWriteHandles.clear();
-    }
     mInitialized = false;
 }
 
 void LLVOCache::removeCache()
 {
-    flushPendingWrites();
-    {
-        std::scoped_lock lock(mAsyncMutex);
-        mFailedAsyncWriteHandles.clear();
-    }
     if(!mInitialized)
     {
         //OK to remove cache even it is not initialized.
@@ -1564,7 +1402,6 @@ void LLVOCache::removeFromCache(HeaderEntryInfo* entry)
         return ;
     }
 
-    waitForPendingWrite(entry->mHandle);
     std::string filename;
     getObjectCacheFilename(entry->mHandle, filename);
     LL_WARNS("GLTF", "VOCache") << "Removing object cache for handle " << entry->mHandle << "Filename: " << filename << LL_ENDL;
@@ -1736,8 +1573,6 @@ bool LLVOCache::readFromCache(U64 handle, const LLUUID& id, LLVOCacheEntry::voca
         return true; // no problem we're just read only
     }
     llassert_always(mInitialized);
-    waitForPendingWrite(handle);
-    drainFailedAsyncWrites();
 
     handle_entry_map_t::iterator iter = mHandleEntryMap.find(handle) ;
     if(iter == mHandleEntryMap.end()) //no cache
@@ -1801,28 +1636,25 @@ bool LLVOCache::readFromCache(U64 handle, const LLUUID& id, LLVOCacheEntry::voca
 }
 
 // We now pass in the cache entry map, so that we can remove entries from extras that are no longer in the primary cache.
-bool LLVOCache::readGenericExtrasFromCache(U64 handle, const LLUUID& id, LLVOCacheEntry::vocache_gltf_overrides_map_t& cache_extras_entry_map, const LLVOCacheEntry::vocache_entry_map_t& cache_entry_map)
+void LLVOCache::readGenericExtrasFromCache(U64 handle, const LLUUID& id, LLVOCacheEntry::vocache_gltf_overrides_map_t& cache_extras_entry_map, const LLVOCacheEntry::vocache_entry_map_t& cache_entry_map)
 {
 	LL_PROFILE_ZONE_SCOPED_CATEGORY_NETWORK;
     int loaded= 0;
     int discarded = 0;
-    bool partial_failure = false;
     // get ViewerRegion pointer from handle
     LLViewerRegion* pRegion = LLWorld::getInstance()->getRegionFromHandle(handle);
     if(!mEnabled)
     {
         LL_WARNS() << "Not reading cache for handle " << handle << "): Cache is currently disabled." << LL_ENDL;
-        return false;
+        return ;
     }
     llassert_always(mInitialized);
-    waitForPendingWrite(handle);
-    drainFailedAsyncWrites();
 
     handle_entry_map_t::iterator iter = mHandleEntryMap.find(handle) ;
     if(iter == mHandleEntryMap.end()) //no cache
     {
         LL_WARNS() << "No handle map entry for " << handle << LL_ENDL;
-        return false;
+        return;
     }
 
     std::string filename(getObjectCacheExtrasFilename(handle));
@@ -1842,7 +1674,7 @@ bool LLVOCache::readGenericExtrasFromCache(U64 handle, const LLUUID& id, LLVOCac
         LL_WARNS() << "Failed reading extras cache for handle " << handle << LL_ENDL;
         in.close();
         removeGenericExtrasForHandle(handle);
-        return false;
+        return;
     }
     // file formats need versions, let's add one. legacy cache files will be considered version 0
     // This will make it easier to upgrade/revise later.
@@ -1859,7 +1691,7 @@ bool LLVOCache::readGenericExtrasFromCache(U64 handle, const LLUUID& id, LLVOCac
         LL_WARNS() << "Unexpected version number " << versionNumber << " for extras cache for handle " << handle << LL_ENDL;
         in.close();
         removeGenericExtrasForHandle(handle);
-        return false;
+        return;
     }
 
     LL_DEBUGS("VOCache") << "Reading extras cache for handle " << handle << ", version " << versionNumber << LL_ENDL;
@@ -1869,7 +1701,7 @@ bool LLVOCache::readGenericExtrasFromCache(U64 handle, const LLUUID& id, LLVOCac
         LL_WARNS() << "Failed reading extras cache for handle" << handle << ". invalid uuid line: '" << line << "'" << LL_ENDL;
         in.close();
         removeGenericExtrasForHandle(handle);
-        return false;
+        return;
     }
 
     LLUUID cache_id(line);
@@ -1879,7 +1711,7 @@ bool LLVOCache::readGenericExtrasFromCache(U64 handle, const LLUUID& id, LLVOCac
         LL_WARNS() << "Cache ID doesn't match for this region, deleting it" << LL_ENDL;
         in.close();
         removeGenericExtrasForHandle(handle);
-        return false;
+        return;
     }
 
     U32 num_entries;  // if removal was enabled during write num_entries might be wrong
@@ -1889,7 +1721,7 @@ bool LLVOCache::readGenericExtrasFromCache(U64 handle, const LLUUID& id, LLVOCac
         LL_WARNS() << "Failed reading extras cache for handle " << handle << LL_ENDL;
         in.close();
         removeGenericExtrasForHandle(handle);
-        return false;
+        return;
     }
     try
     {
@@ -1900,7 +1732,7 @@ bool LLVOCache::readGenericExtrasFromCache(U64 handle, const LLUUID& id, LLVOCac
         LL_WARNS() << "Failed reading extras cache for handle " << handle << ". unreadable num_entries" << LL_ENDL;
         in.close();
         removeGenericExtrasForHandle(handle);
-        return false;
+        return;
     }
 
     LL_DEBUGS("GLTF") << "Beginning reading extras cache for handle " << handle << " from " << getObjectCacheExtrasFilename(handle) << LL_ENDL;
@@ -1918,7 +1750,6 @@ bool LLVOCache::readGenericExtrasFromCache(U64 handle, const LLUUID& id, LLVOCac
             LL_WARNS() << "Failed reading extras cache for handle " << handle << ", entry number " << i << " cache patrtial load only." << LL_ENDL;
             in.close();
             removeGenericExtrasForHandle(handle);
-            partial_failure = true;
             break;
         }
 
@@ -1943,7 +1774,6 @@ bool LLVOCache::readGenericExtrasFromCache(U64 handle, const LLUUID& id, LLVOCac
         }
     }
     LL_DEBUGS("GLTF") << "Completed reading extras cache for handle " << handle << ", " << loaded << " loaded, " << discarded << " discarded" << LL_ENDL;
-    return !partial_failure && (discarded == 0);
 }
 
 void LLVOCache::purgeEntries(U32 size)
@@ -1979,9 +1809,6 @@ void LLVOCache::writeToCache(U64 handle, const LLUUID& id, const LLVOCacheEntry:
         LL_WARNS() << "Not writing cache for " << filename << " (handle:" << handle << "): Cache is currently in read-only mode." << LL_ENDL;
         return ;
     }
-
-    waitForPendingWrite(handle);
-    drainFailedAsyncWrites();
 
     HeaderEntryInfo* entry;
     handle_entry_map_t::iterator iter = mHandleEntryMap.find(handle) ;
@@ -2035,40 +1862,57 @@ void LLVOCache::writeToCache(U64 handle, const LLUUID& id, const LLVOCacheEntry:
 
         if(success)
         {
-            std::vector<U8> body_bytes;
-            body_bytes.reserve(cache_entry_map.size() * 64);
-            U8 entry_buf[MAX_ENTRY_BODY_SIZE + ENTRY_HEADER_SIZE];
-            S32 actual_entries = 0;
-
-            for (LLVOCacheEntry::vocache_entry_map_t::const_iterator iter = cache_entry_map.begin();
-                 iter != cache_entry_map.end();
-                 ++iter)
+            S32 num_entries = static_cast<S32>(cache_entry_map.size()); // if removal is enabled num_entries might be wrong
+            success = check_write(&apr_file, &num_entries, sizeof(S32));
+            if (success)
             {
-                if (!removal_enabled || iter->second->isValid())
+                const S32 buffer_size = 32768; //should be large enough for couple MAX_ENTRY_BODY_SIZE
+                U8 data_buffer[buffer_size]; // generaly entries are fairly small, so collect them and drop onto disk in one go
+                S32 size_in_buffer = 0;
+
+                // This can have a lot of entries, so might be better to dump them into buffer first and write in one go.
+                for (LLVOCacheEntry::vocache_entry_map_t::const_iterator iter = cache_entry_map.begin(); success && iter != cache_entry_map.end(); ++iter)
                 {
-                    const S32 size = iter->second->writeToBuffer(entry_buf);
-                    if (size <= ENTRY_HEADER_SIZE)
+                    if (!removal_enabled || iter->second->isValid())
                     {
-                        LL_WARNS() << "Failed to write cache entry to buffer for " << filename << ", entry number " << iter->second->getLocalID() << LL_ENDL;
-                        success = false;
-                        break;
-                    }
-                    body_bytes.insert(body_bytes.end(), entry_buf, entry_buf + size);
-                    ++actual_entries;
-                }
-            }
+                        S32 size = iter->second->writeToBuffer(data_buffer + size_in_buffer);
 
-            if (success)
-            {
-                success = check_write(&apr_file, &actual_entries, sizeof(S32));
-            }
-            if (success && !body_bytes.empty())
-            {
-                success = check_write(&apr_file, body_bytes.data(), static_cast<S32>(body_bytes.size()));
-            }
-            if (success)
-            {
-                LL_DEBUGS("VOCache") << "Wrote " << actual_entries << " entries to the primary VOCache file " << filename << LL_ENDL;
+                        if (size > ENTRY_HEADER_SIZE) // body is minimum of 1
+                        {
+                            size_in_buffer += size;
+                        }
+                        else
+                        {
+                            LL_WARNS() << "Failed to write cache entry to buffer for " << filename << ", entry number " << iter->second->getLocalID() << LL_ENDL;
+                            success = false;
+                            break;
+                        }
+
+                        // Make sure we have space in buffer for next element
+                        if (buffer_size - size_in_buffer < MAX_ENTRY_BODY_SIZE + ENTRY_HEADER_SIZE)
+                        {
+                            success = check_write(&apr_file, (void*)data_buffer, size_in_buffer);
+                            size_in_buffer = 0;
+                            if (!success)
+                            {
+                                LL_WARNS() << "Failed to write cache to disk " << filename << LL_ENDL;
+                                break;
+                            }
+                        }
+                    }
+                }
+
+                if (success && size_in_buffer > 0)
+                {
+                    // final write
+                    success = check_write(&apr_file, (void*)data_buffer, size_in_buffer);
+                    if(!success)
+                    {
+                        LL_WARNS() << "Failed to write cache entry to disk " << filename << LL_ENDL;
+                    }
+                    size_in_buffer = 0;
+                }
+                LL_DEBUGS("VOCache") << "Wrote " << num_entries << " entries to the primary VOCache file " << filename << ". success = " << (success ? "True":"False") << LL_ENDL;
             }
         }
     }
@@ -2088,8 +1932,6 @@ void LLVOCache::removeGenericExtrasForHandle(U64 handle)
         LL_WARNS() << "Not removing cache for handle " << handle << ": Cache is currently in read-only mode." << LL_ENDL;
         return ;
     }
-
-    waitForPendingWrite(handle);
 
     // NOTE: when removing the extras, we must also remove the objects so the simulator will send us a full upddate with the valid overrides
     handle_entry_map_t::iterator iter = mHandleEntryMap.find(handle);
@@ -2120,14 +1962,6 @@ void LLVOCache::writeGenericExtrasToCache(U64 handle, const LLUUID& id, const LL
         LL_WARNS() << "Not writing extras cache for handle " << handle << "): Cache is currently in read-only mode." << LL_ENDL;
         return;
     }
-
-    if (!dirty_cache)
-    {
-        return;
-    }
-
-    waitForPendingWrite(handle);
-    drainFailedAsyncWrites();
 
     std::string filename = getObjectCacheExtrasFilename(handle);
     llofstream out(filename, std::ios::out | std::ios::binary);
@@ -2208,182 +2042,4 @@ void LLVOCache::writeGenericExtrasToCache(U64 handle, const LLUUID& id, const LL
         return;
     }
     LL_DEBUGS("GLTF") << "Completed writing extras cache for handle " << handle << ", " << num_entries << " entries. Total in RAM: " << inmem_entries << " skipped (no persist): " << skipped << LL_ENDL;
-}
-
-void LLVOCache::saveRegionCacheAsync(
-    U64 handle,
-    const LLUUID& id,
-    const LLVOCacheEntry::vocache_entry_map_t& cache_entry_map,
-    const LLVOCacheEntry::vocache_gltf_overrides_map_t& cache_extras_entry_map,
-    bool dirty_primary,
-    bool dirty_extras,
-    bool removal_enabled,
-    const LLHost& region_host)
-{
-    LL_PROFILE_ZONE_SCOPED_CATEGORY_NETWORK;
-    if (!mEnabled || mReadOnly)
-    {
-        return;
-    }
-    llassert_always(mInitialized);
-    drainFailedAsyncWrites();
-
-    HeaderEntryInfo* entry = nullptr;
-    auto iter = mHandleEntryMap.find(handle);
-    if (iter == mHandleEntryMap.end())
-    {
-        if (mNumEntries >= mCacheSize - 1)
-        {
-            purgeEntries(mCacheSize - 1);
-        }
-        entry          = new HeaderEntryInfo();
-        entry->mHandle = handle;
-        entry->mTime   = static_cast<U32>(time(nullptr));
-        entry->mIndex  = mNumEntries++;
-        mHeaderEntryQueue.insert(entry);
-        mHandleEntryMap[handle] = entry;
-    }
-    else
-    {
-        entry = iter->second;
-        mHeaderEntryQueue.erase(entry);
-        entry->mTime = static_cast<U32>(time(nullptr));
-        mHeaderEntryQueue.insert(entry);
-    }
-
-    if (!updateEntry(entry))
-    {
-        LL_WARNS("VOCache") << "Failed to update VOCache header index " << entry->mIndex << " for handle " << handle << LL_ENDL;
-        return;
-    }
-
-    const bool write_primary = dirty_primary;
-    const bool write_extras  = dirty_primary || dirty_extras;
-    if (!write_primary && !write_extras)
-    {
-        return;
-    }
-
-    AsyncWriteJob job;
-    job.handle = handle;
-    if (write_primary)
-    {
-        getObjectCacheFilename(handle, job.primary_filename);
-
-        // Pack primary binary bytes on the main thread so non-atomic LLRefCount entries never cross threads.
-        job.primary_bytes.resize(UUID_BYTES + sizeof(S32));
-        std::memcpy(job.primary_bytes.data(), id.mData, UUID_BYTES);
-        job.primary_bytes.reserve(UUID_BYTES + sizeof(S32) + cache_entry_map.size() * 64);
-
-        U8 entry_buf[MAX_ENTRY_BODY_SIZE + ENTRY_HEADER_SIZE];
-        S32 actual_primary_entries = 0;
-        bool primary_ok = true;
-        for (const auto& [local_id, entry_ptr] : cache_entry_map)
-        {
-            if (!removal_enabled || entry_ptr->isValid())
-            {
-                const S32 size = entry_ptr->writeToBuffer(entry_buf);
-                if (size <= ENTRY_HEADER_SIZE)
-                {
-                    LL_WARNS("VOCache") << "Failed packing VOCache entry " << local_id << " for handle " << handle << LL_ENDL;
-                    primary_ok = false;
-                    break;
-                }
-                job.primary_bytes.insert(job.primary_bytes.end(), entry_buf, entry_buf + size);
-                ++actual_primary_entries;
-            }
-        }
-
-        if (!primary_ok)
-        {
-            removeEntry(entry);
-            return;
-        }
-
-        std::memcpy(job.primary_bytes.data() + UUID_BYTES, &actual_primary_entries, sizeof(S32));
-        job.write_primary = true;
-    }
-
-    if (write_extras)
-    {
-        job.extras_filename = getObjectCacheExtrasFilename(handle);
-
-        // Pack GLTF override extras XML into an immutable string buffer on the main thread.
-        std::ostringstream extras_body;
-        U32 extras_count = 0;
-        for (auto [local_id, override_entry] : cache_extras_entry_map)
-        {
-            if (!removal_enabled)
-            {
-                // Keep all valid overrides.
-            }
-            else if (const auto map_it = cache_entry_map.find(local_id);
-                     map_it == cache_entry_map.end() || !map_it->second->isValid())
-            {
-                continue;
-            }
-
-            if (override_entry.mObjectId.isNull() && region_host.isOk())
-            {
-                gObjectList.getUUIDFromLocal(override_entry.mObjectId, local_id, region_host.getAddress(), region_host.getPort());
-            }
-            if (!override_entry.mSides.empty() && override_entry.mSides.size() == override_entry.mGLTFMaterial.size())
-            {
-                LLSD entry_llsd = override_entry.toLLSD();
-                entry_llsd["local_id"] = static_cast<S32>(local_id);
-                LLSDSerialize::serialize(entry_llsd, extras_body, LLSDSerialize::LLSD_XML);
-                extras_body << '\n';
-                ++extras_count;
-            }
-        }
-
-        std::ostringstream extras_full;
-        extras_full << LLGLTFOverrideCacheEntry::VERSION_LABEL << ':' << LLGLTFOverrideCacheEntry::VERSION << '\n'
-                    << id << '\n'
-                    << std::setw(10) << std::setfill('0') << extras_count << '\n'
-                    << extras_body.str();
-        job.extras_bytes = std::move(extras_full).str();
-        job.write_extras = true;
-    }
-
-    ensureAsyncWriterStarted();
-    {
-        std::scoped_lock lock(mAsyncMutex);
-        // Coalesce any earlier still-queued write for the same handle, preserving an earlier
-        // primary or extras payload if the newer job only dirtied the other half.
-        for (auto it = mAsyncQueue.begin(); it != mAsyncQueue.end(); )
-        {
-            if (it->handle == handle)
-            {
-                if (!job.write_primary && it->write_primary)
-                {
-                    job.primary_filename = std::move(it->primary_filename);
-                    job.primary_bytes    = std::move(it->primary_bytes);
-                    job.write_primary    = true;
-                }
-                if (!job.write_extras && it->write_extras)
-                {
-                    job.extras_filename = std::move(it->extras_filename);
-                    job.extras_bytes    = std::move(it->extras_bytes);
-                    job.write_extras    = true;
-                }
-                if (const auto count_it = mInFlightHandleCounts.find(handle);
-                    count_it != mInFlightHandleCounts.end() && --count_it->second == 0)
-                {
-                    mInFlightHandleCounts.erase(count_it);
-                }
-                it = mAsyncQueue.erase(it);
-            }
-            else
-            {
-                ++it;
-            }
-        }
-        mFailedAsyncWriteHandles.erase(
-            std::remove(mFailedAsyncWriteHandles.begin(), mFailedAsyncWriteHandles.end(), handle),
-            mFailedAsyncWriteHandles.end());
-        ++mInFlightHandleCounts[handle];
-        mAsyncQueue.push_back(std::move(job));
-    }
-    mAsyncCv.notify_one();
 }

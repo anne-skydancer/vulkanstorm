@@ -122,7 +122,7 @@ constexpr uint64_t atlasBytes(uint32_t size) { return 2ull * size * size * 4ull;
 // (u: k = k.x, v: k = k.y). k: uv per metre across the axis at unit axial distance; w: the receiver's axial distance from the
 // projector's centre (m); n: the tile size (texels); c1: the depth term of the projector's matrix (z = c0 - c1 / w).
 constexpr float kRadiusMaxM = 0.045f;       // ST_SPOT_RADIUS_MAX_M: the largest radius of the search and filter, metres at the receiver
-constexpr float kKernelTexelsMin = 2.25f;   // ST_SPOT_KERNEL_MIN
+constexpr float kKernelTexelsMin = 1.4f;    // ST_SPOT_KERNEL_MIN
 constexpr float kKernelTexelsMax = 12.0f;   // ST_SPOT_KERNEL_TEXELS_MAX
 constexpr float kEmitterM = 0.035f;         // metres: physical bulb/shade emitter scale (~8 mm at default softness 0.23)
 constexpr float kSoftnessDefault = LLShadowMethod::SOFTNESS_CENTRE; // RenderShadowLightSize's default (one constant: llshadowmethod.h)
@@ -712,14 +712,18 @@ struct CauseCounts
     }
 };
 
-// Only paired motion notifications can prove that a rigid caster stayed
-// still. All independent shape, material and geometry changes remain dirty.
-enum class DirtySource : uint8_t { Other, Move, Partition };
+// Diagnostics only. Preserve the existing first-hit and deduplication
+// rules even if two different hooks report the same box and cause.
+enum class DirtySource : uint8_t
+{
+    Unknown, Partition, Move, Geometry, Rebuild, Mesh, Texture, Shape, Server, Global, Count
+};
 
 struct DirtyBox
 {
     Aabb box;
     Cause cause = Cause::Other;
+    DirtySource source = DirtySource::Unknown;
 };
 
 // Dirty boxes, double buffered (T6): pushes go to the fill buffer; swapForApply() hands the
@@ -734,7 +738,7 @@ public:
     // that changes this much at once is a load or a teleport, which redraws every tile anyway)
     static constexpr size_t kMaxPending = 1u << 16;
 
-    void push(const Aabb& box, Cause cause = Cause::Other)
+    void push(const Aabb& box, Cause cause = Cause::Other, DirtySource source = DirtySource::Unknown)
     {
         if (mFill.size() >= kMaxPending)
         {
@@ -751,7 +755,7 @@ public:
                 return;
             }
         }
-        mFill.push_back({ box, cause });
+        mFill.push_back({ box, cause, source });
     }
 
     // a change that cannot be given a box (a hook that ran off the main thread, a shift of the whole scene): every tile is stale
@@ -905,6 +909,7 @@ struct Hit
 {
     uint32_t key = 0;
     Cause cause = Cause::Other;
+    DirtySource source = DirtySource::Unknown;
 };
 
 // Rebuilt once per frame from the tiles' current volumes; apply() tests a frame's dirty boxes against the tiles' volumes and
@@ -956,7 +961,7 @@ public:
         {
             for (const TileVolume& t : mTiles)
             {
-                out.push_back({ t.key, Cause::Other });
+                out.push_back({ t.key, Cause::Other, DirtySource::Global });
             }
             return;
         }
@@ -979,7 +984,7 @@ public:
                 {
                     mHit[i] = 1;
                     --remaining;
-                    out.push_back({ mTiles[i].key, b.cause });
+                    out.push_back({ mTiles[i].key, b.cause, b.source });
                 }
             }
         }
@@ -1543,45 +1548,15 @@ inline std::vector<uint32_t> selectDynamic(const std::vector<DynamicItem>& items
     for (const DynamicItem* it : order)
     {
         const float cost = itemCost(it->last_cpu_ms);
-        // Own-avatar faces are charged 1 against A_max so a crowded room under multiple lamps
-        // does not starve the user's own shadow while still staying bounded by A_max.
-        const uint32_t draws = it->avatar ? (it->own ? 1u : std::min(std::max(it->avatar_draws, 1u), a_max)) : 0u;
+        const uint32_t draws = it->avatar ? std::min(std::max(it->avatar_draws, 1u), a_max) : 0u;
         const bool may_over = allow_over && out.empty() && late(it) > 0;
-        if ((spent + cost > t_d_ms && !may_over && !it->own) || avatars + draws > a_max)
+        if (!it->own && ((spent + cost > t_d_ms && !may_over) || avatars + draws > a_max))
         {
             continue; // skip this one; a cheaper one further down may still fit
         }
         out.push_back(it->key);
         spent += cost;
         avatars += draws;
-    }
-    return out;
-}
-
-struct AvatarCandidate
-{
-    uint32_t index = 0;
-    float dist2 = 0.f;
-    bool own = false;
-};
-
-// Orders the avatars in a face's cone so the user's own avatar is always included first, then
-// nearest to the lamp, and trims to at most max_draws.
-inline std::vector<uint32_t> selectFaceAvatars(std::vector<AvatarCandidate> candidates, uint32_t max_draws)
-{
-    std::stable_sort(candidates.begin(), candidates.end(), [](const AvatarCandidate& a, const AvatarCandidate& b) {
-        if (a.own != b.own)
-        {
-            return a.own;
-        }
-        return a.dist2 < b.dist2;
-    });
-    const size_t n = std::min<size_t>(candidates.size(), max_draws);
-    std::vector<uint32_t> out;
-    out.reserve(n);
-    for (size_t i = 0; i < n; ++i)
-    {
-        out.push_back(candidates[i].index);
     }
     return out;
 }
@@ -2164,24 +2139,10 @@ struct CellGrid
 {
     int gu = 1; // cells across the lamp's right axis
     int gv = 1; // cells along its up axis
-    // A wide lamp on the posed receiver uses the hardware cube ordering,
-    // with sparse side pairs. A vertical lens needs slots 0,3,4, not 0,1,2.
-    uint32_t faces = 0;
-    bool cells() const { return faces || gu * gv > 1; }
+    bool cells() const { return gu * gv > 1; }
     uint32_t guard() const { return cells() ? kCellGuard : 0u; }
-    int count() const
-    {
-        if (!faces) return gu * gv;
-        int n = 0;
-        for (auto mask = faces; mask; mask &= mask - 1) ++n;
-        return n;
-    }
-    bool uses(uint32_t slot) const
-    {
-        return slot < kMaxCells && (faces ? (faces & (1u << slot)) != 0 :
-            int(slot % kMaxGrid) < gu && int(slot / kMaxGrid) < gv);
-    }
-    bool operator==(const CellGrid& o) const { return gu == o.gu && gv == o.gv && faces == o.faces; }
+    int count() const { return gu * gv; }
+    bool operator==(const CellGrid& o) const { return gu == o.gu && gv == o.gv; }
     bool operator!=(const CellGrid& o) const { return !(*this == o); }
 };
 
@@ -2191,19 +2152,6 @@ inline CellGrid gridOf(double tan_x, double tan_y)
     g.gu = gridAxis(tan_x);
     g.gv = gridAxis(tan_y);
     return g;
-}
-
-// The projected image retains the authored lens. A small planar grid can
-// resolve more fixed detail for fewer tiles (e.g. a 2x2 grid near 95 degrees).
-// Check each axis separately so a very long, narrow beam still switches.
-// The sides follow stCubeFacePick, including a second axis just over 90 degrees.
-inline CellGrid projectorGrid(double tan_x, double tan_y, bool posed)
-{
-    const CellGrid planar = gridOf(tan_x, tan_y);
-    if (!posed || (planar.gu <= 2 && planar.gv <= 2)) return planar;
-    const uint32_t horizontal = tan_x > 1.0 ? (1u << 1) | (1u << 2) : 0u;
-    const uint32_t vertical = tan_y > 1.0 ? (1u << 3) | (1u << 4) : 0u;
-    return {1, 1, 1u | horizontal | vertical};
 }
 
 // the cell index in the shader's array of 16 (stride kMaxGrid): column i along the right axis, row j along the up axis

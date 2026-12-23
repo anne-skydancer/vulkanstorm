@@ -947,14 +947,12 @@ VP_PROGRAMS=(('alpha','deferred/alphaV.glsl',['USE_VERTEX_COLOR','HAS_ALPHA_MASK
              ('material+specular','deferred/materialV.glsl',['DIFFUSE_ALPHA_MODE 1','HAS_SPECULAR_MAP']),
              ('material+both','deferred/materialV.glsl',['DIFFUSE_ALPHA_MODE 1','HAS_NORMAL_MAP','HAS_SPECULAR_MAP']),
              ('pbralpha','deferred/pbralphaV.glsl',[]),('emissive','deferred/emissiveV.glsl',[]),('pbrglow','deferred/pbrglowV.glsl',[]))
-# The fixed vertex programs transform into eye space before projection.
-# The negative control uses the host's float32 product supplied by vp_capture.
 VP_CONTROL={False:'''#version 420
-uniform mat4 modelview_projection_matrix; in vec3 position;
-void main() { gl_Position = modelview_projection_matrix * vec4(position, 1.0); }''',
+uniform mat4 modelview_matrix; uniform mat4 projection_matrix; in vec3 position;
+void main() { gl_Position = projection_matrix * (modelview_matrix * vec4(position, 1.0)); }''',
             True:'''#version 420
-uniform mat4 modelview_projection_matrix; in vec3 position; mat4 getObjectSkinnedTransform();
-void main() { gl_Position = modelview_projection_matrix * (getObjectSkinnedTransform() * vec4(position, 1.0)); }'''}
+uniform mat4 modelview_matrix; uniform mat4 projection_matrix; in vec3 position; mat4 getObjectSkinnedTransform();
+void main() { gl_Position = projection_matrix * (modelview_matrix * (getObjectSkinnedTransform() * vec4(position, 1.0))); }'''}
 vp_rng=np.random.default_rng(7)
 def vp_scene(distance,skinned):
     obj=np.array([128.37,127.61,26.43])   # an object, or an avatar, in a region (agent frame)

@@ -23,7 +23,7 @@
 #ifdef CLOUDS_VOL_STILL
 out vec4 frag_color; // rgb the clouds' radiance (linear, hazed), a their transmittance: blended dst * a + rgb
 #else
-layout(location = 0) out vec4 frag_trace; // rgb radiance, a transmittance (-1 for an untraced tile)
+layout(location = 0) out vec4 frag_trace; // rgb the clouds' radiance (linear, hazed), a their transmittance
 layout(location = 1) out vec4 frag_depth; // r the clouds' distance (km)
 
 uniform sampler2D depthMap;  // the deferred depth: 1 where only the sky was drawn
@@ -72,27 +72,27 @@ void main()
     frag_color = vec4(col / float(n), t / float(n));
 }
 #else
+bool cv_is_sky(ivec2 px)
+{
+    return texelFetch(depthMap, clamp(px, ivec2(0), ivec2(cv_sizes.xy) - 1), 0).r >= 1.0;
+}
+
 uvec2 cv_checker(uint frame)
 {
     uint k = frame % 4u;
     return k == 0u ? uvec2(0u, 0u) : (k == 1u ? uvec2(1u, 1u) : (k == 2u ? uvec2(1u, 0u) : uvec2(0u, 1u)));
 }
 
-// Bilinear upsampling can read each half pixel from four full pixels per
-// axis. The trace serves a 2x2 group of half pixels, so cover their 6x6
-// union regardless of checker phase. On odd axes the half target rounds
-// up. Its centres move one pixel left in the second half of that axis.
-bool cv_tile_has_sky(uvec2 id)
+// a half-resolution pixel takes clouds when its centre is sky or any pixel of the 4x4 full-resolution block around it
+// is: the blocks on a silhouette hold the sky samples the full-resolution composite still reads
+bool cv_near_sky(uvec2 hp)
 {
-    ivec2 base = ivec2(id) * 4;
-    base -= ivec2(greaterThanEqual(base, ivec2(cv_sizes.zw))) & (ivec2(cv_sizes.xy) & 1);
-    vec2 last = max(cv_sizes.xy - 1.0, vec2(1.0));
-    for (int dy = 0; dy <= 4; dy += 2)
+    ivec2 lo = ivec2(hp) * 2 - 1;
+    for (int dy = 0; dy < 4; ++dy)
     {
-        for (int dx = 0; dx <= 4; dx += 2)
+        for (int dx = 0; dx < 4; ++dx)
         {
-            vec2 centre = clamp(vec2(base + ivec2(dx, dy)), vec2(1.0), last);
-            if (any(greaterThanEqual(textureGather(depthMap, centre / cv_sizes.xy), vec4(1.0))))
+            if (cv_is_sky(lo + ivec2(dx, dy)))
             {
                 return true;
             }
@@ -105,15 +105,14 @@ void main()
 {
     uvec2 id = uvec2(gl_FragCoord.xy);
     uint frame = uint(cv_frame.x);
-    if (!cv_tile_has_sky(id))
+    uvec2 hp = id * 2u + cv_checker(frame);
+    if (any(greaterThanEqual(hp, uvec2(cv_sizes.zw))) || !cv_near_sky(hp))
     {
-        frag_trace = vec4(0.0, 0.0, 0.0, -1.0);
-        frag_depth = vec4(0.0);
+        frag_trace = vec4(0.0, 0.0, 0.0, 1.0);
+        frag_depth = vec4(45.0);
         return;
     }
-    // At a partial tile use its last real half pixel for missing phases.
-    uvec2 hp = min(id * 2u + cv_checker(frame), uvec2(cv_sizes.zw) - 1u);
-    vec3 dir = cv_view_dir((vec2(hp) + 0.5) * (cv_sizes.xy / cv_sizes.zw));
+    vec3 dir = cv_view_dir((vec2(hp) + 0.5) * 2.0);
     // interleaved gradient noise, rotated each frame by the golden ratio
     float jitter = fract(cv_ign(vec2(hp)) + float(frame) * 0.618034);
     vec3 col;

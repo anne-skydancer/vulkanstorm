@@ -18,7 +18,6 @@ set(llrender_SOURCE_FILES
     llfontgl.cpp
     llfontvertexbuffer.cpp
     llfontregistry.cpp
-    llgeometrydevice.cpp
     llgl.cpp
     llglslshader.cpp
     llgltexture.cpp
@@ -48,18 +47,6 @@ set(llrender_HEADER_FILES
     llfontfreetypesvg.h
     llfontbitmapcache.h
     llfontregistry.h
-    llframegl.h
-    llframeplan.h
-    llframetargets.h
-    llgeometryarena.h
-    llgeometrydevice.h
-    llgeometrygl.h
-    llgeometrypalette.h
-    llgeometryplatform.h
-    llgl46entry.h
-    llwindowframebuffer.h
-    llwindowgl.h
-    llmeshsupply.h
     llgl.h
     llglheaders.h
     llglslshader.h
@@ -67,9 +54,6 @@ set(llrender_HEADER_FILES
     llgltexture.h
     llgltypes.h
     llimagegl.h
-    llimagetransfer.h
-    llpalettebuffer.h
-    llpaletteshader.h
     llpostprocess.h
     llrender.h
     llrender2dutils.h
@@ -79,7 +63,6 @@ set(llrender_HEADER_FILES
     llshadersource.h
     lltexture.h
     lltexturemanagerbridge.h
-    lltexturetransfer.h
     lluiimage.h
     lluiimage.inl
     llvertexbuffer.h

@@ -145,7 +145,7 @@ F64Seconds  LLViewerObject::sPhaseOutUpdateInterpolationTime(2.0);  // For motio
 F64Seconds  LLViewerObject::sMaxRegionCrossingInterpolationTime(1.0);// For motion interpolation: don't interpolate over this time on region crossing
 
 std::map<std::string, U32> LLViewerObject::sObjectDataMap;
-std::unordered_map<LLUUID, std::unordered_set<LLViewerObject*>> LLViewerObject::sPendingUpdatesByOwner;
+std::unordered_map<LLUUID, std::vector<LLViewerObject*>> LLViewerObject::sPendingUpdatesByOwner;
 
 // The maximum size of an object extra parameters binary (packed) block
 #define MAX_OBJECT_PARAMS_SIZE 1024
@@ -274,7 +274,6 @@ LLViewerObject::LLViewerObject(const LLUUID &id, const LLPCode pcode, LLViewerRe
     mLocalID(0),
     mTotalCRC(0),
     mListIndex(-1),
-    mMapListIndex(-1),
     mTEImages(NULL),
     mTENormalMaps(NULL),
     mTESpecularMaps(NULL),
@@ -5410,14 +5409,28 @@ void LLViewerObject::setNumTEs(const U8 num_tes)
         LLPrimitive::setNumTEs(num_tes);
         setChanged(TEXTURE);
 
-        // setSize already copied each override. Publish a distinct render
-        // material for each new face, including a re-grown, unchanged ID.
+        // touch up GLTF materials
         if (original_tes > 0)
         {
-            const LLUUID source_id = getRenderMaterialID(original_tes - 1);
             for (int i = original_tes; i < getNumTEs(); ++i)
             {
-                setRenderMaterialID(i, source_id, false, false);
+                LLTextureEntry* src = getTE(original_tes - 1);
+                LLTextureEntry* tep = getTE(i);
+                setRenderMaterialID(i, getRenderMaterialID(original_tes - 1), false);
+
+                if (tep)
+                {
+                    LLGLTFMaterial* base_material = src->getGLTFMaterial();
+                    LLGLTFMaterial* override_material = src->getGLTFMaterialOverride();
+                    if (base_material && override_material)
+                    {
+                        tep->setGLTFMaterialOverride(new LLGLTFMaterial(*override_material));
+                    }
+                    if (base_material)
+                    {
+                        initRenderMaterial(i);
+                    }
+                }
             }
         }
 
@@ -5571,49 +5584,6 @@ void LLViewerObject::setTE(const U8 te, const LLTextureEntry& texture_entry)
     updateTEMaterialTextures(te);
 }
 
-// A region may still own the override. Retain the face's UV transforms without
-// editing the region's copy or applying the old material to a non-PBR face.
-static void detachFaceMaterial(LLTextureEntry& face)
-{
-    const auto* overrides = face.getGLTFMaterialOverride();
-    if (overrides && !overrides->isClearedForBaseMaterial())
-    {
-        LLPointer<LLGLTFMaterial> transforms;
-        if (face.getGLTFMaterial())
-        {
-            transforms = new LLGLTFMaterial();
-            transforms->setBaseMaterial(*overrides);
-            if (*transforms == LLGLTFMaterial::sDefault)
-            {
-                transforms = nullptr;
-            }
-        }
-        face.setGLTFMaterialOverride(transforms);
-    }
-    face.setGLTFRenderMaterial(nullptr);
-    face.setGLTFMaterial(nullptr);
-}
-
-// Publish before a synchronous rebuild can inspect this face. A fetching
-// base can change in place, so refresh its private copy on completion too.
-static void prepareFaceMaterial(LLViewerObject& object, U8 te, LLFetchedGLTFMaterial* base, bool mark_geometry)
-{
-    object.initRenderMaterial(te);
-    if (base->isFetching())
-    {
-        // The base owns this callback. Compare identity without retaining it.
-        base->onMaterialComplete([id = object.getID(), te, base, mark_geometry]()
-        {
-            LLViewerObject* obj = gObjectList.findObject(id);
-            if (!obj || obj->isDead() || te >= obj->getNumTEs()) { return; }
-            const auto* face = obj->getTE(te);
-            if (!face || face->getGLTFMaterial() != base) { return; }
-            obj->initRenderMaterial(te);
-            if (mark_geometry) { obj->markForUpdate(); }
-        });
-    }
-}
-
 void LLViewerObject::updateTEMaterialTextures(U8 te)
 {
     if (getTEref(te).getMaterialParams().notNull())
@@ -5625,37 +5595,34 @@ void LLViewerObject::updateTEMaterialTextures(U8 te)
         mTESpecularMaps[te] = LLViewerTextureManager::getFetchedTexture(spec_id, FTT_DEFAULT, true, LLGLTexture::BOOST_NONE, LLViewerTexture::LOD_TEXTURE);
     }
 
-    LLTextureEntry* face = getTE(te);
-    const LLUUID& mat_id = getRenderMaterialID(te);
-    const bool ready = face->isGLTFRenderMaterialReady();
-    if (!ready)
+    LLFetchedGLTFMaterial* mat = (LLFetchedGLTFMaterial*) getTE(te)->getGLTFRenderMaterial();
+    llassert(mat == nullptr || dynamic_cast<LLFetchedGLTFMaterial*>(getTE(te)->getGLTFRenderMaterial()) != nullptr);
+    LLUUID mat_id = getRenderMaterialID(te);
+    if (mat == nullptr && mat_id.notNull())
     {
-        const auto* base = dynamic_cast<const LLFetchedGLTFMaterial*>(face->getGLTFMaterial());
-        LL_WARNS_ONCE("GLTF") << "updateTEMaterialTextures recovering unpublished glTF override"
-                             << " face=" << U32(te) << " assigned=" << mat_id.notNull()
-                             << " base=" << (base != nullptr) << " fetching=" << (base && base->isFetching())
-                             << " action=" << (mat_id.notNull() ? "rebuild" : "detach") << LL_ENDL;
-    }
-    if (mat_id.isNull())
-    {
-        if (face->getGLTFMaterial() || !ready || face->getGLTFRenderMaterial())
-        {
-            detachFaceMaterial(*face);
+        mat = (LLFetchedGLTFMaterial*) gGLTFMaterialList.getMaterial(mat_id);
+        llassert(mat == nullptr || dynamic_cast<LLFetchedGLTFMaterial*>(gGLTFMaterialList.getMaterial(mat_id)) != nullptr);
+        if (mat->isFetching())
+        { // material is not loaded yet, rebuild draw info when the object finishes loading
+            mat->onMaterialComplete([id=getID()]
+                {
+                    LLViewerObject* obj = gObjectList.findObject(id);
+                    if (obj)
+                    {
+                        obj->markForUpdate();
+                    }
+                });
         }
-        return;
+        getTE(te)->setGLTFMaterial(mat);
+        initRenderMaterial(te);
+        mat = (LLFetchedGLTFMaterial*) getTE(te)->getGLTFRenderMaterial();
+        llassert(mat == nullptr || dynamic_cast<LLFetchedGLTFMaterial*>(getTE(te)->getGLTFRenderMaterial()) != nullptr);
     }
-
-    // newCopy() transfers the override but deliberately omits its render
-    // copy. Resolve the assigned asset before the first strict getter.
-    if (!face->getGLTFMaterial() || !ready)
+    else if (mat_id.isNull() && mat != nullptr)
     {
-        auto* base = gGLTFMaterialList.getMaterial(mat_id);
-        face->setGLTFMaterial(base);
-        prepareFaceMaterial(*this, te, base, true);
+        mat = nullptr;
+        getTE(te)->setGLTFMaterial(nullptr);
     }
-    auto* material = face->getGLTFRenderMaterial();
-    llassert(!material || dynamic_cast<LLFetchedGLTFMaterial*>(material));
-    auto* mat = static_cast<LLFetchedGLTFMaterial*>(material);
 
     auto fetch_texture = [this](const LLUUID& id)
     {
@@ -6068,8 +6035,9 @@ S32 LLViewerObject::initRenderMaterial(U8 te)
     }
     if (need_render_material)
     {
-        render_material = new LLFetchedGLTFMaterial(*base_material, LLFetchedGLTFMaterial::RenderCopy{});
+        render_material = new LLFetchedGLTFMaterial(*base_material);
         if (override_material) { render_material->applyOverride(*override_material); }
+        render_material->clearFetchedTextures();
     }
     return tep->setGLTFRenderMaterial(render_material);
 }
@@ -6097,10 +6065,9 @@ S32 LLViewerObject::setTEGLTFMaterialOverride(U8 te, LLGLTFMaterial* override_ma
         return retval;
     }
 
-    if (override_mat && src_mat->isFetching())
+    if(src_mat->isFetching())
     {
-        // A non-null override can be replayed from the region cache. A
-        // removal has no cache entry to replay, so apply it immediately.
+        // if still fetching, we need to wait until it is done and try again
         return retval;
     }
 
@@ -7981,9 +7948,6 @@ void LLViewerObject::setRenderMaterialID(S32 te_in, const LLUUID& id, bool updat
     if (!param_block && id.notNull())
     { // block doesn't exist, but it will need to
         param_block = (LLRenderMaterialParams*)createNewParameterEntry(LLNetworkData::PARAMS_RENDER_MATERIAL)->data;
-        // createNewParameterEntry starts inactive. The predicted face ID must
-        // be readable before the server echoes it, including on the next edit.
-        mRenderMaterialParamsInUse = true;
     }
 
 
@@ -8010,11 +7974,6 @@ void LLViewerObject::setRenderMaterialID(S32 te_in, const LLUUID& id, bool updat
             // Clear most overrides so the render material better matches the material
             // ID (preserve transforms). If overrides become passthrough, set the overrides
             // to nullptr.
-            if (const auto* overrides = tep->getGLTFMaterialOverride())
-            {
-                // The region's authoritative copy can be shared with this TE.
-                tep->setGLTFMaterialOverride(new LLGLTFMaterial(*overrides));
-            }
             if (tep->setBaseMaterial())
             {
                 material_changed = true;
@@ -8029,20 +7988,28 @@ void LLViewerObject::setRenderMaterialID(S32 te_in, const LLUUID& id, bool updat
                 tep->setGLTFRenderMaterial(nullptr);
             }
 
-            const bool base_changed = new_material != tep->getGLTFMaterial();
-            if (!new_material)
-            {
-                detachFaceMaterial(*tep);
-            }
-            else if (base_changed)
+            if (new_material != tep->getGLTFMaterial())
             {
                 tep->setGLTFMaterial(new_material, !update_server);
             }
 
-            if (new_material && (material_changed || update_server || base_changed || !tep->isGLTFRenderMaterialReady()))
+            if (material_changed && new_material)
             {
-                prepareFaceMaterial(*this, te, new_material, false);
-            }
+                // Sometimes, the material may change out from underneath the overrides.
+                // This is usually due to the server sending a new material ID, but
+                // the overrides have not changed due to being only texture
+                // transforms. Re-apply the overrides to the render material here,
+                // if present.
+                // Also, sometimes, the material has baked textures, which requires
+                // a copy unique to this object.
+                // Currently, we do not deduplicate render materials.
+                new_material->onMaterialComplete([obj_id = getID(), te]()
+                {
+                    LLViewerObject* obj = gObjectList.findObject(obj_id);
+                    if (!obj) { return; }
+                    obj->initRenderMaterial(te);
+                });
+                }
 
             // <FS> [FIRE-35138] Update the saved GLTF material since we got an update
             if (material_changed)
@@ -8052,6 +8019,23 @@ void LLViewerObject::setRenderMaterialID(S32 te_in, const LLUUID& id, bool updat
         } // </FS>
     }
 
+    // signal to render pipe that render batches must be rebuilt for this object
+    if (!new_material)
+    {
+        rebuildMaterial();
+    }
+    else
+    {
+        new_material->onMaterialComplete([obj_id = getID()]()
+            {
+                LLViewerObject* obj = gObjectList.findObject(obj_id);
+                if (obj)
+                {
+                    obj->rebuildMaterial();
+                }
+            });
+    }
+
     // predictively update LLRenderMaterialParams (don't wait for server)
     if (param_block)
     { // update existing parameter block
@@ -8059,30 +8043,6 @@ void LLViewerObject::setRenderMaterialID(S32 te_in, const LLUUID& id, bool updat
         {
             param_block->setMaterial(te, id);
         }
-    }
-
-    // Rebuild once per assignment, after publishing both the ID and the
-    // face. A late completion for a removed or replaced face is a no-op.
-    if (!new_material || !new_material->isFetching())
-    {
-        rebuildMaterial();
-    }
-    else
-    {
-        new_material->onMaterialComplete([obj_id = getID(), start_idx, end_idx, new_material]()
-        {
-            LLViewerObject* obj = gObjectList.findObject(obj_id);
-            if (!obj || obj->isDead()) { return; }
-            for (S32 i = start_idx; i < end_idx && i < obj->getNumTEs(); ++i)
-            {
-                const auto* face = obj->getTE(i);
-                if (face && face->getGLTFMaterial() == new_material)
-                {
-                    obj->rebuildMaterial();
-                    break;
-                }
-            }
-        });
     }
 
     if (update_server)
@@ -8279,9 +8239,7 @@ bool LLViewerObject::isReachable()
 
 void LLViewerObject::markObjectsForUpdate(const LLUUID& owner_id)
 {
-    auto& owner_set = sPendingUpdatesByOwner[owner_id];
-    owner_set.clear();
-    owner_set.reserve(static_cast<std::size_t>(std::max(0, gObjectList.getNumObjects())));
+    sPendingUpdatesByOwner.erase(owner_id);
     for (S32 i = 0; i < gObjectList.getNumObjects(); ++i)
     {
         LLViewerObject* obj = gObjectList.getObject(i);
@@ -8289,46 +8247,29 @@ void LLViewerObject::markObjectsForUpdate(const LLUUID& owner_id)
         {
             continue;
         }
-        obj->mInPendingOwnerUpdate = true;
-        owner_set.insert(obj);
-    }
-    if (owner_set.empty())
-    {
-        sPendingUpdatesByOwner.erase(owner_id);
+        sPendingUpdatesByOwner[owner_id].push_back(obj);
     }
 }
 
 void LLViewerObject::removeObjectFromPendingUpdate(LLViewerObject* obj)
 {
-    if (!obj || !obj->mInPendingOwnerUpdate)
+    for (auto& [owner_id, objects] : sPendingUpdatesByOwner)
     {
-        return;
-    }
-    obj->mInPendingOwnerUpdate = false;
-    for (auto it = sPendingUpdatesByOwner.begin(); it != sPendingUpdatesByOwner.end(); )
-    {
-        it->second.erase(obj);
-        if (it->second.empty())
-        {
-            it = sPendingUpdatesByOwner.erase(it);
-        }
-        else
-        {
-            ++it;
-        }
+        objects.erase(std::remove(objects.begin(), objects.end(), obj), objects.end());
     }
 }
 
 bool LLViewerObject::isObjectInPendingUpdate(const LLUUID& owner_id, LLViewerObject* obj)
 {
-    if (!obj || !obj->mInPendingOwnerUpdate)
+    if (!obj)
     {
         return false;
     }
     auto it = sPendingUpdatesByOwner.find(owner_id);
     if (it != sPendingUpdatesByOwner.end())
     {
-        return it->second.contains(obj);
+        const auto& objects = it->second;
+        return std::find(objects.begin(), objects.end(), obj) != objects.end();
     }
     return false;
 }

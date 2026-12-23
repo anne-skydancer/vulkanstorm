@@ -27,9 +27,7 @@
 
 #include "linden_common.h"
 
-#if !LL_LINUX
 #include "TracyClient.cpp"
-#endif
 #include "llprofiler.h"
 namespace LLProfiler
 {

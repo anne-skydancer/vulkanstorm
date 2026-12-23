@@ -29,11 +29,6 @@
 #include "llrender.h"
 #include "llfile.h"
 #include "llshadersource.h"
-#include "llslangroutes.h"
-#include "lltexturelookup.inl"
-#include <iterator>
-#include "llpaletteshader.h"
-#include "lllampclip.h"
 #include "lldir.h"
 #include "llsdutil.h"
 #include "llsdserialize.h"
@@ -64,7 +59,6 @@ LLShaderMgr::~LLShaderMgr()
 // by clear(); a program that did attach one still holds it, and GL frees it when both let go.
 void LLShaderMgr::deleteShaderObjects()
 {
-    mProbeDebugClass3 = false;
     for (auto* objects : { &mVertexShaderObjects, &mFragmentShaderObjects })
     {
         for (const auto& entry : *objects)
@@ -193,9 +187,7 @@ bool LLShaderMgr::attachShaderFeatures(LLGLSLShader * shader)
     if (features->hasObjectSkinning)
     {
         shader->mRiggedVariant = shader;
-        const char* helper = shader->mDefines.count("LL_POSE_RING_V1") ?
-            llgeometry::pose::helper : "avatar/objectSkinV.glsl";
-        if (!shader->attachVertexObject(helper))
+        if (!shader->attachVertexObject("avatar/objectSkinV.glsl"))
         {
             return false;
         }
@@ -296,15 +288,7 @@ bool LLShaderMgr::attachShaderFeatures(LLGLSLShader * shader)
         {
             // the projector shadow pool reads the depth buffer too (shadowReceiverGeometry)
             const char* common = (shader->mDefines.count("STOCHASTIC_SHADOW_SUN") || shader->mDefines.count("PROJECTOR_SHADOW_POOL")) ? STOCHASTIC_SHADOW_COMMON_DEPTH_KEY : STOCHASTIC_SHADOW_COMMON_KEY;
-            // Only the three direct lamp programs can use the private receiver.
-            if (!shader->attachFragmentObject(common))
-            {
-                return false;
-            }
-            const bool attached = shader->mDefines.count("PROXY_LAMP")
-                ? shader->attachFragmentObject(shader->mDefines.count("PACKET_LAMP") ? PACKET_LAMP_UTIL : PROXY_LAMP_UTIL)
-                : shader->attachFragmentObject(STOCHASTIC_SHADOW_UTIL);
-            if (!attached)
+            if (!shader->attachFragmentObject(common) || !shader->attachFragmentObject(STOCHASTIC_SHADOW_UTIL))
             {
                 return false;
             }
@@ -531,9 +515,7 @@ void LLShaderMgr::dumpObjectLog(GLuint ret, bool warns, const std::string& filen
     }
  }
 
-GLuint LLShaderMgr::loadShaderFile(const std::string& filename, S32 & shader_level, GLenum type,
-                                   std::map<std::string, std::string>* defines, S32 texture_index_channels,
-                                   ObjectUse use)
+GLuint LLShaderMgr::loadShaderFile(const std::string& filename, S32 & shader_level, GLenum type, std::map<std::string, std::string>* defines, S32 texture_index_channels)
 {
 
 // endsure work-around for missing GLSL funcs gets propogated to feature shader files (e.g. srgbF.glsl)
@@ -657,8 +639,8 @@ GLuint LLShaderMgr::loadShaderFile(const std::string& filename, S32 & shader_lev
     {
         if (major_version >= 4)
         {
-            //set version to 400 or 420 (430 for a compute shader, checked above)
-            if (type == GL_COMPUTE_SHADER)
+            // <Vulkanstorm> GL 4.3+ supports #version 430 (core SSBOs) across all shader stages
+            if (type == GL_COMPUTE_SHADER || minor_version >= 30)
             {
                 version = "#version 430\n";
             }
@@ -670,6 +652,7 @@ GLuint LLShaderMgr::loadShaderFile(const std::string& filename, S32 & shader_lev
             {
                 version = "#version 400\n";
             }
+            // </Vulkanstorm>
         }
         else if (major_version == 3)
         {
@@ -743,14 +726,97 @@ GLuint LLShaderMgr::loadShaderFile(const std::string& filename, S32 & shader_lev
 
     if (texture_index_channels > 0 && type == GL_FRAGMENT_SHADER)
     {
-        if (texture_index_channels > S32(std::size(llslang::diffuse)))
+        //use specified number of texture channels for indexed texture rendering
+
+        /* prepend shader code that looks like this:
+
+        uniform sampler2D tex0;
+        uniform sampler2D tex1;
+        uniform sampler2D tex2;
+        .
+        .
+        .
+        uniform sampler2D texN;
+
+        flat in int vary_texture_index;
+
+        vec4 ret = vec4(1,0,1,1);
+
+        vec4 diffuseLookup(vec2 texcoord)
         {
-            LL_WARNS("ShaderLoading") << "Unsupported diffuse texture count " << texture_index_channels << LL_ENDL;
-            fclose(file);
-            return 0;
+            switch (vary_texture_index)
+            {
+                case 0: ret = texture(tex0, texcoord); break;
+                case 1: ret = texture(tex1, texcoord); break;
+                case 2: ret = texture(tex2, texcoord); break;
+                .
+                .
+                .
+                case N: return texture(texN, texcoord); break;
+            }
+
+            return ret;
         }
+        */
+
         extra_code_text.emplace_back("#define HAS_DIFFUSE_LOOKUP\n");
-        extra_code_text.emplace_back(llslang::diffuse[texture_index_channels - 1]);
+
+        //uniform declartion
+        for (S32 i = 0; i < texture_index_channels; ++i)
+        {
+            std::string decl = llformat("uniform sampler2D tex%d;\n", i);
+            extra_code_text.emplace_back(decl.c_str());
+        }
+
+        if (texture_index_channels > 1)
+        {
+            extra_code_text.emplace_back("flat in int vary_texture_index;\n");
+        }
+
+        extra_code_text.emplace_back("vec4 diffuseLookup(vec2 texcoord)\n");
+        extra_code_text.emplace_back("{\n");
+
+
+        if (texture_index_channels == 1)
+        { //don't use flow control, that's silly
+            extra_code_text.emplace_back("return texture(tex0, texcoord);\n");
+            extra_code_text.emplace_back("}\n");
+        }
+        else if (major_version > 1 || minor_version >= 30)
+        {  //switches are supported in GLSL 1.30 and later
+            if (gGLManager.mIsNVIDIA)
+            { //switches are unreliable on some NVIDIA drivers
+                for (S32 i = 0; i < texture_index_channels; ++i)
+                {
+                    std::string if_string = llformat("\t%sif (vary_texture_index == %d) { return texture(tex%d, texcoord); }\n", i > 0 ? "else " : "", i, i);
+                    extra_code_text.emplace_back(if_string.c_str());
+                }
+                extra_code_text.emplace_back("\treturn vec4(1,0,1,1);\n");
+                extra_code_text.emplace_back("}\n");
+            }
+            else
+            {
+                extra_code_text.emplace_back("\tvec4 ret = vec4(1,0,1,1);\n");
+                extra_code_text.emplace_back("\tswitch (vary_texture_index)\n");
+                extra_code_text.emplace_back("\t{\n");
+
+                //switch body
+                for (S32 i = 0; i < texture_index_channels; ++i)
+                {
+                    std::string case_str = llformat("\t\tcase %d: return texture(tex%d, texcoord);\n", i, i);
+                    extra_code_text.emplace_back(case_str.c_str());
+                }
+
+                extra_code_text.emplace_back("\t}\n");
+                extra_code_text.emplace_back("\treturn ret;\n");
+                extra_code_text.emplace_back("}\n");
+            }
+        }
+        else
+        { //should never get here.  Indexed texture rendering requires GLSL 1.30 or later
+            // (for passing integers between vertex and fragment shaders)
+            LL_ERRS() << "Indexed texture rendering requires GLSL 1.30 or later." << LL_ENDL;
+        }
     }
 
     // Master definition can be found in deferredUtil.glsl
@@ -765,41 +831,7 @@ GLuint LLShaderMgr::loadShaderFile(const std::string& filename, S32 & shader_lev
         return 0;
     }
 
-    if (defines && !llslang::specialize(filename, *defines, file_lines, type == GL_FRAGMENT_SHADER)) return 0;
-    if (type == GL_VERTEX_SHADER && defines && defines->count("LL_LAMP_CLIP_V1") &&
-        !lllampclip::wrap(file_lines, false))
-    {
-        LL_WARNS("ShaderLoading") << "Missing unique lamp vertex entry in " << filename << LL_ENDL;
-        return 0;
-    }
-
-    // These optional programs use fragment storage and explicit bindings.
-    // Their scalar neighbours keep the original version and source.
-    if (filename == PACKET_LAMP_UTIL || filename == "deferred/packetLightV.glsl" ||
-        filename == "deferred/packetPointF.glsl" || filename == "deferred/packetSpotF.glsl" ||
-        filename == "deferred/tintMaskF.glsl" || filename == "deferred/tintPBRF.glsl")
-        version = "#version 460\n";
-
-    // Scalar lighting links against the shared G-buffer and projector
-    // functions. Inject their declarations and the original permutations
-    // at the same marker as the caller, preserving the Slang version.
-    const bool light = filename.compare(0, 15, "slang/lighting/") == 0 ||
-                       filename.compare(0, 10, "slang/sun/") == 0 ||
-                       filename.compare(0, 20, "slang/gbuffer_light/") == 0 ||
-                       filename.compare(0, 14, "slang/terrain/") == 0;
-    if (light)
-    {
-        auto pos = std::find_if(file_lines.begin(), file_lines.end(), [](const auto& line)
-        {
-            return line.substr(0, line.find_first_of("\r\n")) == "#version 460";
-        });
-        if (pos == file_lines.end()) return 0;
-        file_lines.erase(pos);
-        version = "#version 460\n";
-    }
-    const std::vector<std::string> shader_pieces = !light && filename.compare(0, 6, "slang/") == 0
-        ? std::move(file_lines)
-        : ll_assemble_shader_source(version, extra_code_text, file_lines);
+    const std::vector<std::string> shader_pieces = ll_assemble_shader_source(version, extra_code_text, file_lines);
     std::vector<const GLchar*> shader_code_text;
     shader_code_text.reserve(shader_pieces.size());
     for (const std::string& piece : shader_pieces)
@@ -880,16 +912,12 @@ GLuint LLShaderMgr::loadShaderFile(const std::string& filename, S32 & shader_lev
     //successfully loaded, save results
     if (ret)
     {
-        // File stages are private to one link. Only the preloaded helpers
-        // live in the registry and can be attached again after a failed link.
-        if (use == ObjectUse::SharedHelper)
-        {
-            if (type == GL_VERTEX_SHADER) mVertexShaderObjects[filename] = ret;
-            else if (type == GL_FRAGMENT_SHADER)
-            {
-                mFragmentShaderObjects[filename] = ret;
-                if (filename == "deferred/reflectionProbeF.glsl") mProbeDebugClass3 = gpu_class == 3;
-            }
+        // Add shader file to map
+        if (type == GL_VERTEX_SHADER) {
+            mVertexShaderObjects[filename] = ret;
+        }
+        else if (type == GL_FRAGMENT_SHADER) {
+            mFragmentShaderObjects[filename] = ret;
         }
         shader_level = try_gpu_class;
     }
@@ -898,7 +926,7 @@ GLuint LLShaderMgr::loadShaderFile(const std::string& filename, S32 & shader_lev
         if (shader_level > 1)
         {
             shader_level--;
-            return loadShaderFile(filename, shader_level, type, defines, texture_index_channels, use);
+            return loadShaderFile(filename, shader_level, type, defines, texture_index_channels);
         }
         LL_WARNS("ShaderLoading") << "Failed to load " << filename << LL_ENDL;
     }
@@ -1413,6 +1441,7 @@ void LLShaderMgr::initAttribsAndUniforms()
 
     mReservedUniforms.push_back("matrixPalette");
     mReservedUniforms.push_back("translationPalette");
+    mReservedUniforms.push_back("skin_palette_offset");
 
 // <FS:CR> Import Vignette from Exodus
     mReservedUniforms.push_back("vignette");
@@ -1581,6 +1610,7 @@ void LLShaderMgr::initAttribsAndUniforms()
     mReservedUniforms.push_back("shadow_st_resolved");
     // the projector shadow pool
     mReservedUniforms.push_back("proj_shadow_atlas");
+    mReservedUniforms.push_back("proj_shadow_trans_atlas");
     mReservedUniforms.push_back("proj_shadow_matrix");
     mReservedUniforms.push_back("proj_shadow_tile");
     mReservedUniforms.push_back("proj_shadow_light_size");
@@ -1599,6 +1629,17 @@ void LLShaderMgr::initAttribsAndUniforms()
     mReservedUniforms.push_back("cloud_vol_trace");
     mReservedUniforms.push_back("cloud_vol_tdepth");
     mReservedUniforms.push_back("cloud_vol_history");
+    // AT2-2: atmosphere tables read in the lighting pass (softenLightF.glsl)
+    mReservedUniforms.push_back("at_trans_lut");
+    mReservedUniforms.push_back("at_filter_a");
+    mReservedUniforms.push_back("at_filter_b");
+    mReservedUniforms.push_back("at_cast_light");
+    mReservedUniforms.push_back("at_view_to_world");
+    // </Vulkanstorm>
+
+    // <Vulkanstorm> tinted translucent shadows (stained glass & sheer fabrics)
+    mReservedUniforms.push_back("shadowTransMap0");
+    mReservedUniforms.push_back("shadowTransMap1");
     // </Vulkanstorm>
 
     llassert(mReservedUniforms.size() == END_RESERVED_UNIFORMS);

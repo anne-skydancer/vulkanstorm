@@ -158,7 +158,6 @@
 #include "tea.h" // <FS:AW opensim currency support>
 #include "NACLantispam.h"
 #include "chatbar_as_cmdline.h"
-#include "teleport/llteleportcontroller.h"
 
 extern void on_new_message(const LLSD& msg);
 
@@ -3456,7 +3455,50 @@ void process_chat_from_simulator(LLMessageSystem *msg, void **user_data)
 // then this info is news to us.
 void process_teleport_start(LLMessageSystem *msg, void**)
 {
-    LLTeleportController::instance().handleTeleportStart(msg);
+    // on teleport, don't tell them about destination guide anymore
+    LLFirstUse::notUsingDestinationGuide(false);
+    U32 teleport_flags = 0x0;
+    msg->getU32("Info", "TeleportFlags", teleport_flags);
+
+    if (gAgent.getTeleportState() == LLAgent::TELEPORT_MOVING)
+    {
+        // Race condition?
+        LL_WARNS("Messaging") << "Got TeleportStart, but teleport already in progress. TeleportFlags=" << teleport_flags << LL_ENDL;
+    }
+
+    LL_DEBUGS("Messaging") << "Got TeleportStart with TeleportFlags=" << teleport_flags << ". gTeleportDisplay: " << gTeleportDisplay << ", gAgent.mTeleportState: " << gAgent.getTeleportState() << LL_ENDL;
+
+    // *NOTE: The server sends two StartTeleport packets when you are teleporting to a LM
+    LLViewerMessage::getInstance()->mTeleportStartedSignal();
+
+//  if (teleport_flags & TELEPORT_FLAGS_DISABLE_CANCEL)
+// [RLVa:KB] - Checked: 2010-04-07 (RLVa-1.2.0d) | Added: RLVa-0.2.0b
+    if ( ((teleport_flags & TELEPORT_FLAGS_DISABLE_CANCEL) && !gSavedSettings.getBOOL("FSAlwaysShowTPCancel")) || (!gRlvHandler.getCanCancelTp()) )
+// [/RLVa:KB]
+    {
+        gViewerWindow->setProgressCancelButtonVisible(false);
+    }
+    else
+    {
+        gViewerWindow->setProgressCancelButtonVisible(true, LLTrans::getString("Cancel"));
+    }
+
+    // Freeze the UI and show progress bar
+    // Note: could add data here to differentiate between normal teleport and death.
+
+    if( gAgent.getTeleportState() == LLAgent::TELEPORT_NONE )
+    {
+        // The server teleports us and the viewer cannot hold it: the outfit check restores the outfit
+        LLAttachmentsMgr::instance().onServerTeleportStart();
+        gTeleportDisplay = true;
+        gAgent.setTeleportState( LLAgent::TELEPORT_START );
+        make_ui_sound("UISndTeleportOut");
+
+        LL_INFOS("Messaging") << "Teleport initiated by remote TeleportStart message with TeleportFlags: " <<  teleport_flags << LL_ENDL;
+
+        // Don't call LLFirstUse::useTeleport here because this could be
+        // due to being killed, which would send you home, not to a Telehub
+    }
 }
 
 boost::signals2::connection LLViewerMessage::setTeleportStartedCallback(teleport_started_callback_t cb)
@@ -3466,7 +3508,42 @@ boost::signals2::connection LLViewerMessage::setTeleportStartedCallback(teleport
 
 void process_teleport_progress(LLMessageSystem* msg, void**)
 {
-    LLTeleportController::instance().handleTeleportProgress(msg);
+    LLUUID agent_id;
+    msg->getUUID("AgentData", "AgentID", agent_id);
+    if((gAgent.getID() != agent_id)
+       || (gAgent.getTeleportState() == LLAgent::TELEPORT_NONE))
+    {
+        LL_WARNS("Messaging") << "Unexpected teleport progress message." << LL_ENDL;
+        return;
+    }
+    U32 teleport_flags = 0x0;
+    msg->getU32("Info", "TeleportFlags", teleport_flags);
+//  if (teleport_flags & TELEPORT_FLAGS_DISABLE_CANCEL)
+// [RLVa:KB] - Checked: 2010-04-07 (RLVa-1.2.0d) | Added: RLVa-0.2.0b
+    if ( ((teleport_flags & TELEPORT_FLAGS_DISABLE_CANCEL) && !gSavedSettings.getBOOL("FSAlwaysShowTPCancel")) || (!gRlvHandler.getCanCancelTp()) )
+// [/RLVa:KB]
+    {
+        gViewerWindow->setProgressCancelButtonVisible(false);
+    }
+    else
+    {
+        gViewerWindow->setProgressCancelButtonVisible(true, LLTrans::getString("Cancel"));
+    }
+    std::string buffer;
+    msg->getString("Info", "Message", buffer);
+    LL_DEBUGS("Messaging") << "teleport progress: " << buffer << " flags: " << teleport_flags << LL_ENDL;
+
+    //Sorta hacky...default to using simulator raw messages
+    //if we don't find the coresponding mapping in our progress mappings
+    std::string message = buffer;
+
+    if (LLAgent::sTeleportProgressMessages.find(buffer) !=
+        LLAgent::sTeleportProgressMessages.end() )
+    {
+        message = LLAgent::sTeleportProgressMessages[buffer];
+    }
+
+    gAgent.setTeleportMessage(LLAgent::sTeleportProgressMessages[message]);
 }
 
 class LLFetchInWelcomeArea : public LLInventoryFetchDescendentsObserver
@@ -3562,16 +3639,205 @@ bool LLPostTeleportNotifiers::tick()
 
 
 
-void schedule_post_teleport_notifiers()
-{
-    new LLPostTeleportNotifiers();
-}
-
 // Teleport notification from the simulator
 // We're going to pretend to be a new agent
 void process_teleport_finish(LLMessageSystem* msg, void**)
 {
-    LLTeleportController::instance().handleTeleportFinish(msg);
+    LL_DEBUGS("Teleport","Messaging") << "Received TeleportFinish message" << LL_ENDL;
+    LLUUID agent_id;
+    msg->getUUIDFast(_PREHASH_Info, _PREHASH_AgentID, agent_id);
+    if (agent_id != gAgent.getID())
+    {
+        LL_WARNS("Teleport","Messaging") << "Got teleport notification for wrong agent " << agent_id << " expected " << gAgent.getID() << ", ignoring!" << LL_ENDL;
+        return;
+    }
+
+    if (gAgent.getTeleportState() == LLAgent::TELEPORT_NONE)
+    {
+        if (gAgent.canRestoreCanceledTeleport())
+        {
+            // Server either ignored teleport cancel message or did not receive it in time.
+            // This message can't be ignored since teleport is complete at server side
+            LL_INFOS("Teleport") << "Restoring canceled teleport request" << LL_ENDL;
+            gAgent.restoreCanceledTeleportRequest();
+        }
+        else
+        {
+            // Race condition? Make sure all variables are set correctly for teleport to work
+            LL_WARNS("Teleport","Messaging") << "Teleport 'finish' message without 'start'. Setting state to TELEPORT_REQUESTED" << LL_ENDL;
+            gTeleportDisplay = true;
+            LLViewerMessage::getInstance()->mTeleportStartedSignal();
+            gAgent.setTeleportState(LLAgent::TELEPORT_REQUESTED);
+            make_ui_sound("UISndTeleportOut");
+        }
+    }
+    else if (gAgent.getTeleportState() == LLAgent::TELEPORT_MOVING)
+    {
+        LL_WARNS("Teleport","Messaging") << "Teleport message in the middle of other teleport" << LL_ENDL;
+    }
+
+    // Teleport is finished; it can't be cancelled now.
+    gViewerWindow->setProgressCancelButtonVisible(false);
+
+    // Do teleport effect for where you're leaving
+    // VEFFECT: TeleportStart
+    LLHUDEffectSpiral *effectp = (LLHUDEffectSpiral *)LLHUDManager::getInstance()->createViewerEffect(LLHUDObject::LL_HUD_EFFECT_POINT, true);
+    effectp->setPositionGlobal(gAgent.getPositionGlobal());
+    effectp->setColor(LLColor4U(gAgent.getEffectColor()));
+    LLHUDManager::getInstance()->sendEffects();
+
+    U32 location_id;
+    U32 sim_ip;
+    U16 sim_port;
+    LLVector3 pos, look_at;
+    U64 region_handle;
+    msg->getU32Fast(_PREHASH_Info, _PREHASH_LocationID, location_id);
+    msg->getIPAddrFast(_PREHASH_Info, _PREHASH_SimIP, sim_ip);
+    msg->getIPPortFast(_PREHASH_Info, _PREHASH_SimPort, sim_port);
+    //msg->getVector3Fast(_PREHASH_Info, _PREHASH_Position, pos);
+    //msg->getVector3Fast(_PREHASH_Info, _PREHASH_LookAt, look_at);
+    msg->getU64Fast(_PREHASH_Info, _PREHASH_RegionHandle, region_handle);
+    U32 teleport_flags;
+    msg->getU32Fast(_PREHASH_Info, _PREHASH_TeleportFlags, teleport_flags);
+
+// <FS:CR> Aurora Sim
+    U32 region_size_x = 256;
+    U32 region_size_y = 256;
+
+#ifdef OPENSIM
+    if (LLGridManager::getInstance()->isInOpenSim())
+    {
+        msg->getU32Fast(_PREHASH_Info, _PREHASH_RegionSizeX, region_size_x);
+        msg->getU32Fast(_PREHASH_Info, _PREHASH_RegionSizeY, region_size_y);
+
+        //and a little hack for Second Life compatibility
+        if (region_size_y == 0 || region_size_x == 0)
+        {
+            region_size_x = 256;
+            region_size_y = 256;
+        }
+    }
+#endif
+// </FS:CR> Aurora Sim
+
+    std::string seedCap;
+    msg->getStringFast(_PREHASH_Info, _PREHASH_SeedCapability, seedCap);
+
+    LL_DEBUGS("Teleport") << "TeleportFinish message params are:"
+                          << " sim_ip " << sim_ip
+                          << " sim_port " << sim_port
+                          << " region_handle " << region_handle
+                          << " teleport_flags " << teleport_flags
+                          << " seedCap " << seedCap
+                          << LL_ENDL;
+
+    // update home location if we are teleporting out of prelude - specific to teleporting to welcome area
+    if((teleport_flags & TELEPORT_FLAGS_SET_HOME_TO_TARGET)
+       && (!gAgent.isGodlike()))
+    {
+        gAgent.setHomePosRegion(region_handle, pos);
+
+        // Create a timer that will send notices when teleporting is all finished.  Since this is
+        // based on the LLEventTimer class, it will be managed by that class and not orphaned or leaked.
+        new LLPostTeleportNotifiers();
+    }
+
+    LLHost sim_host(sim_ip, sim_port);
+
+    // Viewer trusts the simulator.
+    gMessageSystem->enableCircuit(sim_host, true);
+// <FS:CR> Aurora Sim
+    //LLViewerRegion* regionp =  LLWorld::getInstance()->addRegion(region_handle, sim_host);
+    LLViewerRegion* regionp =  LLWorld::getInstance()->addRegion(region_handle, sim_host, region_size_x, region_size_y);
+// </FS:CR> Aurora Sim
+
+    // Ansariel: Disable teleport beacon after teleport
+    if (gSavedSettings.getBOOL("FSDisableBeaconAfterTeleport"))
+    {
+        LLTracker::stopTracking((void *)(intptr_t)true);
+        LLWorldMap::getInstance()->cancelTracking();
+    }
+
+/*
+    // send camera update to new region
+    gAgentCamera.updateCamera();
+
+    // likewise make sure the camera is behind the avatar
+    gAgentCamera.resetView(true);
+    LLVector3 shift_vector = regionp->getPosRegionFromGlobal(gAgent.getRegion()->getOriginGlobal());
+    gAgent.setRegion(regionp);
+    gObjectList.shiftObjects(shift_vector);
+
+    if (isAgentAvatarValid())
+    {
+        gAgentAvatarp->clearChatText();
+        gAgentCamera.slamLookAt(look_at);
+    }
+    gAgent.setPositionAgent(pos);
+    gAssetStorage->setUpstream(sim);
+    gCacheName->setUpstream(sim);
+*/
+
+    // Make sure we're standing
+    gAgent.standUp();
+
+    // now, use the circuit info to tell simulator about us!
+    LL_INFOS("Teleport","Messaging") << "process_teleport_finish() sending UseCircuitCode to enable sim_host "
+            << sim_host << " with code " << msg->mOurCircuitCode << LL_ENDL;
+    msg->newMessageFast(_PREHASH_UseCircuitCode);
+    msg->nextBlockFast(_PREHASH_CircuitCode);
+    msg->addU32Fast(_PREHASH_Code, msg->getOurCircuitCode());
+    msg->addUUIDFast(_PREHASH_SessionID, gAgent.getSessionID());
+    msg->addUUIDFast(_PREHASH_ID, gAgent.getID());
+    msg->sendReliable(sim_host);
+
+    LL_INFOS("Teleport") << "Calling send_complete_agent_movement() and setting state to TELEPORT_MOVING" << LL_ENDL;
+    send_complete_agent_movement(sim_host);
+    gAgent.setTeleportState( LLAgent::TELEPORT_MOVING );
+    gAgent.setTeleportMessage(LLAgent::sTeleportProgressMessages["contacting"]);
+
+    LL_DEBUGS("CrossingCaps") << "Calling setSeedCapability(). Seed cap == "
+            << seedCap << LL_ENDL;
+
+    // <FS:TJ> Fixes OpenSim race condition on grid change not having updated Grid Info yet
+    if (!LLGridManager::getInstance()->isInSecondLife())
+    {
+        regionp->setCapabilitiesReceivedCallback([](const LLUUID& region_id, LLViewerRegion* regionp)
+            { LLAppViewer::instance()->updateNameLookupUrl(regionp); });
+    }
+    // </FS:TJ>
+    regionp->setSeedCapability(seedCap);
+
+    // Don't send camera updates to the new region until we're
+    // actually there...
+
+    // <FS:Ansariel> Copied from process_teleport_local: Keep us flying if we
+    //               were flying before the teleport or we always want to fly
+    //               after a TP.
+    if (teleport_flags & TELEPORT_FLAGS_IS_FLYING || gSavedSettings.getBOOL("FSFlyAfterTeleport"))
+    {
+        gAgent.setFlying(true);
+    }
+    else
+    {
+        gAgent.setFlying(false);
+    }
+    // </FS:Ansariel>
+
+    // <FS:Ansariel> Stop typing after teleport (possible fix for FIRE-7273)
+    gAgent.stopTyping();
+
+    // Now do teleport effect for where you're going.
+    // VEFFECT: TeleportEnd
+    effectp = (LLHUDEffectSpiral *)LLHUDManager::getInstance()->createViewerEffect(LLHUDObject::LL_HUD_EFFECT_POINT, true);
+    effectp->setPositionGlobal(gAgent.getPositionGlobal());
+
+    effectp->setColor(LLColor4U(gAgent.getEffectColor()));
+    LLHUDManager::getInstance()->sendEffects();
+
+//  gTeleportDisplay = true;
+//  gTeleportDisplayTimer.reset();
+//  gViewerWindow->setShowProgress(true);
 }
 
 // stuff we have to do every time we get an AvatarInitComplete from a sim
@@ -3586,7 +3852,269 @@ void process_avatar_init_complete(LLMessageSystem* msg, void**)
 
 void process_agent_movement_complete(LLMessageSystem* msg, void**)
 {
-    LLTeleportController::instance().handleAgentMovementComplete(msg);
+    LL_INFOS("Teleport","Messaging") << "Received ProcessAgentMovementComplete" << LL_ENDL;
+
+    gShiftFrame = true;
+    gAgentMovementCompleted = true;
+
+    LLUUID agent_id;
+    msg->getUUIDFast(_PREHASH_AgentData, _PREHASH_AgentID, agent_id);
+    LLUUID session_id;
+    msg->getUUIDFast(_PREHASH_AgentData, _PREHASH_SessionID, session_id);
+    if((gAgent.getID() != agent_id) || (gAgent.getSessionID() != session_id))
+    {
+        LL_WARNS("Teleport", "Messaging") << "Incorrect agent or session id in process_agent_movement_complete()"
+                                          << " agent " << agent_id << " expected " << gAgent.getID()
+                                          << " session " << session_id << " expected " << gAgent.getSessionID()
+                                          << ", ignoring" << LL_ENDL;
+        return;
+    }
+
+    // *TODO: check timestamp to make sure the movement compleation
+    // makes sense.
+    LLVector3 agent_pos;
+    msg->getVector3Fast(_PREHASH_Data, _PREHASH_Position, agent_pos);
+    LLVector3 look_at;
+    msg->getVector3Fast(_PREHASH_Data, _PREHASH_LookAt, look_at);
+    U64 region_handle;
+    msg->getU64Fast(_PREHASH_Data, _PREHASH_RegionHandle, region_handle);
+
+    std::string version_channel;
+    msg->getString("SimData", "ChannelVersion", version_channel);
+
+    if (!isAgentAvatarValid())
+    {
+        // Could happen if you were immediately god-teleported away on login,
+        // maybe other cases.  Continue, but warn.
+        LL_WARNS("Teleport", "Messaging") << "agent_movement_complete() with NULL avatarp." << LL_ENDL;
+    }
+
+    F32 x, y;
+    from_region_handle(region_handle, &x, &y);
+    LLViewerRegion* regionp = LLWorld::getInstance()->getRegionFromHandle(region_handle);
+    if (!regionp)
+    {
+        if (gAgent.getRegion())
+        {
+            LL_WARNS("Teleport", "Messaging") << "current region origin "
+                                              << gAgent.getRegion()->getOriginGlobal() << " id " << gAgent.getRegion()->getRegionID() << LL_ENDL;
+        }
+
+        LL_WARNS("Teleport", "Messaging") << "Agent being sent to invalid home region: "
+                                          << x << ":" << y
+                                          << " current pos " << gAgent.getPositionGlobal()
+                                          << ", calling forceDisconnect()"
+                                          << LL_ENDL;
+        LLAppViewer::instance()->forceDisconnect(LLTrans::getString("SentToInvalidRegion"));
+        return;
+
+    }
+
+    // <FS:Ansariel> Crash fix
+    if (!gAgent.getRegion())
+    {
+        LL_WARNS("Teleport","Messaging") << "Agent was disconnected from the region" << LL_ENDL;
+        LLAppViewer::instance()->forceDisconnect(LLTrans::getString("YouHaveBeenDisconnected"));
+        return;
+    }
+    // </FS:Ansariel>
+
+    LL_INFOS("Teleport","Messaging") << "Changing home region to region id " << regionp->getRegionID() << " handle " << region_handle << " == x,y " << x << "," << y << LL_ENDL;
+
+    // set our upstream host the new simulator and shuffle things as
+    // appropriate.
+    LLVector3 shift_vector = regionp->getPosRegionFromGlobal(
+        gAgent.getRegion()->getOriginGlobal());
+    gAgent.setRegion(regionp);
+    gObjectList.shiftObjects(shift_vector);
+// <FS:CR> FIRE-11593: Opensim "4096 Bug" Fix by Latif Khalifa
+#ifdef OPENSIM
+    // Is this a really long jump?
+    if (shift_vector.length() > 2048.f * 256.f)
+    {
+        regionp->reInitPartitions();
+        gAgent.setRegion(regionp);
+        // Kill objects in the regions we left behind
+        for (LLWorld::region_list_t::const_iterator r = LLWorld::getInstance()->getRegionList().begin();
+            r != LLWorld::getInstance()->getRegionList().end(); ++r)
+        {
+            if (*r != regionp)
+            {
+                gObjectList.killObjects(*r);
+            }
+        }
+    }
+#endif
+// </FS:CR>
+    gAssetStorage->setUpstream(msg->getSender());
+    gCacheName->setUpstream(msg->getSender());
+    gViewerThrottle.sendToSim();
+    gViewerWindow->sendShapeToSim();
+
+    bool is_teleport = gAgent.getTeleportState() == LLAgent::TELEPORT_MOVING;
+
+    if( is_teleport )
+    {
+        // <FS:Beq> FIRE-20977: Render Only Friends changes for forgetful users
+        if (!gSavedPerAccountSettings.getBOOL("FSRenderFriendsOnlyPersistsTP"))
+        {
+            // We need to turn off the RFO as we have TP'd away and have asked not to persist
+            gSavedPerAccountSettings.setBOOL("FSRenderFriendsOnly", false);
+        }
+        // </FS:Beq>
+        // <FS:Beq pp Becca> FIRE-30947: Auto-Unmute
+        if (gSavedSettings.getBOOL("MuteSounds") && gSavedSettings.getBOOL("FSAutoUnmuteSounds"))
+            gSavedSettings.setBOOL("MuteSounds", false);
+
+        if (gSavedSettings.getBOOL("MuteAmbient") && gSavedSettings.getBOOL("FSAutoUnmuteAmbient"))
+            gSavedSettings.setBOOL("MuteAmbient", false);
+        // </FS:Beq pp Becca>
+        if (gAgent.getTeleportKeepsLookAt())
+        {
+            // *NOTE: the LookAt data we get from the sim here doesn't
+            // seem to be useful, so get it from the camera instead
+            look_at = LLViewerCamera::getInstance()->getAtAxis();
+        }
+        // Force the camera back onto the agent, don't animate.
+        gAgentCamera.setFocusOnAvatar(true, false);
+        gAgentCamera.slamLookAt(look_at);
+        gAgentCamera.updateCamera();
+
+        LL_INFOS("Teleport") << "Agent movement complete, setting state to TELEPORT_START_ARRIVAL" << LL_ENDL;
+        gAgent.setTeleportState( LLAgent::TELEPORT_START_ARRIVAL );
+
+        // <FS:Ansariel> [Legacy Bake]
+        // set the appearance on teleport since the new sim does not;
+        // know what you look like.
+        gAgent.sendAgentSetAppearance();
+        // </FS:Ansariel> [Legacy Bake]
+
+        if (isAgentAvatarValid())
+        {
+            // [FS:CR] Reimplement DEV-4907 (Maybe we like long distracting messages?)
+            if (gSavedSettings.getBOOL("FSShowBackSLURL"))
+            {
+                LLSLURL slurl;
+                gAgent.getTeleportSourceSLURL(slurl);
+                LLSD substitution = LLSD().with("[T_SLURL]", slurl.getSLURLString());
+                std::string completed_from = LLAgent::sTeleportProgressMessages["completed_from"];
+                LLStringUtil::format(completed_from, substitution);
+
+                LLSD args;
+                args["MESSAGE"] = completed_from;
+                LLNotificationsUtil::add("ChatSystemMessageTip", args);
+            }
+            // [/FS:CR]
+            // Set the new position
+            gAgentAvatarp->setPositionAgent(agent_pos);
+            gAgentAvatarp->clearChat();
+            gAgentAvatarp->slamPosition();
+        }
+    }
+    else
+    {
+        // This is initial log-in or a region crossing
+        LL_INFOS("Teleport") << "State is not TELEPORT_MOVING, so this is initial log-in or region crossing. "
+                             << "Setting state to TELEPORT_NONE" << LL_ENDL;
+        gAgent.setTeleportState( LLAgent::TELEPORT_NONE );
+
+        if(LLStartUp::getStartupState() < STATE_STARTED)
+        {   // This is initial log-in, not a region crossing:
+            // Set the camera looking ahead of the AV so send_agent_update() below
+            // will report the correct location to the server.
+            LLVector3 look_at_point = look_at;
+            look_at_point = agent_pos + look_at_point.rotVec(gAgent.getQuat());
+
+            static LLVector3 up_direction(0.0f, 0.0f, 1.0f);
+            LLViewerCamera::getInstance()->lookAt(agent_pos, look_at_point, up_direction);
+        }
+    }
+
+#ifdef LL_DISCORD
+    if (gSavedSettings.getBOOL("EnableDiscord"))
+        LLAppViewer::updateDiscordActivity();
+#endif
+
+    if ( LLTracker::isTracking(NULL) )
+    {
+        // Check distance to beacon, if < 5m, remove beacon
+        LLVector3d beacon_pos = LLTracker::getTrackedPositionGlobal();
+        LLVector3 beacon_dir(agent_pos.mV[VX] - (F32)fmod(beacon_pos.mdV[VX], 256.0), agent_pos.mV[VY] - (F32)fmod(beacon_pos.mdV[VY], 256.0), 0);
+        if (beacon_dir.magVecSquared() < 25.f)
+        {
+            LLTracker::stopTracking(false);
+        }
+        else if ( is_teleport && !gAgent.getTeleportKeepsLookAt() && look_at.isExactlyZero())
+        {
+            //look at the beacon
+            LLVector3 global_agent_pos = agent_pos;
+            global_agent_pos[0] += x;
+            global_agent_pos[1] += y;
+            look_at = (LLVector3)beacon_pos - global_agent_pos;
+            look_at.normVec();
+            gAgentCamera.slamLookAt(look_at);
+        }
+    }
+
+    // TODO: Put back a check for flying status! DK 12/19/05
+    // Sim tells us whether the new position is off the ground
+    /*
+    if (teleport_flags & TELEPORT_FLAGS_IS_FLYING)
+    {
+        gAgent.setFlying(true);
+    }
+    else
+    {
+        gAgent.setFlying(false);
+    }
+    */
+
+    send_agent_update(true, true);
+
+    if (gAgent.getRegion()->getBlockFly())
+    {
+        gAgent.setFlying(gAgent.canFly());
+    }
+
+    // force simulator to recognize do not disturb state
+    if (gAgent.isDoNotDisturb())
+    {
+        gAgent.setDoNotDisturb(true);
+    }
+    else
+    {
+        gAgent.setDoNotDisturb(false);
+    }
+
+    if (isAgentAvatarValid())
+    {
+        gAgentAvatarp->mFootPlane.clearVec();
+    }
+
+    // send walk-vs-run status
+//  gAgent.sendWalkRun(gAgent.getRunning() || gAgent.getAlwaysRun());
+// [RLVa:KB] - Checked: 2011-05-11 (RLVa-1.3.0i) | Added: RLVa-1.3.0i
+    gAgent.sendWalkRun();
+// [/RLVa:KB]
+
+    // If the server version has changed, display an info box and offer
+    // to display the release notes, unless this is the initial log in.
+    if (gLastVersionChannel == version_channel)
+    {
+        return;
+    }
+
+    // <FS:Ansariel> Bring back simulator version changed messages after TP
+    if (!gLastVersionChannel.empty() && gSavedSettings.getBOOL("FSShowServerVersionChangeNotice"))
+    {
+        LLSD args;
+        args["OLDVERSION"] = gLastVersionChannel;
+        args["NEWVERSION"] = version_channel;
+        LLNotificationsUtil::add("ServerVersionChanged", args);
+    }
+    // </FS:Ansariel>
+
+    gLastVersionChannel = version_channel;
 }
 
 void process_crossed_region(LLMessageSystem* msg, void**)
@@ -3643,27 +4171,12 @@ void process_crossed_region(LLMessageSystem* msg, void**)
     }
 #endif
 // </FS:CR> Aurora Sim
-    // Ensure the target circuit is enabled and authenticated before sending CompleteAgentMovement
-    // (covers FSDisableNeighbourRegionConnections having suppressed an earlier EnableSimulator).
-    LLCircuitData* cdp = msg->mCircuitInfo.findCircuit(sim_host);
-    if (!cdp || !cdp->isAlive())
-    {
-        msg->enableCircuit(sim_host, true);
-        msg->newMessageFast(_PREHASH_UseCircuitCode);
-        msg->nextBlockFast(_PREHASH_CircuitCode);
-        msg->addU32Fast(_PREHASH_Code, msg->getOurCircuitCode());
-        msg->addUUIDFast(_PREHASH_SessionID, gAgent.getSessionID());
-        msg->addUUIDFast(_PREHASH_ID, gAgent.getID());
-        msg->sendReliable(sim_host);
-    }
-
-    LLViewerRegion* regionp = LLWorld::getInstance()->addRegion(region_handle, sim_host, region_size_x, region_size_y);
-    if (!regionp)
-    {
-        return;
-    }
     send_complete_agent_movement(sim_host);
 
+// <FS:CR> Aurora Sim
+    //LLViewerRegion* regionp = LLWorld::getInstance()->addRegion(region_handle, sim_host);
+    LLViewerRegion* regionp = LLWorld::getInstance()->addRegion(region_handle, sim_host, region_size_x, region_size_y);
+// </FS:CR> Aurora Sim
     LL_DEBUGS("CrossingCaps") << "Calling setSeedCapability from process_crossed_region(). Seed cap == "
             << seedCap << LL_ENDL;
     regionp->setSeedCapability(seedCap);
@@ -3678,9 +4191,13 @@ void send_agent_update(bool force_send, bool send_reliable)
     LL_PROFILE_ZONE_SCOPED;
     llassert(!gCubeSnapshot);
 
-    if (!LLTeleportController::instance().allowsAgentUpdate())
+    LLAgent::ETeleportState tp_state = gAgent.getTeleportState();
+    if (tp_state != LLAgent::TELEPORT_NONE
+        && tp_state != LLAgent::TELEPORT_ARRIVING)
     {
-        // Target simulator is not ready to receive AgentUpdate packets yet.
+        // We don't care if they want to send an agent update, they're not allowed
+        // until the target simulator is ready to receive them
+        // (e.g. after avatar_init_complete is received)
         return;
     }
 
@@ -3884,8 +4401,7 @@ void send_agent_update(bool force_send, bool send_reliable)
         memory_limited_draw_distance = llmax(gAgentCamera.mDrawDistance / mem_factor, gAgentCamera.mDrawDistance / 2.f);
     }
 
-    if (LLTeleportController::instance().phase() == vkstorm::teleport::Phase::Arriving
-        || LLStartUp::getStartupState() < STATE_MISC)
+    if (tp_state == LLAgent::TELEPORT_ARRIVING || LLStartUp::getStartupState() < STATE_MISC)
     {
         // Inform interest list, prioritize closer area.
         // Reason: currently server doesn't distance sort attachments, by restricting range
@@ -4185,15 +4701,16 @@ void process_kill_object(LLMessageSystem *mesgsys, void **user_data)
             // <FS:Ansariel> FIRE-12004: Attachments getting lost on TP
             static LLCachedControl<bool> fsExperimentalLostAttachmentsFix(gSavedSettings, "FSExperimentalLostAttachmentsFix");
             static LLCachedControl<F32> fsExperimentalLostAttachmentsFixKillDelay(gSavedSettings, "FSExperimentalLostAttachmentsFixKillDelay");
-            const bool tp_active = LLTeleportController::instance().phase() != vkstorm::teleport::Phase::Idle;
             if (fsExperimentalLostAttachmentsFix &&
                 isAgentAvatarValid() &&
-                (LLTeleportController::instance().isWithinPostArrivalKillGuard(fsExperimentalLostAttachmentsFixKillDelay()) || gAgentAvatarp->isCrossingRegion()) &&
+                (gAgent.getTeleportState() != LLAgent::TELEPORT_NONE || gPostTeleportFinishKillObjectDelayTimer.getElapsedTimeF32() <= fsExperimentalLostAttachmentsFixKillDelay || gAgentAvatarp->isCrossingRegion()) &&
                 (objectp->isAttachment() || objectp->isTempAttachment()) &&
                 objectp->permYouOwner())
             {
+                // Simply ignore the request and don't kill the object - this should work...
+
                 std::string reason;
-                if (tp_active)
+                if (gAgent.getTeleportState() != LLAgent::TELEPORT_NONE)
                 {
                     reason = "tp";
                 }
@@ -4206,10 +4723,7 @@ void process_kill_object(LLMessageSystem *mesgsys, void **user_data)
                     reason = "timer";
                     gFSRefreshAttachmentsTimer.triggerRefresh();
                 }
-                const LLViewerRegion* agent_region = gAgent.getRegion();
-                const std::string agent_region_name = agent_region ? agent_region->getName() : "<none>";
-                std::string message = "Region \"" + regionp->getName() + "\" tried to kill attachment: "
-                    + objectp->getAttachmentItemName() + " (" + reason + ") - Agent region: \"" + agent_region_name + "\"";
+                std::string message = "Region \"" + regionp->getName() + "\" tried to kill attachment: " + objectp->getAttachmentItemName() + " (" + reason + ") - Agent region: \"" + gAgent.getRegion()->getName() + "\"";
                 LL_WARNS("Messaging") << message << LL_ENDL;
 
                 if (gSavedSettings.getBOOL("FSExperimentalLostAttachmentsFixReport"))
@@ -7260,12 +7774,181 @@ std::string formatted_time(const time_t& the_time)
 
 void process_teleport_failed(LLMessageSystem *msg, void**)
 {
-    LLTeleportController::instance().handleTeleportFailed(msg);
+    LL_WARNS("Teleport","Messaging") << "Received TeleportFailed message" << LL_ENDL;
+
+    std::string message_id;     // Tag from server, like "RegionEntryAccessBlocked"
+    std::string big_reason;     // Actual message to display
+    LLSD args;
+
+    // Let the interested parties know that teleport failed.
+    LLViewerParcelMgr::getInstance()->onTeleportFailed();
+
+    // if we have additional alert data
+    if (msg->has(_PREHASH_AlertInfo) && msg->getSizeFast(_PREHASH_AlertInfo, _PREHASH_Message) > 0)
+    {
+        // Get the message ID
+        msg->getStringFast(_PREHASH_AlertInfo, _PREHASH_Message, message_id);
+        big_reason = LLAgent::sTeleportErrorMessages[message_id];
+        if ( big_reason.size() <= 0 )
+        {
+            // Nothing found in the map - use what the server returned in the original message block
+            msg->getStringFast(_PREHASH_Info, _PREHASH_Reason, big_reason);
+        }
+        LL_WARNS("Teleport") << "AlertInfo message_id " << message_id << " reason: " << big_reason << LL_ENDL;
+
+        LLSD llsd_block;
+        std::string llsd_raw;
+        msg->getStringFast(_PREHASH_AlertInfo, _PREHASH_ExtraParams, llsd_raw);
+        if (llsd_raw.length())
+        {
+            std::istringstream llsd_data(llsd_raw);
+            if (!LLSDSerialize::deserialize(llsd_block, llsd_data, llsd_raw.length()))
+            {
+                LL_WARNS("Teleport") << "process_teleport_failed: Attempted to read alert parameter data into LLSD but failed:" << llsd_raw << LL_ENDL;
+            }
+            else
+            {
+                LL_WARNS("Teleport") << "AlertInfo llsd block received: " << llsd_block << LL_ENDL;
+                if(llsd_block.has("REGION_NAME"))
+                {
+                    std::string region_name = llsd_block["REGION_NAME"].asString();
+                    if(!region_name.empty())
+                    {
+                        LLStringUtil::format_map_t name_args;
+                        name_args["[REGION_NAME]"] = region_name;
+                        LLStringUtil::format(big_reason, name_args);
+                    }
+                }
+                // change notification name in this special case
+                if (handle_teleport_access_blocked(llsd_block, message_id, args["REASON"]))
+                {
+                    if( gAgent.getTeleportState() != LLAgent::TELEPORT_NONE )
+                    {
+                        LL_WARNS("Teleport") << "called handle_teleport_access_blocked, setting state to TELEPORT_NONE" << LL_ENDL;
+                        gAgent.setTeleportState( LLAgent::TELEPORT_NONE );
+                    }
+                    return;
+                }
+            }
+        }
+        args["REASON"] = big_reason;
+    }
+    else
+    {   // Extra message payload not found - use what the simulator sent
+        msg->getStringFast(_PREHASH_Info, _PREHASH_Reason, message_id);
+
+        big_reason = LLAgent::sTeleportErrorMessages[message_id];
+        if ( big_reason.size() > 0 )
+        {   // Substitute verbose reason from the local map
+            args["REASON"] = big_reason;
+        }
+        else
+        {   // Nothing found in the map - use what the server returned
+            args["REASON"] = message_id;
+        }
+    }
+    LL_WARNS("Teleport") << "Displaying CouldNotTeleportReason string, REASON= " << args["REASON"] << LL_ENDL;
+
+    // <FS:Ansariel> Stop typing after teleport (possible fix for FIRE-7273)
+    gAgent.stopTyping();
+
+    LL_INFOS() << "Teleport error, message_id=" << message_id << LL_ENDL;
+    if (!FSLSLBridge::instance().canUseBridge() ||
+        (message_id != "Could not teleport closer to destination"))
+    {
+        LLNotificationsUtil::add("CouldNotTeleportReason", args);
+    }
+
+    if( gAgent.getTeleportState() != LLAgent::TELEPORT_NONE )
+    {
+        LL_WARNS("Teleport") << "End of process_teleport_failed(). Reason message arg is " << args["REASON"]
+                             << ". Setting state to TELEPORT_NONE" << LL_ENDL;
+        gAgent.setTeleportState( LLAgent::TELEPORT_NONE );
+    }
+
+    // <FS:TJ> Fixes OpenSim race condition on grid change not having updated Grid Info yet
+    if (!LLGridManager::getInstance()->isInSecondLife())
+    {
+        if (LLViewerRegion* region = gAgent.getRegion())
+        {
+            LLAppViewer::instance()->updateNameLookupUrl(region);
+        }
+    }
+    // </FS:TJ>
 }
 
 void process_teleport_local(LLMessageSystem *msg,void**)
 {
-    LLTeleportController::instance().handleTeleportLocal(msg);
+    LL_INFOS("Teleport","Messaging") << "Received TeleportLocal message" << LL_ENDL;
+
+    LLUUID agent_id;
+    msg->getUUIDFast(_PREHASH_Info, _PREHASH_AgentID, agent_id);
+    if (agent_id != gAgent.getID())
+    {
+        LL_WARNS("Teleport", "Messaging") << "Got teleport notification for wrong agent " << agent_id << " expected " << gAgent.getID() << ", ignoring!" << LL_ENDL;
+        return;
+    }
+
+    U32 location_id;
+    LLVector3 pos, look_at;
+    U32 teleport_flags;
+    msg->getU32Fast(_PREHASH_Info, _PREHASH_LocationID, location_id);
+    msg->getVector3Fast(_PREHASH_Info, _PREHASH_Position, pos);
+    msg->getVector3Fast(_PREHASH_Info, _PREHASH_LookAt, look_at);
+    msg->getU32Fast(_PREHASH_Info, _PREHASH_TeleportFlags, teleport_flags);
+
+    LL_INFOS("Teleport") << "Message params are location_id " << location_id << " teleport_flags " << teleport_flags << LL_ENDL;
+    if( gAgent.getTeleportState() != LLAgent::TELEPORT_NONE )
+    {
+        if( gAgent.getTeleportState() == LLAgent::TELEPORT_LOCAL )
+        {
+            // To prevent TeleportStart messages re-activating the progress screen right
+            // after tp, keep the teleport state and let progress screen clear it after a short delay
+            // (progress screen is active but not visible)  *TODO: remove when SVC-5290 is fixed
+            gTeleportDisplayTimer.reset();
+            gTeleportDisplay = true;
+        }
+        else
+        {
+            LL_WARNS("Teleport") << "State is not TELEPORT_LOCAL: " << gAgent.getTeleportStateName()
+                                 << ", setting state to TELEPORT_NONE" << LL_ENDL;
+            gAgent.setTeleportState( LLAgent::TELEPORT_NONE );
+        }
+    }
+
+    // Sim tells us whether the new position is off the ground
+    // <FS:Ansariel> Always fly after TP option
+    //if (teleport_flags & TELEPORT_FLAGS_IS_FLYING)
+    if (teleport_flags & TELEPORT_FLAGS_IS_FLYING || gSavedSettings.getBOOL("FSFlyAfterTeleport"))
+    // </FS:Ansariel> Always fly after TP option
+    {
+        gAgent.setFlying(true);
+    }
+    else
+    {
+        gAgent.setFlying(false);
+    }
+
+    // <FS:Ansariel> Stop typing after teleport (possible fix for FIRE-7273)
+    gAgent.stopTyping();
+
+    gAgent.setPositionAgent(pos);
+    gAgentCamera.slamLookAt(look_at);
+
+    if ( !(gAgent.getTeleportKeepsLookAt() && LLViewerJoystick::getInstance()->getOverrideCamera()) && gSavedSettings.getBOOL("FSResetCameraOnTP") )
+    {
+        gAgentCamera.resetView(true, true);
+    }
+
+    // send camera update to new region
+    gAgentCamera.updateCamera();
+
+    send_agent_update(true, true);
+
+    // Let the interested parties know we've teleported.
+    // Vadim *HACK: Agent position seems to get reset (to render position?)
+    //              on each frame, so we have to pass the new position manually.
+    LLViewerParcelMgr::getInstance()->onTeleportFinished(true, gAgent.getPosGlobalFromAgent(pos));
 }
 
 void send_simple_im(const LLUUID& to_id,

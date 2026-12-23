@@ -28,12 +28,9 @@
 #define NON_INDEXED_NO_COLOR 3
 
 uniform mat3 normal_matrix;
-invariant gl_Position;
-
 uniform mat4 texture_matrix0;
 uniform mat4 projection_matrix;
 uniform mat4 modelview_matrix;
-uniform mat4 modelview_projection_matrix;
 
 in vec3 position;
 
@@ -57,15 +54,15 @@ mat4 getSkinnedTransform();
 #endif
 #endif
 
-centroid out vec3 vary_fragcoord;
-centroid out vec3 vary_position;
+out vec3 vary_fragcoord;
+out vec3 vary_position;
 
 #ifdef USE_VERTEX_COLOR
-centroid out vec4 vertex_color;
+out vec4 vertex_color;
 #endif
 
-centroid out vec2 vary_texcoord0;
-centroid out vec3 vary_norm;
+out vec2 vary_texcoord0;
+out vec3 vary_norm;
 
 uniform float near_clip;
 
@@ -106,8 +103,7 @@ void main()
     norm = normalize(normal_matrix * normal);
     vec4 vert = vec4(position.xyz, 1.0);
     pos = (modelview_matrix * vert);
-    vec4 frag_pos = projection_matrix * pos; // <Vulkanstorm/> P*(MV*v) avoids high-altitude float32 MVP cancellation
-    gl_Position = frag_pos;
+    gl_Position = projection_matrix * pos;
 #endif //IS_AVATAR_SKIN
 
 #endif // HAS_SKIN
@@ -132,7 +128,7 @@ void main()
 #ifdef IS_AVATAR_SKIN
     vary_fragcoord.xyz = pos.xyz + vec3(0,0,near_clip);
 #else
-    vary_fragcoord.xyz = frag_pos.xyz + vec3(0,0,near_clip);
+    vary_fragcoord.xyz = gl_Position.xyz + vec3(0,0,near_clip);
 #endif
 
 #endif

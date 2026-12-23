@@ -72,7 +72,6 @@
 #include "llcorehttputil.h"
 
 #include "llenvironment.h"
-#include "teleport/llteleportcontroller.h"
 
 const F32 PARCEL_BAN_LINES_DRAW_SECS_ON_COLLISION = 10.f;
 const F32 PARCEL_COLLISION_DRAW_SECS_ON_PROXIMITY = 1.f;
@@ -127,6 +126,7 @@ LLViewerParcelMgr::LLViewerParcelMgr()
     mHoverRequestResult(0),
     mHoverWestSouth(),
     mHoverEastNorth(),
+    mTeleportInProgressPosition(),
     mRenderCollision(false),
     mRenderSelection(true),
     mCollisionBanned(0),
@@ -183,6 +183,8 @@ LLViewerParcelMgr::LLViewerParcelMgr()
 // <FS:CR> Aurora Sim
     mParcelsPerEdge = S32(  REGION_WIDTH_METERS / PARCEL_GRID_STEP_METERS );
 // </FS:CR> Aurora Sim
+
+    mTeleportInProgress = true; // the initial parcel update is treated like teleport
 }
 
 // <FS:CR> Aurora Sim
@@ -1832,15 +1834,29 @@ void LLViewerParcelMgr::processParcelProperties(LLMessageSystem *msg, void **use
             parcel_mgr.writeAgentParcelFromBitmap(bitmap);
             delete[] bitmap;
 
+            // Let interesting parties know about agent parcel change.
+            LLViewerParcelMgr* instance = LLViewerParcelMgr::getInstance();
+
+            if (instance->mTeleportInProgress)
+            {
+                if(instance->mTeleportInProgressPosition.isNull())
+                {
+                    //initial update
+                    instance->mTeleportFinishedSignal(gAgent.getPositionGlobal(), false);
+                }
+                else
+                {
+                    instance->mTeleportFinishedSignal(instance->mTeleportInProgressPosition, false);
+                }
+                instance->postTeleportFinished(instance->mTeleportWithinRegion);
+                instance->mTeleportWithinRegion = false;
+            }
             parcel->setParcelEnvironmentVersion(parcel_environment_version);
             LL_DEBUGS("ENVIRONMENT") << "Parcel environment version is " << parcel->getParcelEnvironmentVersion() << LL_ENDL;
 
             // Notify anything that wants to know when the agent changes parcels
             gAgent.changeParcels();
-
-            // Reconcile committed arrival parcel (teleport or initial login) through the
-            // teleport controller, which verifies sender region instance identity.
-            LLTeleportController::instance().onAgentParcelPropertiesReceived(msg->getSender(), gAgent.getPositionGlobal());
+            instance->mTeleportInProgress = false;
         }
         else if (agent_parcel_update)
         {
@@ -2817,10 +2833,30 @@ boost::signals2::connection LLViewerParcelMgr::setTeleportFailedCallback(telepor
     return mTeleportFailedSignal.connect(cb);
 }
 
-void LLViewerParcelMgr::emitTeleportFinished(const LLVector3d& arrival_pos, bool same_parcel_local, bool within_region_local)
+/* Ok, we're notified that teleport has been finished.
+ * We should now propagate the notification via mTeleportFinishedSignal
+ * to all interested parties.
+ */
+void LLViewerParcelMgr::onTeleportFinished(bool local, const LLVector3d& new_pos)
 {
-    mTeleportFinishedSignal(arrival_pos, same_parcel_local);
-    postTeleportFinished(within_region_local);
+    // Treat only teleports within the same parcel as local (EXT-3139).
+    if (local && LLViewerParcelMgr::getInstance()->inAgentParcel(new_pos))
+    {
+        // Local teleport. We already have the agent parcel data.
+        // Emit the signal immediately.
+        getInstance()->mTeleportFinishedSignal(new_pos, local);
+
+        postTeleportFinished(true);
+    }
+    else
+    {
+        // Non-local teleport (inter-region or between different parcels of the same region).
+        // The agent parcel data has not been updated yet.
+        // Let's wait for the update and then emit the signal.
+        mTeleportInProgressPosition = new_pos;
+        mTeleportInProgress = true;
+        mTeleportWithinRegion = local;
+    }
 }
 
 void LLViewerParcelMgr::onTeleportFailed()
@@ -2829,10 +2865,10 @@ void LLViewerParcelMgr::onTeleportFailed()
     LLEventPumps::instance().obtain("LLTeleport").post(llsd::map("success", false));
 }
 
-bool LLViewerParcelMgr::getTeleportInProgress()
+bool  LLViewerParcelMgr::getTeleportInProgress()
 {
-    const auto& tp = LLTeleportController::instance();
-    return tp.phase() != vkstorm::teleport::Phase::Idle || tp.hasPendingParcelArrival();
+    return mTeleportInProgress // case where parcel data arrives after teleport
+        || gAgent.getTeleportState() > LLAgent::TELEPORT_NONE; // For LOCAL, no mTeleportInProgress
 }
 
 void LLViewerParcelMgr::postTeleportFinished(bool local)

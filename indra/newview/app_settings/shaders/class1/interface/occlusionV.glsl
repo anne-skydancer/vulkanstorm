@@ -23,15 +23,12 @@
  * $/LicenseInfo$
  */
 
-invariant gl_Position;
-
-uniform mat4 modelview_matrix;
-uniform mat4 projection_matrix;
+uniform mat4 modelview_projection_matrix;
 
 in vec3 position;
 
 void main()
 {
-    gl_Position = projection_matrix * (modelview_matrix * vec4(position.xyz, 1.0)); // <Vulkanstorm/> match G-buffer depth precision
+    gl_Position = modelview_projection_matrix * vec4(position.xyz, 1.0);
 }
 

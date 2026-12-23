@@ -374,9 +374,7 @@ void QToolAlign::render()
         // Draw bounding box
         LLGLSUIDefault gls_ui;
         LLGLEnable gl_blend(GL_BLEND);
-        // Keep the draw boundaries of the old state guard. Fixed-function
-        // alpha testing is invalid in core, even for the alignment overlay.
-        gGL.flush();
+        LLGLEnable gls_alpha_test(GL_ALPHA_TEST);
         LLGLDepthTest gls_depth(GL_FALSE);
         gGL.getTexUnit(0)->unbind(LLTexUnit::TT_TEXTURE);
 
@@ -386,7 +384,6 @@ void QToolAlign::render()
 
         render_bbox(mBBox);
         renderManipulators();
-        gGL.flush();
     }
 }
 

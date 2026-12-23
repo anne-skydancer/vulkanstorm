@@ -72,7 +72,6 @@ public:
     void revealIntroPanel();
 
     void fade(bool in);     // ## Zi: Fade teleport screens
-    [[nodiscard]] bool isFullyOpaque() const;
 
     void setStartupComplete();
 
