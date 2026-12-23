@@ -445,8 +445,8 @@ bool createLamp(LLGLSLShader& light,Objects& objects)
     if (sampler<0 || range<0 || glGetUniformLocation(p,"proxyBounds[0]")<0) return false;
     glProgramUniform1i(p,sampler,23);
     glProgramUniform1f(p,range,0.f);
-    LL_INFOS("Shader") << "ProxyReceiverV1 ready " << light.mName << LL_ENDL;
-    LL_INFOS("Shader") << "GridPlaneV1 ready " << light.mName << LL_ENDL;
+    LL_INFOS("Shader") << "Lamp shadow lookup ready " << light.mName << LL_ENDL;
+    LL_INFOS("Shader") << "Lamp shadow grid plane ready " << light.mName << LL_ENDL;
     return true;
 }
 }
@@ -1234,7 +1234,7 @@ std::string LLViewerShaderMgr::loadBasicShaders()
     mFragmentShaderObjects.erase(proxyKey);
     if (llproxy::enabled() && LLShadowMethod::effective(gSavedSettings.getU32("RenderShadowMethod"),
         LLStochasticEngine::usable())==LLShadowMethod::LEGACY)
-        LL_INFOS("Shader") << "ProxyCasterV1 bypass Legacy" << LL_ENDL;
+        LL_INFOS("Shader") << "Avatar shadow pass bypassed: Legacy shadows" << LL_ENDL;
     mFragmentShaderObjects.erase(STOCHASTIC_SHADOW_COMMON_KEY);
     mFragmentShaderObjects.erase(STOCHASTIC_SHADOW_COMMON_DEPTH_KEY);
     if (use_stochastic_shadows())

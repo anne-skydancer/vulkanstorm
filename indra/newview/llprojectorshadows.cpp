@@ -486,11 +486,11 @@ bool LLProjectorShadows::ensureAllocated()
             {
                 if (!llproxy::pass.startup())
                 {
-                    LL_WARNS_ONCE("ProjectorShadows") << "ProxyCasterV1 device or coverage check failed" << LL_ENDL;
+                    LL_WARNS_ONCE("ProjectorShadows") << "Avatar shadow pass: device or coverage check failed" << LL_ENDL;
                     freeAtlases();
                     return false;
                 }
-                LL_INFOS("ProjectorShadows") << "ProxyCasterV1 ready 512x512 samples=8 reads=4" << LL_ENDL;
+                LL_INFOS("ProjectorShadows") << "Avatar shadow pass ready 512x512 samples=8 reads=4" << LL_ENDL;
             }
             LL_INFOS("ProjectorShadows") << "Whole avatar shadow detail enabled, maximum 512 floor" << LL_ENDL;
             LL_INFOS("ProjectorShadows") << "Wide projector pose completion enabled" << LL_ENDL;
@@ -500,7 +500,7 @@ bool LLProjectorShadows::ensureAllocated()
                 LL_INFOS("ProjectorShadows") << "Virtual shadow pages enabled, 512 interior, atlas " << mPages->side
                     << ", slots " << mPages->blocks.size()*llshadowpages::slots << LL_ENDL;
                 if (mPages->single())
-                    LL_INFOS("ProjectorShadows") << "ResidentPagesV1 direct depth+tint base=" << mPages->base
+                    LL_INFOS("ProjectorShadows") << "Shadow page store ready, direct depth+tint base=" << mPages->base
                         << " slab=" << llshadowpages::slab << " maxSlabs=" << mPages->blocks.size()
                         << " baseBytes=" << mPages->committedBytes() << LL_ENDL;
             }
