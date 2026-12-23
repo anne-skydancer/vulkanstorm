@@ -113,8 +113,6 @@
 #include "render_extract/recorder.h"
 #include "render_extract/avatar_probe.h"
 #include "render_extract/whole_avatar.h"
-#include "llcompositeapi.h"
-#include "llcompositeowner.h"
 #include "llproxyapi.h"
 #include "render_extract/schedule_trace.h"
 #include "llspatialpartition.h"
@@ -1038,17 +1036,6 @@ bool LLPipeline::allocateScreenBufferInternal(U32 resX, U32 resY)
 
     //allocate deferred rendering color buffers
     if (!mRT->deferredScreen.allocate(resX, resY, GL_RGBA, true)) return false;
-    if (mRT==&mMainRT && llcomposite::enabled())
-    {
-        if (llcompositeowner::allocate(mRT->deferredScreen,true))
-        {
-            LL_INFOS("ProjectorShadows") << "CompositeOwnerV1 ready " << resX << "x" << resY << LL_ENDL;
-        }
-        else
-        {
-            LL_WARNS("ProjectorShadows") << "CompositeOwnerV1 unavailable, keeping detailed shadows" << LL_ENDL;
-        }
-    }
     if (!addDeferredAttachments(mRT->deferredScreen)) return false;
 
     GLuint screenFormat = hdr ? GL_RGBA16F : GL_RGBA;
@@ -1565,7 +1552,6 @@ void LLPipeline::releaseShadowBuffers()
 
 void LLPipeline::releaseScreenBuffers()
 {
-    llcompositeowner::release();
     releaseAlphaStochastic(); // <Vulkanstorm/> stochastic transparency's targets
     releaseShadowStochasticHistory(); // <Vulkanstorm/> Stochastic shadows' history
     mShadowSTFailedWidth = mShadowSTFailedHeight = 0;
@@ -4471,9 +4457,6 @@ U32 LLPipeline::sCurRenderPoolType = 0 ;
 
 void LLPipeline::renderGeomDeferred(LLCamera& camera, bool do_occlusion)
 {
-    const bool ownership = !gCubeSnapshot && mRT==&mMainRT && !sReflectionRender && !sImpostorRender &&
-        &camera==LLViewerCamera::getInstance() && LLProjectorShadows::wanted() &&
-        llcompositeowner::begin(mRT->deferredScreen);
     unsigned whole_display=0;
     const bool whole_mask = !gCubeSnapshot && mRT==&mMainRT && !sReflectionRender && !sImpostorRender &&
         &camera==LLViewerCamera::getInstance() && render_extract::wholeTrace(whole_display) &&
@@ -4549,7 +4532,6 @@ void LLPipeline::renderGeomDeferred(LLCamera& camera, bool do_occlusion)
 
             if (occlude && cur_type >= LLDrawPool::POOL_GRASS)
             {
-                llcompositeowner::Pause suspend_owner;
                 llassert(!gCubeSnapshot); // never do occlusion culling on cube snapshots
                 occlude = false;
                 gGLLastMatrix = NULL;
@@ -4613,7 +4595,6 @@ void LLPipeline::renderGeomDeferred(LLCamera& camera, bool do_occlusion)
     {
         glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
     }
-    if (ownership) llcompositeowner::end();
     if (whole_mask) render_extract::wholeEndOpaque();
 }
 
@@ -10999,8 +10980,6 @@ void LLPipeline::renderDeferredLighting()
                 LL_PROFILE_ZONE_NAMED_CATEGORY_PIPELINE("renderDeferredLighting - local lights");
                 LL_PROFILE_GPU_ZONE("local lights");
                 bindDeferredShader(gDeferredLightProgram);
-                const bool collect_points=llcomposite::beginLights(
-                    !gCubeSnapshot && mRT==&mMainRT && !sReflectionRender && !sImpostorRender);
 
                 if (mCubeVB.isNull())
                 {
@@ -11019,31 +10998,6 @@ void LLPipeline::renderDeferredLighting()
                 // It is calculated from mLights
                 // mNearbyLights also provides fade value to gracefully fade-out out of range lights
                 LLDrawable::drawable_list_t shadow_fullscreen_point_lights;
-                // Only the active ground pass queues boxes. Keep their original
-                // order and values, then draw them before fullscreen points.
-                // Both paths share the actual light selection loop below.
-                struct PointBoxDraw
-                {
-                    LLDrawable* drawable;
-                    LLVector4a center;
-                    F32 radius,falloff;
-                    LLColor3 color;
-                };
-                std::vector<PointBoxDraw> point_boxes;
-                const auto draw_box=[&](const PointBoxDraw& box)
-                {
-                    if (RenderShadowMethod == LLShadowMethod::STOCHASTIC && RenderShadowDetail > 1)
-                        mProjectorShadows.setupLight(gDeferredLightProgram, box.drawable);
-                    gDeferredLightProgram.uniform3fv(LLShaderMgr::LIGHT_CENTER, 1, box.center.getF32ptr());
-                    gDeferredLightProgram.uniform1f(LLShaderMgr::LIGHT_SIZE, box.radius);
-                    gDeferredLightProgram.uniform3fv(LLShaderMgr::DIFFUSE_COLOR, 1, box.color.mV);
-                    gDeferredLightProgram.uniform1f(LLShaderMgr::LIGHT_FALLOFF, box.falloff);
-                    gDeferredLightProgram.uniform1i(LLShaderMgr::CLASSIC_MODE, (psky->canAutoAdjust()) ? 1 : 0);
-                    gGL.syncMatrices();
-                    render_extract::avatarLight(watch, box.drawable, gDeferredLightProgram, [&] {
-                        mCubeVB->drawRange(LLRender::TRIANGLE_FAN, 0, 7, 8, get_box_fan_indices(camera, box.center));
-                    });
-                };
                 S32 count = 0;
                 for (light_set_t::iterator iter = mNearbyLights.begin(); iter != mNearbyLights.end(); ++iter)
                 {
@@ -11141,14 +11095,22 @@ void LLPipeline::renderDeferredLighting()
                         }
 
                         if (watch) render_extract::candidate(LightPath::PointBox, drawablep, c, s, col.mV);
-                        const PointBoxDraw box{drawablep,center,s,volume->getLightFalloff(DEFERRED_LIGHT_FALLOFF),col};
-                        if (collect_points)
+                        if (RenderShadowMethod == LLShadowMethod::STOCHASTIC && RenderShadowDetail > 1)
                         {
-                            point_boxes.push_back(box);
-                            if (RenderShadowMethod == LLShadowMethod::STOCHASTIC && RenderShadowDetail > 1)
-                                mProjectorShadows.requestComposite(drawablep);
+                            mProjectorShadows.setupLight(gDeferredLightProgram, drawablep);
                         }
-                        else draw_box(box);
+
+                        gDeferredLightProgram.uniform3fv(LLShaderMgr::LIGHT_CENTER, 1, c);
+                        gDeferredLightProgram.uniform1f(LLShaderMgr::LIGHT_SIZE, s);
+                        gDeferredLightProgram.uniform3fv(LLShaderMgr::DIFFUSE_COLOR, 1, col.mV);
+                        gDeferredLightProgram.uniform1f(LLShaderMgr::LIGHT_FALLOFF, volume->getLightFalloff(DEFERRED_LIGHT_FALLOFF));
+                        gDeferredLightProgram.uniform1i(LLShaderMgr::CLASSIC_MODE, (psky->canAutoAdjust()) ? 1 : 0);
+
+                        gGL.syncMatrices();
+
+                        render_extract::avatarLight(watch, drawablep, gDeferredLightProgram, [&] {
+                            mCubeVB->drawRange(LLRender::TRIANGLE_FAN, 0, 7, 8, get_box_fan_indices(camera, center));
+                        });
                     }
                     else
                     {
@@ -11165,7 +11127,6 @@ void LLPipeline::renderDeferredLighting()
                             && mProjectorShadows.hasPointShadow(drawablep))
                         {
                             shadow_fullscreen_point_lights.push_back(drawablep);
-                            if (collect_points) mProjectorShadows.requestComposite(drawablep);
                             continue;
                         }
 
@@ -11175,12 +11136,6 @@ void LLPipeline::renderDeferredLighting()
                         fullscreen_lights.push_back(LLVector4(tc.x, tc.y, tc.z, s));
                         light_colors.push_back(LLVector4(col.mV[0], col.mV[1], col.mV[2], volume->getLightFalloff(DEFERRED_LIGHT_FALLOFF)));
                     }
-                }
-
-                if (collect_points)
-                {
-                    llcomposite::prepareLights();
-                    for (const auto& box:point_boxes) draw_box(box);
                 }
 
                 if (!shadow_fullscreen_point_lights.empty())
@@ -11212,7 +11167,6 @@ void LLPipeline::renderDeferredLighting()
                 // Bookmark comment to allow searching for mSpecialRenderMode == 3 (avatar edit mode),
                 // prev site of appended deferred character light, removed by SL-13522 09/20
 
-                llcomposite::endLights();
                 unbindDeferredShader(gDeferredLightProgram);
 
                 // <Vulkanstorm> Stage 3.1: dispatch lightClusterC.glsl and run one additive fullscreen

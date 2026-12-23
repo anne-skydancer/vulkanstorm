@@ -3,7 +3,7 @@
 #include <optional>
 #include "llproxyapi.h"
 #include "llproxygeometry.h"
-#include "llcompositegpu.h"
+#include "llproxygl.h"
 #include "../../experiments/llrender/proof/generated/proxy_caster.inl"
 
 namespace llproxy
@@ -71,7 +71,7 @@ struct Rect
 
 struct ScopedState
 {
-    llcomposite::GLState shared;
+    GLState shared;
     GLint func,box[4];
     GLboolean write,polygon;
     GLdouble depth[2];
@@ -110,8 +110,8 @@ struct Device
         glGetIntegerv(GL_MAX_DEPTH_TEXTURE_SAMPLES,&samples);
         glGetIntegerv(GL_MAX_TEXTURE_IMAGE_UNITS,&units);
         if (samples<8 || units<=unit) return false;
-        caster=llcomposite::Device::link(source::cast,source::depth);
-        resolve=llcomposite::Device::link(source::screen,source::resolve);
+        caster=linkProgram(source::cast,source::depth);
+        resolve=linkProgram(source::screen,source::resolve);
         if (!caster || !resolve) return false;
         glCreateTextures(GL_TEXTURE_2D_MULTISAMPLE_ARRAY,1,&depth);
         glTextureStorage3DMultisample(depth,8,GL_DEPTH_COMPONENT32F,pitch,pitch,1,GL_TRUE);

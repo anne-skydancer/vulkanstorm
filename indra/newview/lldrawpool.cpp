@@ -59,9 +59,6 @@
 #include "llviewerjointattachment.h"
 #include "llvoavatarself.h"
 #include "render_extract/whole_avatar.h"
-#include "llcompositeowner.h"
-#include "llviewerregion.h"
-#include "llworld.h"
 #include <algorithm>
 #include <cstdint>
 
@@ -143,23 +140,8 @@ static void shadowRanges(const LLDrawInfo& params, Emit emit)
         rev ? U32(mpc->mMatrixPalette.size()) : 0,draw->face,emit);
 }
 
-// LLVolumeGeometryManager::registerFace selects a region matrix only for
-// inactive world geometry. Active objects (including worn roots and their
-// children) use drawable matrices. Identity by *value* would admit attachments.
-static bool staticVolume(const LLDrawInfo& info)
-{
-    if (!llcompositeowner::active() || LLPipeline::sRenderingHUDs ||
-        info.mAvatar || info.mSkinInfo || !info.mModelMatrix) return false;
-    const auto* world=LLWorld::getInstance();
-    if (!world) return false;
-    for (const auto* region : world->getRegionList())
-        if (region && info.mModelMatrix==&region->mRenderMatrix) return true;
-    return false;
-}
-
 static void drawSurface(LLDrawInfo& params)
 {
-    const llcompositeowner::Claim owner(staticVolume(params));
     render_extract::wholeDraw(render_extract::wholeOwned(params), [&] {
         shadowRanges(params,[&](U32 offset,U32 count) {
             params.mVertexBuffer->drawRange(LLRender::TRIANGLES,params.mStart,params.mEnd,count,offset);
@@ -587,7 +569,6 @@ void LLRenderPass::pushUntexturedBatches(U32 type)
     LLVertexBuffer* run_vb = nullptr;
     const LLMatrix4* run_matrix = nullptr;
     const LLDrawInfo* run_first = nullptr;
-    bool run_static = false;
     U32 first_start = 0;
     U32 first_end = 0;
 
@@ -599,8 +580,6 @@ void LLRenderPass::pushUntexturedBatches(U32 type)
         }
         applyModelMatrix(run_matrix);
         run_vb->setBuffer();
-        // This unrigged run has a single model matrix.
-        const llcompositeowner::Claim owner(run_static);
         render_extract::wholeDraw(render_extract::wholeOwned(*run_first), [&] {
             if (cmds.size() == 1)
                 run_vb->drawRange(LLRender::TRIANGLES, first_start, first_end, cmds[0].count, cmds[0].firstIndex);
@@ -639,11 +618,7 @@ void LLRenderPass::pushUntexturedBatches(U32 type)
             run_matrix = pparams->mModelMatrix;
             first_start = pparams->mStart;
             first_end = pparams->mEnd;
-            run_static = staticVolume(*pparams);
         }
-        // All commands share the exact same model pointer. Fail closed if
-        // any command unexpectedly carries a rig or an avatar.
-        if (pparams->mAvatar || pparams->mSkinInfo) run_static = false;
 
         cmds.push_back({ pparams->mCount, 1u, pparams->mOffset, 0u, 0u });
     }

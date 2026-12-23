@@ -63,7 +63,8 @@
 #include <glm/gtc/matrix_transform.hpp>
 #include <glm/gtc/type_ptr.hpp>
 #include "render_extract/avatar_session.h"
-#include "llcompositepass.h"
+#include "llpointshadowgrid.h"
+#include "llvoavatarself.h"
 #include "llproxypass.h"
 
 bool llproxy::enabled()
@@ -534,7 +535,6 @@ bool LLProjectorShadows::allocateAtlases(U32 size)
 void LLProjectorShadows::freeAtlases()
 {
     if (llproxy::enabled()) llproxy::pass.release();
-    llcomposite::pass.release();
     mWork.flush(true);
     if (llshadowadmission::policy(gGLManager.mGLVersion).currentPose) render_extract::releaseOverlayTimers();
     render_extract::avatar.release();
@@ -636,8 +636,6 @@ bool LLProjectorShadows::ensureAllocated()
                         render_extract::checkRiggedUpload();
                     }
                     LL_INFOS("ProjectorShadows") << "Fixed shadow motion validation enabled" << LL_ENDL;
-                    if (llcomposite::enabled())
-                        LL_INFOS("ProjectorShadows") << "Shadow demand enabled, guarded current pose" << LL_ENDL;
                     LL_INFOS("ProjectorShadows") << "Virtual shadow pages enabled, 512 interior, atlas " << mPages->side
                         << ", slots " << mPages->blocks.size()*llshadowpages::slots << LL_ENDL;
                     if (mPages->single())
@@ -1575,97 +1573,6 @@ namespace
     }
 }
 
-bool llcomposite::beginLights(bool mainView)
-{
-    Pass& p=pass;
-    p.available=false;
-    if (!mainView || !p.program || p.program!=gDeferredLightProgram.mProgramObject ||
-        p.frame!=LLFrameTimer::getFrameCount() || p.people.empty()) return false;
-    LL_PROFILE_ZONE_SCOPED;
-    if (++p.meter.frames==65) { --p.meter.frames; p.meter.report(); ++p.meter.frames; }
-    p.meter.frameMs+=gFrameIntervalSeconds.value()*1000.;
-    if (!llcompositeowner::texture()) { ++p.meter.ownerMiss; return false; }
-    if (!p.support()) { ++p.meter.supportMiss; return false; }
-    ++p.meter.planes;
-    if (!p.gpu.raster && !p.gpu.init()) { p.gpu.release(); p.program=0; return false; }
-    for (auto& c:p.people) c.needed=false;
-    p.meter.candidates+=U32(p.people.size());
-    return true;
-}
-
-void LLProjectorShadows::requestComposite(const LLDrawable* light) const
-{
-    auto& p=llcomposite::pass;
-    ++p.meter.pointDraws;
-    // Verify the six consecutive ready records and common drawn pose, as
-    // hasPointShadow does on the current-pose path used by setupLight.
-    const auto key=mKeyOf.find(light);
-    if (!active() || !mPages || !mTransAtlasL || !mTransAtlasS || key==mKeyOf.end())
-    {
-        ++p.meter.noCube;
-        return;
-    }
-    auto it=mRecords.lower_bound(key->second<<4);
-    if (!llpointgrid::completeCube(it,mRecords.end(),key->second))
-    {
-        ++p.meter.noCube;
-        return;
-    }
-    std::array<const Record*,6> faces{};
-    const Record* ref=nullptr;
-    for (auto& face:faces)
-    {
-        face=&it->second;
-        if (!ref || face->drawnFrame>ref->drawnFrame) ref=face;
-        ++it;
-    }
-    const auto origin=gAgent.getPosAgentFromGlobal(ref->drawn.originGlobal);
-    p.request(faces,*ref,origin[2]-p.ground,ref->drawn.dist+ref->drawn.radius*1.5f);
-}
-
-void llcomposite::prepareLights()
-{
-    Pass& p=pass;
-    if (std::none_of(p.people.begin(),p.people.end(),[](const auto& c){ return c.needed; })) return;
-    LL_PROFILE_ZONE_SCOPED;
-    const auto now=casting_avatars();
-    if (now.size()!=p.people.size()) { ++p.meter.censusMiss; return; }
-    const F64 then=LLTimer::getTotalSeconds();
-    p.assets.beginFrame();
-    p.xyz.clear(); p.uv.clear(); p.vertices.clear(); p.indices.clear(); p.parts.clear();
-    // The local wearer gets first access to the bounded topology worker.
-    for (bool own:{true,false})
-        for (size_t i=0;i<now.size();++i)
-        {
-            if (now[i].own!=own) continue;
-            auto& c=p.people[i];
-            if (now[i].avatar->getID()!=c.id) { ++p.meter.censusMiss; return; }
-            c.first=c.count=0;
-            c.complete=false;
-            if (!c.needed) continue;
-            c.wearer=own;
-            const auto prior=p.assets.deferred;
-            p.pose(c,*now[i].avatar);
-            if (own)
-            {
-                if (c.complete) ++p.meter.ownPosed;
-                else ++p.meter.ownIncomplete;
-                p.meter.ownDeferred+=p.assets.deferred-prior;
-            }
-            if (c.complete) ++p.meter.posed;
-            else ++p.meter.incomplete;
-        }
-    p.meter.deferred+=p.assets.deferred;
-    if (!p.indices.empty())
-    {
-        for (auto& c:p.people) if (c.needed && !c.complete) p.guard(c);
-        p.pack();
-        p.available=glGetError()==GL_NO_ERROR;
-        if (!p.available) ++p.meter.uploadMiss;
-    }
-    p.meter.poseMs+=(LLTimer::getTotalSeconds()-then)*1000.;
-}
-
 // All intersecting casters on an exhaustive draw. The bounded paths retain
 // their A_max limit. Every occupied face covers its whole guarded tile.
 LLProjectorShadows::FaceAvatars LLProjectorShadows::faceAvatars(const Record& rec, const glm::mat4& view, const glm::mat4& proj, const LLVector3& origin) const
@@ -1761,33 +1668,6 @@ F32 LLProjectorShadows::drawAvatars(Record& rec, const FaceAvatars& face, const 
         LLViewerCamera::sCurCameraID = LLViewerCamera::CAMERA_SPOT_SHADOW0;
         LLPipeline::RenderSpotLight = rec.drawable;
         llshadowreuse::Draw reuse(glm::value_ptr(view),glm::value_ptr(proj),probe.replay);
-        // Restrict only the detailed, current-pose overlay. Keep the dense
-        // reference for captures and for unknown or transitioning layouts.
-        if (mPages && llcomposite::pass.program && !probe.enabled && !probe.replay &&
-            llshadowreuse::Draw::current && rec.drawn.valid && !rec.lowres && !rec.pending &&
-            rec.rect.size==rec.drawn.width && llprojectorpool::cellInterior(rec.rect.size,rec.grid.guard())==512 &&
-            !llprojectorpool::poseChanged(rec.drawnPose,rec.curPose))
-        {
-            const auto& d=rec.drawn;
-            SpotGeom light;
-            if (read_spot(rec.drawable,light) && light.isPoint==d.isPoint && light.radius==d.radius &&
-                (light.origin-origin).magVecSquared()<=.000009f &&
-                (d.isPoint || (light.rot==d.rot && light.scale==d.scale && light.fov==d.fov && d.dist>=.01f)))
-            {
-                const auto vec=[](const LLVector3& v) { return llshadowranges::Vec{v[0],v[1],v[2]}; };
-                const float ty=d.isPoint ? 1.f : tanf(.5f*d.fov);
-                const float tx=d.isPoint ? 1.f : ty*d.scale[VX]/d.scale[VY];
-                const float radius=1.5f*d.radius;
-                reuse.face.meter=&mPages->demand;
-                reuse.face.configure(vec(rec.drawable->getPositionAgent()),vec(origin),radius,far_clip,
-                                     rec.grid.cells() ? 1.f : std::max(tx,ty));
-                // setupSpotLight's authored frustum must have positive
-                // near and a non-inverted far plane for a one-sided beam.
-                if (!d.isPoint && rec.grid.cells() && radius>d.scale[VZ]+.01f)
-                    reuse.face.beam(vec(LLVector3(0,0,-1)*d.rot),vec(LLVector3(1,0,0)*d.rot),
-                                    vec(LLVector3(0,1,0)*d.rot),tx,ty);
-            }
-        }
         gPipeline.renderShadow(view, proj, shadow_cam, result, /*depth_clamp=*/false, /*has_trans=*/false);
         LLPipeline::RenderSpotLight = nullptr;
         gGL.flush(); // what the immediate-mode batch holds goes to the tile before the framebuffer changes
@@ -3007,17 +2887,6 @@ void LLProjectorShadows::update(LLCamera& camera)
         }
     }
 
-    // The real work list, ledger, tile ages and live atlas are now final.
-    if (mPages && llcomposite::pass.program)
-    {
-        auto& p=llcomposite::pass;
-        p.frame=frame;
-        p.people.clear();
-        for (const auto& c:casters)
-            p.people.push_back({c.avatar->getID(),c.box});
-        // The main light pass marks the union of casters for submitted,
-        // complete cubes only. Off-camera casters remain in this snapshot.
-    }
     if (probe.enabled)
     {
         probe.due = U32(own_faces.size());
@@ -3188,10 +3057,6 @@ void LLProjectorShadows::setupLight(LLGLSLShader& shader, LLDrawable* light)
 {
     const llprojectorgrid::Policy producer{llproxy::enabled()};
     if (producer.proxy) llproxy::pass.reset(shader.mProgramObject);
-    auto& composite=llcomposite::pass;
-    const bool ground=!producer.proxy && composite.available && &shader==&gDeferredLightProgram &&
-        composite.program==shader.mProgramObject && composite.frame==LLFrameTimer::getFrameCount();
-    if (ground) glProgramUniform1f(composite.program,composite.height,0.f);
     // the lamp's tiles: its one tile, or its cells. The lookup matrix is one per lamp, built from the pose of the most recently drawn
     // tile; a cell drawn from another pose (the lamp moved since) reads as not drawn until it is drawn again (lit, no shadow), so that
     // no lookup mixes two poses.
@@ -3331,15 +3196,6 @@ void LLProjectorShadows::setupLight(LLGLSLShader& shader, LLDrawable* light)
                 mask|=1u<<i;
         }
         llproxy::pass.publish(shader.mProgramObject,views,mask);
-    }
-    if (ground && g.isPoint && mPages && mAtlasS && has_trans && mTransAtlasS)
-    {
-        if (llcomposite::cubeGate(cell_rec,*ref,composite.frame)!=llcomposite::Gate::Ready) return;
-        if (!composite.selected && !composite.bind(mAtlasS,mTransAtlasS)) return;
-        const auto intersects_lamp=[&](const Aabb& b) { return llcomposite::touches(cell_rec,b); };
-        const auto diff=g.origin-LLViewerCamera::getInstance()->getOrigin();
-        const bool inside=std::max({std::abs(diff[0]),std::abs(diff[1]),std::abs(diff[2])})<=far_clip+.2f;
-        composite.publish(g.origin,far_clip,intersects_lamp,inside);
     }
 }
 

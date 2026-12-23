@@ -32,11 +32,9 @@
 #include "llfeaturemanager.h"
 #include "llshadowmethod.h" // <Vulkanstorm/> shadow method
 #include "llviewershadermgr.h"
-#include "llcompositeapi.h"
 #include "llproxyapi.h"
 #include "../../experiments/llrender/proof/generated/proxy_caster.inl"
 #include "../../experiments/llrender/proof/generated/grid_plane.inl"
-#include "../../experiments/llrender/proof/generated/viewer_caster.inl"
 #include "lllocalshadows.h"
 #include "llshadowcascadefit.h" // <Vulkanstorm/> S2 constants
 
@@ -185,10 +183,6 @@ LLGLSLShader            gDeferredSkinnedTreeShadowProgram;
 LLGLSLShader            gDeferredAvatarProgram;
 LLGLSLShader            gDeferredAvatarAlphaProgram;
 LLGLSLShader            gDeferredLightProgram;
-// Unlinked, never bound. Keeps shared feature objects alive across the
-// optional point program's internal link retries, including a warm cache
-// where no previous source program necessarily holds those objects.
-static GLuint           sCompositePointDependencies = 0;
 LLGLSLShader            gDeferredMultiLightProgram[16];
 LLGLSLShader            gDeferredSpotLightProgram;
 LLGLSLShader            gDeferredMultiSpotLightProgram;
@@ -1063,12 +1057,6 @@ void LLViewerShaderMgr::setShaders()
 
 void LLViewerShaderMgr::unloadShaders()
 {
-    llcomposite::activate(0);
-    if (sCompositePointDependencies)
-    {
-        glDeleteProgram(sCompositePointDependencies);
-        sCompositePointDependencies = 0;
-    }
     while (!LLGLSLShader::sInstances.empty())
     {
         LLGLSLShader* shader = *(LLGLSLShader::sInstances.begin());
@@ -1293,7 +1281,6 @@ std::string LLViewerShaderMgr::loadBasicShaders()
     // which takes the shading normal as the receiver plane and needs no getPosition). A session holds
     // one method's programs only, since a method change reloads every shader. Not built otherwise.
     mFragmentShaderObjects.erase(STOCHASTIC_SHADOW_UTIL);
-    mFragmentShaderObjects.erase("deferred/compositeShadow.frag");
     mFragmentShaderObjects.erase(proxyKey);
     if (llproxy::enabled() && LLShadowMethod::effective(gSavedSettings.getU32("RenderShadowMethod"),
         LLStochasticEngine::usable())==LLShadowMethod::LEGACY)
@@ -1334,11 +1321,6 @@ std::string LLViewerShaderMgr::loadBasicShaders()
             const GLuint object=proxyFragment(mFragmentShaderObjects.at(STOCHASTIC_SHADOW_UTIL));
             if (!object) return proxyKey;
             mFragmentShaderObjects[proxyKey]=object;
-        }
-        if (llcomposite::enabled() &&
-            !loadShaderFile("deferred/compositeShadow.frag",level,GL_FRAGMENT_SHADER,&common_attribs,-1))
-        {
-            LL_WARNS("Shader") << "Composite point variant unavailable, retaining detailed shadows" << LL_ENDL;
         }
     }
     // </Vulkanstorm>
@@ -2203,43 +2185,7 @@ bool LLViewerShaderMgr::loadShadersDeferred()
             gDeferredLightProgram.addPermutation("PROJECTOR_SHADOW_POOL", "1");
         }
 
-        // Link the private utility only into the two point-light draws. The
-        // projector, sun and avatar programs keep the original object.
-        const auto variant=mFragmentShaderObjects.find("deferred/compositeShadow.frag");
-        const bool composite=use_projector_shadow_pool() && variant!=mFragmentShaderObjects.end();
-        if (composite)
-        {
-            const std::string permutation=std::string("COMPOSITE_POINT_")+llcomposite::source::version;
-            gDeferredLightProgram.addPermutation(permutation,"1");
-            std::swap(mFragmentShaderObjects.at(STOCHASTIC_SHADOW_UTIL),variant->second);
-
-            // createShader can lower mShaderLevel and unloadInternal deletes
-            // every attached shader on failure, including the shared helpers.
-            // Retain these until unloadShaders, even if the fallback loads a
-            // binary and the next program needs the helpers for a source link.
-            LLGLSLShader dependencies;
-            dependencies.mFeatures=gDeferredLightProgram.mFeatures;
-            dependencies.mDefines=gDeferredLightProgram.mDefines;
-            dependencies.mProgramObject=glCreateProgram();
-            sCompositePointDependencies=dependencies.mProgramObject;
-            success=sCompositePointDependencies && attachShaderFeatures(&dependencies) &&
-                gDeferredLightProgram.createShader();
-            dependencies.mProgramObject=0;
-            std::swap(mFragmentShaderObjects.at(STOCHASTIC_SHADOW_UTIL),
-                      mFragmentShaderObjects.at("deferred/compositeShadow.frag"));
-            if (!success || !llcomposite::activate(gDeferredLightProgram.mProgramObject))
-            {
-                LL_WARNS("Shader") << "Composite point program unavailable, retrying detailed shadows" << LL_ENDL;
-                llcomposite::activate(0);
-                gDeferredLightProgram.removePermutation(permutation);
-                gDeferredLightProgram.mShaderLevel=mShaderLevel[SHADER_DEFERRED];
-                success=gDeferredLightProgram.createShader();
-            }
-        }
-        else
-        {
-            success=createLamp(gDeferredLightProgram,mFragmentShaderObjects);
-        }
+        success=createLamp(gDeferredLightProgram,mFragmentShaderObjects);
         llassert(success);
     }
 

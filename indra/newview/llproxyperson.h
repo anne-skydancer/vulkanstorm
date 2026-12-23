@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
-#ifndef LLCOMPOSITE_PERSON_FIXTURE
 #include "llvoavatar.h"
 #include "llavatarjoint.h"
-#endif
 
 #include <glm/glm.hpp>
 
@@ -17,7 +15,7 @@
 #include <string_view>
 #include <vector>
 
-namespace llcomposite
+namespace llproxy
 {
 namespace person
 {
@@ -373,4 +371,4 @@ inline bool appendPerson(LLVOAvatar& avatar, std::vector<std::array<float,3>>& v
     indices.resize(i);
     return false;
 }
-} // namespace llcomposite
+} // namespace llproxy

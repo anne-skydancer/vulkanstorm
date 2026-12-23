@@ -37,7 +37,6 @@
 #include "pipeline.h"
 #include "llshadowmotion.h"
 #include "llshadowseatstate.h"
-#include "llshadowdemandmode.h"
 #include "llproxyapi.h"
 
 using namespace llprojectorpool;
@@ -225,7 +224,7 @@ void LLShadowDirtyFeed::setTracking(Owner owner, bool on, bool sparse)
             sMotionTotals={};
         }
         sValidateMotion=on && sparse;
-        sDemandMotion=sValidateMotion && (llshadowdemand::viewer() || llproxy::enabled());
+        sDemandMotion=sValidateMotion && llproxy::enabled();
     }
     const U32 bit = static_cast<U32>(owner);
     const U32 was = sTracking.load(std::memory_order_relaxed);

@@ -2,7 +2,7 @@
 #pragma once
 
 #ifndef LLPROXY_GEOMETRY_FIXTURE
-#include "llcompositeperson.h"
+#include "llproxyperson.h"
 #include "llcontrolavatar.h"
 #include "llviewerjointattachment.h"
 #include "lltextureentry.h"
@@ -440,7 +440,7 @@ public:
                     ++stats.fitted;
                     stats.fittedTriangles+=U32((indices.size()-start)/3);
                 }
-                else if (llcomposite::appendPerson(avatar,positions,indices)) ++stats.bodies;
+                else if (appendPerson(avatar,positions,indices)) ++stats.bodies;
                 else if (!fallback(avatar)) return false;
                 for (const auto& entry:avatar.mAttachmentPoints)
                 {

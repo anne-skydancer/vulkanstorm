@@ -102,9 +102,6 @@ public:
     // gets proj_shadow_idx -1 (no lookup).
     void setupLight(LLGLSLShader& shader, LLDrawable* light);
 
-    // Display-thread prepass for actual box and fullscreen point submissions.
-    void requestComposite(const LLDrawable* light) const;
-
     // True when `light` (a point light) has at least one drawn shadow tile in the pool.
     bool hasPointShadow(const LLDrawable* light) const;
 
