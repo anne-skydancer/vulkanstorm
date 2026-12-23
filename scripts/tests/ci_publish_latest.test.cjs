@@ -151,6 +151,7 @@ test('with downloads hidden, assets and notes are updated but the release stays 
         const updates = calls.filter(call => call.name === 'updateRelease').map(call => call.args);
         assert.ok(updates.length >= 1);
         assert.ok(updates.every(update => update.draft === true), 'never draft: false');
+        assert.ok(updates.every(update => update.make_latest !== 'true'), 'a draft is never made latest');
         assert.match(updates.at(-1).body, /Maintainer notes/);
         assert.match(updates.at(-1).body, /vulkanstorm-windows-latest-run:200/);
         assert.ok(calls.some(call => call.name === 'uploadReleaseAsset'));

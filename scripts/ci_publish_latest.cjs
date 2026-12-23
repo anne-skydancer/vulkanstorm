@@ -196,7 +196,7 @@ module.exports = async function publishLatest({ github, context, core, directory
             await github.rest.repos.updateRelease({
                 ...repo, release_id: release.id, name: channel.name, target_commitish: context.sha,
                 body: `${summary}\n\n${notes}`.trim(), draft: hidden,
-                prerelease: channel.prerelease || (release.prerelease ?? false), make_latest: channel.makeLatest ? 'true' : 'false',
+                prerelease: channel.prerelease || (release.prerelease ?? false), ...(hidden ? {} : { make_latest: channel.makeLatest ? 'true' : 'false' }),
             });
             break;
         } catch (error) {

@@ -170,4 +170,4 @@ jobs:
               throw new Error(`${process.env.TAG} is not a channel of ${process.env.PLATFORM}`);
             }
             await publish({ github, context, core, directory: 'installers', channel,
-              hidden: process.env.DOWNLOADS_HIDDEN === 'true' });
+              hidden: String(process.env.DOWNLOADS_HIDDEN).trim().toLowerCase() === 'true' });

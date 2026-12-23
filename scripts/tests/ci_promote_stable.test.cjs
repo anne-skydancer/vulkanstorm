@@ -147,6 +147,7 @@ test('with downloads hidden, stable and oldstable are kept as drafts; otherwise 
     const named = hidden.calls.filter(call => call.name === 'updateRelease' && /stable/i.test(call.args.name || '')).map(call => call.args);
     assert.equal(named.length, 2);
     assert.ok(named.every(update => update.draft === true));
+    assert.ok(hidden.calls.filter(call => call.name === 'updateRelease' && !/stable/i.test(call.args.name || '') && !call.args.body).every(call => call.args.draft === true));
     const shown = fixture();
     await promote(shown.args);
     assert.ok(!shown.calls.some(call => call.name === 'updateRelease' && 'draft' in call.args));

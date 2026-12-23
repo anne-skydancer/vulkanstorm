@@ -147,6 +147,8 @@ module.exports = async function promoteStable({ github, context, core, sources, 
     // 2. oldstable takes stable.
     const stableFiles = [];
     for (const asset of stablePackages) stableFiles.push({ name: asset.name, data: await download(asset) });
+    // While hidden, a release that was published by hand goes back to draft before its packages are swapped.
+    if (hidden && !oldstable.draft) await github.rest.repos.updateRelease({ ...repo, release_id: oldstable.id, draft: true });
     await replacePackages(oldstable, stableFiles);
     await moveTag('oldstable', await commitOf('stable'));
     const stableNotes = (stable.body || '').replace(/<!-- vulkanstorm-stable-start -->[\s\S]*?<!-- vulkanstorm-stable-end -->\s*/g, '').trim();
@@ -156,6 +158,7 @@ module.exports = async function promoteStable({ github, context, core, sources, 
     });
 
     // 3. stable takes the promoted packages.
+    if (hidden && !stable.draft) await github.rest.repos.updateRelease({ ...repo, release_id: stable.id, draft: true });
     await replacePackages(stable, promoted.map(({ name, data }) => ({ name, data })));
     await moveTag('stable', promoted[0].commit);
     const summary = [
