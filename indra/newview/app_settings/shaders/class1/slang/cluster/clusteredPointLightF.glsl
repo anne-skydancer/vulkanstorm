@@ -130,7 +130,7 @@ SlGBuffer_0 decodeSlGBuffer_0(mat4x4 invProj_1, vec2 uv_1, float depth_1, vec4 d
     float _S2;
     if(_S1)
     {
-        _S2 = clamp(specRaw_0.y, 0.03999999910593033, 1.0);
+        _S2 = specRaw_0.y;
     }
     else
     {

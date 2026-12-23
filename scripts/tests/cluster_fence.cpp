@@ -4,7 +4,21 @@
 #ifdef NDEBUG
 #error Cluster fence checks require assertions
 #endif
+#if defined(_WIN32)
 #include "context_win32.h"
+#define LL_WINDOWS 1
+using render::gl46::Context;
+#else
+#include "context_sdl.h"
+#define LL_LINUX 1
+#define LL_SDL2 1
+struct Context : render::gl46::Context
+{
+#include "sdl_dispatch.inc"
+};
+// Leave the linked prototype intact and intercept only the test's calls.
+#define glGetNamedBufferParameteri64v hookedSize
+#endif
 #include <optional>
 #include <iostream>
 #include <algorithm>
@@ -21,15 +35,17 @@ using U32=std::uint32_t;
 using S32=std::int32_t;
 using F32=float;
 using LLVector4=glm::vec4;
-using render::gl46::Context;
 template<class T> T load(const char* name)
 {
+#if defined(_WIN32)
     auto proc=wglGetProcAddress(name);
+#else
+    auto proc=SDL_GL_GetProcAddress(name);
+#endif
     assert(reinterpret_cast<std::uintptr_t>(proc)>3 && reinterpret_cast<std::uintptr_t>(proc)!=UINTPTR_MAX);
     return reinterpret_cast<T>(proc);
 }
 #define llmax std::max
-#define LL_WINDOWS 1
 #define LL_ENDL std::endl
 #define LL_WARNS(tag) std::cerr
 #define LL_WARNS_ONCE(tag) std::cerr
@@ -384,6 +400,73 @@ void exercise()
     reset();
 }
 
+// At the centre of an identity projection, depth .25 gives a fragment
+// at (0,0,-.5). A lamp at the origin puts both directions along +Z.
+// Tilt the normal off the peak so the output clamp cannot hide a wider lobe.
+void polished()
+{
+    assert(mClusteredLighting.init());
+    const GLuint vs=compile_standalone_stage(GL_VERTEX_SHADER,"slang/cluster/fullscreenTriV.glsl");
+    const auto path=dir.path;
+    dir.path=".";
+    const GLuint fs=compile_standalone_stage(GL_FRAGMENT_SHADER,"direct.frag");
+    dir.path=path;
+    assert(vs && fs);
+    const GLuint direct=link_program(vs,fs,"direct PBR control");
+    assert(direct);
+    GLuint vao{};
+    glCreateVertexArrays(1,&vao);
+    gGLViewport[2]=gGLViewport[3]=1;
+    glViewport(0,0,1,1);
+    std::vector<vkstorm::slang::GpuLight> lamp(1);
+    lamp[0].posViewRadius[3]=100.f;
+    lamp[0].shadowViewBase=-1;
+    for (unsigned i=0;i<3;++i) lamp[0].colorFalloff[i]=1.f;
+    auto& screen=stage.deferredScreen;
+    auto read=[] {
+        float pixel[4]{};
+        glReadPixels(0,0,1,1,GL_RGBA,GL_FLOAT,pixel);
+        return pixel[1];
+    };
+    float peakError=0;
+    for (const float x:{.516f,.52f,.53f})
+    {
+        const float normal[]={x,.5f,0.f,.67f};
+        api->TextureSubImage2D(screen.images[2],0,0,0,1,1,GL_RGBA,GL_FLOAT,normal);
+        float floorValue=0;
+        for (const unsigned code:{0u,7u,8u,9u,10u,11u,32u,255u})
+        {
+            const float orm[]={1.f,float(code)/255.f,1.f,1.f};
+            api->TextureSubImage2D(screen.images[1],0,0,0,1,1,GL_RGBA,GL_FLOAT,orm);
+            api->BindTextureUnit(0,screen.images[1]);
+            api->BindTextureUnit(1,screen.images[2]);
+            glClear(GL_COLOR_BUFFER_BIT);
+            glBindVertexArray(vao);
+            glUseProgram(direct);
+            glDrawArrays(GL_TRIANGLES,0,3);
+            glUseProgram(0);
+            glBindVertexArray(0);
+            const float control=read();
+            if (!code) floorValue=control;
+            if (code<=8) assert(control==floorValue && control>0.f);
+            if (code==9) assert(control>floorValue*1.1f);
+            assert(mClusteredLighting.tryAcquire());
+            glClear(GL_COLOR_BUFFER_BIT);
+            mClusteredLighting.dispatchAndRender(LLCamera{},lamp,false,&screen,mLightFunc);
+            const float value=read();
+            const float delta=std::abs(value-control);
+            if (!(delta<=.0001f*(1.f+control)))
+                throw std::runtime_error("PBR roughness "+std::to_string(code)+
+                    "/255 direct="+std::to_string(control)+" clustered="+std::to_string(value));
+            peakError=std::max(peakError,delta);
+        }
+    }
+    glDeleteVertexArrays(1,&vao);
+    glDeleteProgram(direct);
+    reset();
+    std::cout<<"PASS 24 polished PBR cluster/direct comparisons, max delta="<<peakError<<"\n";
+}
+
 int main(int argc,char** argv)
 {
     assert(argc==2);
@@ -424,6 +507,7 @@ int main(int argc,char** argv)
     gl.BindBufferRange(GL_UNIFORM_BUFFER,0,probes,1024,512);
     gl.BindBuffer(GL_UNIFORM_BUFFER,0);
     exercise();
+    polished();
     gl.DeleteBuffers(1,&probes);
     gl.DeleteFramebuffers(1,&fbo);
     glDeleteTextures(1,&output);

@@ -1,7 +1,20 @@
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 # Bringing the llrender viewer into release
 
-The source for this comparison is [the last M5 viewer](https://github.com/anne-skydancer/vulkanstorm/tree/4d99fb833b3ab2ea650d91d5649fe18e08e54387).
+## Acceptance reference
+
+The visual reference is **1.0.1.82579 Resident**, explicitly recorded in
+[chapter 24](https://github.com/anne-skydancer/vulkanstorm/blob/4d99fb833b3/experiments/llrender/24-residency.md)
+and [chapter 25](https://github.com/anne-skydancer/vulkanstorm/blob/4d99fb833b3/experiments/llrender/25-world.md).
+The staged reference executable matches SHA-256
+`dbceb722d77c3f01cad31150801dea25d7659677b163f14f21189a5cb01a5c1e`.
+The 256 shader assets match the [startup record](https://github.com/anne-skydancer/vulkanstorm/blob/4d99fb833b3/experiments/llrender/evidence/resident-startup.json).
+The four pinned source files match `e8089c8df3f`. A version number alone
+cannot select the renderer. The original executable name gates the resident path.
+
+## Later implementation work
+
+The later source for the device and geometry work is [the last M5 viewer](https://github.com/anne-skydancer/vulkanstorm/tree/4d99fb833b3ab2ea650d91d5649fe18e08e54387).
 The release comparison starts at `7f325e29193`, with the viewer from #709.
 The 77 commits from `0fae08008da8` to `4d99fb833b3` changed 899 experiment paths,
 169 paths under `indra` and one standalone test path. These counts describe the
@@ -49,13 +62,25 @@ It needs no launcher, executable alias or experiment setting.
 
 ## Evidence and limits
 
+The M5 and #709 runs below are engineering controls. Neither is the owner-approved
+Resident baseline. The M5 columns cannot establish acceptance against 82579.
+
 Windows GL 4.6 checks include dense and sparse lifetime, six faces, worn masks,
 tint overflow, lens clipping, lamp packets, clustered fences and GL state,
 directional silhouettes and 600 simulated idle displays. The air comparison
 matched 124 raster pairs across 3,967,380 pixels. The two lamp packet runs
 matched scalar output across 2,949,120 pixels each. The 303 generated viewer
 artifacts passed the Slang build check. Windows and Ubuntu under WSL ran
-the renderer logic tests. WSL logic tests do not establish native driver parity.
+the renderer logic tests. All five modified translation units compiled with
+the Ubuntu viewer's GCC 15 flags. Mesa llvmpipe 4.6 in WSL passed the SDL
+device and compatibility checks, dense six-face, worn and packet tests and
+the same 124 air comparisons. This driver does not expose sparse backing.
+
+The original clustered decoder raised sampled roughness to 0.04 before the
+BRDF applied its own 8/255 floor. At zero roughness one tilted metallic
+surface read 0.078369 instead of the direct path's 0.029679. After removing
+the early clamp, `scripts/tests/cluster_fence.py` matched all 24 cases
+against the direct BRDF within 0.00000048 on NVIDIA and exactly on Mesa.
 
 The staged Windows Release viewer reached the world in both a build scene and
 a populated city. The comparison used five noon views per scene per viewer,
@@ -74,8 +99,11 @@ visits. This comparison supports no speedup claim. An earlier loading sample
 at `e33a0f57ac3` averaged 106.06 ms (9.43 FPS) across 123 frames. It does
 not isolate first-fill cost or measure the final build while moving.
 
-Owner visual review, sustained movement, crowded-room targets, native Linux
-and other drivers remain qualification work. The [original charter](renderer-charter-status.md)
+The owner rejected the first candidate's image and performance. The polished
+material correction covers a particular routing difference and does not
+supersede that result. Keep the visual gate open. Sustained movement,
+crowded-room targets, native Linux and other drivers remain qualification work.
+The [original charter](renderer-charter-status.md)
 extends beyond what was live in the source viewer, including universal
 object-space submission, a combined memory ceiling and final fallback removal.
 Neither of the closed mesh-store prototypes is part of this port.

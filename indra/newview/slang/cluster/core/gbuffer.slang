@@ -57,7 +57,8 @@ public SlGBuffer decodeSlGBuffer(float4x4 invProj, float2 uv, float depth, float
     gb.surface.posView    = reconstructViewPos(invProj, uv, depth);
     gb.surface.normalView = decodeSlNormal(normRaw);
     gb.surface.albedo     = diffRaw.rgb;
-    gb.surface.roughness  = gb.isPbr ? clamp(specRaw.g, 0.04, 1.0) : 0.5;
+    // Let pbrPunctual apply the same 8/255 floor as the direct path.
+    gb.surface.roughness  = gb.isPbr ? specRaw.g : 0.5;
     gb.surface.metallic   = gb.isPbr ? clamp(specRaw.b, 0.0, 1.0) : 0.0;
     gb.surface.isPbr      = gb.isPbr ? 1.0 : 0.0;
     return gb;

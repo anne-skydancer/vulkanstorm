@@ -1,11 +1,12 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Run the viewer cluster implementation and light-routing branch in a hidden WGL context."""
+"""Exercise viewer cluster routing, roughness and ring lifetime on WGL or Linux SDL2."""
 import os
 from pathlib import Path
 import re
 import shutil
 import subprocess
 import tempfile
+import sys
 
 
 HERE = Path(__file__).resolve().parent
@@ -41,6 +42,32 @@ def extract(work):
     (work / 'context_win32.h').write_text(context, encoding='utf-8')
     (work/'dispatch.inc').write_text(''.join(f'#define gl{f} api->{f}\n' for f in sorted(functions)),
                                      encoding='utf-8')
+    if sys.platform.startswith('linux'):
+        fixture = (HERE / 'cluster_fence.cpp').read_text(encoding='utf-8')
+        extra = set(re.findall(r'(?:api->|\bgl\.)([A-Z]\w+)', fixture))
+        (work/'sdl_dispatch.inc').write_text(''.join(
+            f'    decltype(&gl{f}) {f} = &gl{f};\n' for f in sorted(functions | extra)), encoding='utf-8')
+    # Use the direct path's BRDF independently of the cluster's G-buffer decoder.
+    util = (VIEWER/'app_settings/shaders/class1/deferred/deferredUtil.glsl').read_text(encoding='utf-8')
+    brdf = util[util.index('struct PBRInfo'):util.index('vec3 pbrCalcPointLightOrSpotLight')]
+    (work/'direct.frag').write_text("""#version 460
+#define M_PI 3.14159265
+layout(binding=0) uniform sampler2D orm;
+layout(binding=1) uniform sampler2D packedNormal;
+layout(location=0) out vec4 result;
+""" + brdf + """
+void main()
+{
+    vec2 enc = texelFetch(packedNormal, ivec2(0), 0).xy * 4.0 - 2.0;
+    float f = dot(enc, enc);
+    vec3 n = normalize(vec3(enc * sqrt(1.0 - f * 0.25), 1.0 - f * 0.5));
+    vec3 axis = vec3(0, 0, 1);
+    float nl;
+    vec3 d, s;
+    pbrPunctual(vec3(0), vec3(1), texelFetch(orm, ivec2(0), 0).g, 1.0, n, axis, axis, nl, d, s);
+    result = vec4(3.25 * 2.0 * 0.995 * 0.995 * clamp(nl * (d + s), 0.0, 10.0), 0);
+}
+""", encoding='utf-8')
     source = (VIEWER/'pipeline.cpp').read_text(encoding='utf-8-sig')
     notice = source[:source.index('*/')+2]+'\n'
     def section(start, end):
@@ -68,7 +95,7 @@ def main():
         else:
             flags = ['-std=c++17','-Wall','-Wextra','-Werror','-Wno-cast-function-type','-O2',
                      '-I',name,'-isystem',str(inc),'-o',exe]
-            libs = ['-luser32','-lgdi32','-lopengl32']
+            libs = ['-lSDL2','-lGL'] if sys.platform.startswith('linux') else ['-luser32','-lgdi32','-lopengl32']
         subprocess.run([compiler,*flags,HERE/'cluster_fence.cpp',*libs], check=True,cwd=work,env=env)
         shaders = VIEWER/'app_settings/shaders/class1'
         subprocess.run([exe,shaders],check=True,cwd=work,env=env,timeout=60)
