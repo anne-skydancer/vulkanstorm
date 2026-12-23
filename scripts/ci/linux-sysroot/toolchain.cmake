@@ -39,12 +39,18 @@ if(_vk_compiler MATCHES "^gcc-([0-9]+)$")
   set(CMAKE_CXX_FLAGS_INIT "-nostdinc++ -isystem ${_vk_cxx_headers} -isystem ${_vk_sysroot}/usr/include/x86_64-linux-gnu/c++/${_vk_gcc} -isystem ${_vk_cxx_headers}/backward")
   # The driver finds its start files (Scrt1.o, crti.o, crtbeginS.o) and its library directories
   # (and with them libc.so, libm.so, libstdc++.so, libgcc_s.so) relative to GCC's own prefix, that
-  # is on the HOST, and does not apply --sysroot to them: the host's glibc 2.43 would be linked.
-  # -B and -L name the sysroot's directories first (the first run showed the host's Scrt1.o and
-  # libc.so in the link). Link lines carry the flags of both languages.
-  set(_vk_link_dirs "-B${_vk_sysroot}/usr/lib/x86_64-linux-gnu/ -B${_vk_gcc_dir}/ -L${_vk_gcc_dir} -L${_vk_sysroot}/usr/lib/x86_64-linux-gnu -L${_vk_sysroot}/usr/lib")
-  set(CMAKE_C_FLAGS_INIT "${_vk_link_dirs}")
-  set(CMAKE_CXX_FLAGS_INIT "${CMAKE_CXX_FLAGS_INIT} ${_vk_link_dirs}")
+  # is on the HOST, and does not apply --sysroot to them: the host's glibc 2.43 would be linked
+  # (the first run's host-leak guard showed the host's Scrt1.o and libc.so). -B names the
+  # sysroot's start-file directories first. The library directories (-L) go to the END of the
+  # link line (the standard libraries), after the viewer's own -L directories: a library named
+  # by file (libglib-2.0.a, the prebuilt one) must still come from the autobuild package and not
+  # from the sysroot's system package of the same name; the driver's own host directories come
+  # after every -L of the command line.
+  set(CMAKE_C_FLAGS_INIT "-B${_vk_sysroot}/usr/lib/x86_64-linux-gnu/ -B${_vk_gcc_dir}/")
+  set(CMAKE_CXX_FLAGS_INIT "${CMAKE_CXX_FLAGS_INIT} -B${_vk_sysroot}/usr/lib/x86_64-linux-gnu/ -B${_vk_gcc_dir}/")
+  set(_vk_link_dirs "-L${_vk_gcc_dir} -L${_vk_sysroot}/usr/lib/x86_64-linux-gnu -L${_vk_sysroot}/usr/lib")
+  set(CMAKE_C_STANDARD_LIBRARIES_INIT "${_vk_link_dirs}")
+  set(CMAKE_CXX_STANDARD_LIBRARIES_INIT "${_vk_link_dirs}")
 else()
   message(FATAL_ERROR "VKSTORM_LINUX_COMPILER='${_vk_compiler}': only gcc-<major> is supported by this toolchain file")
 endif()
