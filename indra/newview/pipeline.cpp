@@ -12023,7 +12023,7 @@ void LLPipeline::renderShadow(const glm::mat4& view, const glm::mat4& proj, LLCa
     }
 
 
-    if (sLocalShadowPass != LOCAL_SHADOW_NONE && llshadowadmission::policy(gGLManager.mGLVersion).currentPose)
+    if (sLocalShadowPass != LOCAL_SHADOW_NONE)
     {
         // Restrict only the geometry-pool dispatch. The attachment batches
         // above and below need the original mask for cull, sort and draw.

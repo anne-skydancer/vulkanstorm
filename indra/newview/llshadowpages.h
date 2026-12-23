@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 #include "llshadowbacking.h"
-#include "llshadowdemand.h"
 #include "llimagegl.h"
+#include <array>
+#include <cstdint>
 #include <cstring>
+#include <memory>
+#include <vector>
 #if !LL_WINDOWS
 #include "SDL2/SDL_video.h"
 #endif
@@ -51,8 +54,6 @@ class LLShadowPages : public llshadowpages::Backing
     }
 
 public:
-    llshadowranges::Pool ranges;
-    llshadowdemand::Meter demand;
     struct Motion
     {
         std::uint64_t examined=0, paired=0, inspected=0, unchanged=0, stable=0, possible=0, overlapped=0;

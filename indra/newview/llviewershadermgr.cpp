@@ -420,10 +420,11 @@ static bool use_stochastic_shadows()
 }
 
 // the projector shadow pool shades the projectors in their own programs (spotLightF.glsl, PROJECTOR_SHADOW_POOL);
-// the same test as LLProjectorShadows::wanted() (a detail below "sun and projectors" has no projector shadows)
+// the same test as LLProjectorShadows::wanted() (a detail below "sun and projectors" has no projector shadows, and a driver
+// below OpenGL 4.6 has no pool)
 static bool use_projector_shadow_pool()
 {
-    return use_stochastic_shadows() && gSavedSettings.getS32("RenderShadowDetail") > 1;
+    return LLProjectorShadows::supported() && use_stochastic_shadows() && gSavedSettings.getS32("RenderShadowDetail") > 1;
 }
 
 namespace
@@ -480,7 +481,7 @@ GLuint proxyFragment(GLuint base)
 template<typename Objects>
 bool createLamp(LLGLSLShader& light,Objects& objects)
 {
-    if (!use_projector_shadow_pool() || !llproxy::enabled()) return light.createShader();
+    if (!use_projector_shadow_pool()) return light.createShader();
     if (!objects.count(proxyKey)) return false;
     light.addPermutation(std::string("PROXY_LAMP_")+llproxy::source::version,"1");
     if (gridReceiver()) light.addPermutation(std::string("GRID_PLANE_")+llproxy::grid::version,"1");
@@ -1316,7 +1317,7 @@ std::string LLViewerShaderMgr::loadBasicShaders()
             LL_WARNS("Shader") << "Failed to load fragment shader " << STOCHASTIC_SHADOW_UTIL << LL_ENDL;
             return STOCHASTIC_SHADOW_UTIL;
         }
-        if (use_projector_shadow_pool() && llproxy::enabled())
+        if (use_projector_shadow_pool())
         {
             const GLuint object=proxyFragment(mFragmentShaderObjects.at(STOCHASTIC_SHADOW_UTIL));
             if (!object) return proxyKey;

@@ -73,8 +73,11 @@ public:
     LLProjectorShadows();
     ~LLProjectorShadows();
 
-    // The pool runs for the Stochastic method with shadow detail 2 (sun and projectors); the same test the shader manager
-    // makes for the PROJECTOR_SHADOW_POOL permutation of the spot light programs.
+    // The driver gives OpenGL 4.6 or newer, which the pool needs. No pool is made below it. Any thread.
+    static bool supported();
+
+    // The pool runs for the Stochastic method with shadow detail 2 (sun and projectors) on a supported driver; the same test the
+    // shader manager makes for the PROJECTOR_SHADOW_POOL permutation of the spot light programs.
     static bool wanted();
 
     // The atlases and their framebuffers exist.
@@ -259,17 +262,6 @@ private:
     void blitTile(U32 from_fbo, const llprojectorpool::Rect& src, U32 to_fbo, const llprojectorpool::Rect& dst, U32 guard = 0);
     void blitRect(U32 from_fbo, const llprojectorpool::Rect& src, U32 to_fbo, const llprojectorpool::Rect& dst);
     void renderTile(Record& rec, llprojectorpool::Cause cause, bool dynamic);
-    // The avatars a face draws, and the tile rectangle they cover (C3: the copy and the draw are limited to it).
-    struct FaceAvatars
-    {
-        std::vector<const LLVOAvatar*> avatars;
-        llprojectorpool::TexelRect rect;
-    };
-    FaceAvatars faceAvatars(const Record& rec, const glm::mat4& view, const glm::mat4& proj, const LLVector3& origin) const;
-    // The dynamic layer (P4): L's tile is S's tile again, and the avatars in the light are drawn over it (LOCAL_SHADOW_DYNAMIC: the avatar
-    // partitions and the worn objects only, from the pose the tile holds), scissored to face.rect. Returns the CPU ms of the avatar draws.
-    F32 drawAvatars(Record& rec, const FaceAvatars& face, const glm::mat4& view, const glm::mat4& proj, const LLVector3& origin, F32 far_clip);
-    void renderLayer(Record& rec);
     void unpinTile(U32 key);
     void forgetPinned(const LLDrawable* drawable);
     void unpinObject(const llprojectorpool::Id128& id);

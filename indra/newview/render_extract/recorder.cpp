@@ -61,7 +61,7 @@ static int scheduleRecording() noexcept
         // The archived mode-1 diagnostic has its own pinned executable.
         return value[0]=='3' ? 3 : value[0]=='2' ? 2 : 0;
     }();
-    return llshadowadmission::policy(gGLManager.mGLVersion).currentPose ? mode : 0;
+    return mode;
 }
 
 namespace
