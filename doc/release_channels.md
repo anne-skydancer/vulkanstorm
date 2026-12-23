@@ -63,10 +63,9 @@ refuses to install (silent installs too). The Linux launcher (`firestorm`
 wrapper script) checks it the same way. The Windows installer also needs
 Windows 10 or newer; Windows 7, 8 and 8.1 are no longer supported.
 
-Pull requests run all three workflows as RelWithDebInfo qualification
-builds, never published, so that the on-demand `linux-lts` build never rots.
-Pushes run Build Windows and Build Linux; Build Linux LTS runs on pull
-requests and on dispatch only. A FreeBSD build, `freebsd-latest` with
+Pull requests run Build Windows and Build Linux as RelWithDebInfo
+qualification builds, never published. Pushes run Build Windows and Build
+Linux; Build Linux LTS runs on dispatch only. A FreeBSD build, `freebsd-latest` with
 `experimental-freebsd-latest` and `preview-freebsd-latest`, is planned. It
 will be one more entry in `build-platforms.json` and one more workflow.
 
@@ -82,7 +81,7 @@ Build Linux LTS, Check PR, CI lint, CodeQL, FreeBSD runner image or PR review ev
 push to a `vkstorm-*` line, which can make an open PR conflict. One run per PR
 at a time.
 
-- `success`: ready. The builds `windows`, `linux` and `linux-lts` are green (a
+- `success`: ready. The builds `windows` and `linux` are green (a
   skipped viewer job is not green), no other check is running or failed, and
   no review thread is open. A PR that changes only CI files and documentation
   (the build workflows' `paths-ignore`, read from the PR's base line) builds
