@@ -152,3 +152,15 @@ test('with downloads hidden, stable and oldstable are kept as drafts; otherwise 
     await promote(shown.args);
     assert.ok(!shown.calls.some(call => call.name === 'updateRelease' && 'draft' in call.args));
 });
+
+test('every release update names its own tag, so a draft keeps it', async () => {
+    // GitHub turns a draft's tag into untagged-<hash> on an update without tag_name.
+    const tagOf = { 4: 'stable', 5: 'oldstable', 6: 'archive/stable-installers' };
+    for (const hidden of [true, false]) {
+        const { args, calls } = fixture();
+        await promote({ ...args, hidden });
+        const updates = calls.filter(call => call.name === 'updateRelease').map(call => call.args);
+        assert.ok(updates.length >= 3);
+        for (const update of updates) assert.equal(update.tag_name, tagOf[update.release_id]);
+    }
+});

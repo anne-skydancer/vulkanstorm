@@ -182,19 +182,22 @@ module.exports = async function publishLatest({ github, context, core, directory
     ].join('\n');
     const marker = new RegExp(`<!-- vulkanstorm-${tag}-start -->[\\s\\S]*?<!-- vulkanstorm-${tag}-end -->\\s*`, 'g');
     const notes = (release.body || '').replace(marker, '');
+    // Every update names the tag: GitHub drops a draft's tag name (it becomes
+    // untagged-<hash>) on any update that leaves tag_name out, and the next run
+    // could no longer find the draft.
     // GitHub dates a release when it is first published and never again, and
     // keeps the commit it was created on. Return a published release to draft
     // first, so that publishing it again dates it with this build; the tag and
     // assets stay in place throughout.
     if (!release.draft) {
         await github.rest.repos.updateRelease({
-            ...repo, release_id: release.id, draft: true, target_commitish: context.sha,
+            ...repo, release_id: release.id, tag_name: tag, draft: true, target_commitish: context.sha,
         });
     }
     for (let attempt = 1; ; attempt++) {
         try {
             await github.rest.repos.updateRelease({
-                ...repo, release_id: release.id, name: channel.name, target_commitish: context.sha,
+                ...repo, release_id: release.id, tag_name: tag, name: channel.name, target_commitish: context.sha,
                 body: `${summary}\n\n${notes}`.trim(), draft: hidden,
                 prerelease: channel.prerelease || (release.prerelease ?? false), ...(hidden ? {} : { make_latest: channel.makeLatest ? 'true' : 'false' }),
             });

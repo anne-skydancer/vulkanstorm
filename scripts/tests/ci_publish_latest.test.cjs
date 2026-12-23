@@ -275,3 +275,14 @@ test('planPlatform: each platform workflow plans its own build and tag', () => {
     assert.equal(at('push', 'refs/heads/vkstorm-release', 'linux').entry.os, 'ubuntu-26.04');
     assert.throws(() => at('push', 'refs/heads/vkstorm-release', 'freebsd'));
 });
+
+test('every release update names the tag, so a draft keeps it', async t => {
+    // GitHub turns a draft's tag into untagged-<hash> on an update without tag_name.
+    for (const [options, extra] of [[{}, {}], [{}, { hidden: true }], [{ noRelease: true, draftRelease: true }, { hidden: true }]]) {
+        const { args, calls } = await fixture(t, options);
+        await publish({ ...args, ...extra, core: { info() {} } });
+        const updates = calls.filter(call => call.name === 'updateRelease').map(call => call.args);
+        assert.ok(updates.length >= 1);
+        assert.ok(updates.every(update => update.tag_name === 'windows-latest'));
+    }
+});

@@ -29,6 +29,8 @@ module.exports = async function promoteStable({ github, context, core, sources, 
     const repo = context.repo;
     const runId = String(context.runId);
 
+    // Every updateRelease names its tag: GitHub drops a draft's tag name (it becomes untagged-<hash>) on any update
+    // that leaves tag_name out, and the release could then no longer be found by its tag.
     // getReleaseByTag never returns a draft, and stable, oldstable and the archive may be drafts (hidden downloads,
     // doc/release_channels.md): those are looked for in the release list.
     let allReleases;
@@ -140,7 +142,7 @@ module.exports = async function promoteStable({ github, context, core, sources, 
         const row = `| ${oldVersion} | ${await commitOf('oldstable')} | oldstable until ${new Date().toISOString().slice(0, 10)} | |`;
         if (!(archive.body || '').includes(`| ${oldVersion} |`)) {
             const body = (archive.body || '').replace(/(\|---\|[^\n]*\n)/, `$1${row}\n`);
-            await github.rest.repos.updateRelease({ ...repo, release_id: archive.id, body: body.includes(row) ? body : `${body}\n${row}\n` });
+            await github.rest.repos.updateRelease({ ...repo, release_id: archive.id, tag_name: ARCHIVE, body: body.includes(row) ? body : `${body}\n${row}\n` });
         }
     }
 
@@ -148,17 +150,17 @@ module.exports = async function promoteStable({ github, context, core, sources, 
     const stableFiles = [];
     for (const asset of stablePackages) stableFiles.push({ name: asset.name, data: await download(asset) });
     // While hidden, a release that was published by hand goes back to draft before its packages are swapped.
-    if (hidden && !oldstable.draft) await github.rest.repos.updateRelease({ ...repo, release_id: oldstable.id, draft: true });
+    if (hidden && !oldstable.draft) await github.rest.repos.updateRelease({ ...repo, release_id: oldstable.id, tag_name: 'oldstable', draft: true });
     await replacePackages(oldstable, stableFiles);
     await moveTag('oldstable', await commitOf('stable'));
     const stableNotes = (stable.body || '').replace(/<!-- vulkanstorm-stable-start -->[\s\S]*?<!-- vulkanstorm-stable-end -->\s*/g, '').trim();
     await github.rest.repos.updateRelease({
-        ...repo, release_id: oldstable.id, name: `Vulkanstorm ${stableVersion} — Old stable`, make_latest: 'false', ...draft,
+        ...repo, release_id: oldstable.id, tag_name: 'oldstable', name: `Vulkanstorm ${stableVersion} — Old stable`, make_latest: 'false', ...draft,
         body: `**Old stable:** the previous stable release, kept available after stable moved to ${version}.\n\n${stableNotes}`,
     });
 
     // 3. stable takes the promoted packages.
-    if (hidden && !stable.draft) await github.rest.repos.updateRelease({ ...repo, release_id: stable.id, draft: true });
+    if (hidden && !stable.draft) await github.rest.repos.updateRelease({ ...repo, release_id: stable.id, tag_name: 'stable', draft: true });
     await replacePackages(stable, promoted.map(({ name, data }) => ({ name, data })));
     await moveTag('stable', promoted[0].commit);
     const summary = [
@@ -169,7 +171,7 @@ module.exports = async function promoteStable({ github, context, core, sources, 
         '<!-- vulkanstorm-stable-end -->',
     ].join('\n');
     await github.rest.repos.updateRelease({
-        ...repo, release_id: stable.id, name: `Vulkanstorm ${version} — Stable`, make_latest: 'false', ...draft,
+        ...repo, release_id: stable.id, tag_name: 'stable', name: `Vulkanstorm ${version} — Stable`, make_latest: 'false', ...draft,
         body: `${summary}\n\n${stableNotes}`.trim(),
     });
     if (hidden) core.info('NOTICE: downloads are hidden (VKSTORM_DOWNLOADS_HIDDEN=true): stable and oldstable stay drafts.');
