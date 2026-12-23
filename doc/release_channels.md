@@ -176,9 +176,9 @@ publish jobs of the Windows, Linux and Linux LTS builds still upload the new
 packages and update the notes and the tag, but leave the release a draft, and
 Promote stable keeps `stable` and `oldstable` drafts. Unset it, or set anything
 else, and releases are published as usual on the next build. The value must be
-`true` (case and spaces are ignored). Canary and devel publish through the same script, so
-they are hidden too once this change is carried to `vkstorm-canary` and
-`vkstorm-devel`.
+`true` (case and spaces are ignored). Canary and devel publish through the same
+script, so they are hidden too once this change is carried to `vkstorm-canary`
+and `vkstorm-devel`.
 
 ## When the token cannot move a tag (403)
 
