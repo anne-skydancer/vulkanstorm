@@ -10,6 +10,9 @@
 // pool are stubbed: the tests call insert() and get() from a coroutine, as
 // requestExperiencesCoro(), findExperienceByNameCoro() and
 // fetchAssociatedExperienceCoro() do.
+//
+// The shutdown test must stay the last test: it destroys the cache singleton and
+// sShutdown is never reset.
 
 #include "linden_common.h"
 
@@ -209,9 +212,34 @@ namespace tut
         ensure_equals("called inside the coroutine", in_coro, 1);
     }
 
-    // last test: it destroys the cache singleton, which also ends its idleCoro()
+    // the signal leaves the map before it fires: callbacks may call get() or erase()
     template<> template<>
     void experiencecache_object::test<5>()
+    {
+        set_test_name("a callback may call get() and erase() while its signal fires");
+        const LLUUID id("8a3b6a0e-6b1f-4d5e-9e3c-1a2b3c4d5e06");
+
+        int inner = 0;
+        LLExperienceCache::instance().get(id, [this, id, &inner](const LLSD&)
+            {
+                ++mCalls;
+                // answered from the cache row, once
+                LLExperienceCache::instance().get(id, [&inner](const LLSD&) { ++inner; });
+                LLExperienceCache::instance().erase(id);
+            });
+        LLExperienceCache::instance().insert(experience(id));
+        ensure_equals("outer callback fired once", mCalls, 1);
+        ensure_equals("nested get() answered once", inner, 1);
+
+        // a repeated insert() does not fire the consumed signal again
+        LLExperienceCache::instance().insert(experience(id));
+        ensure_equals("outer callback not repeated", mCalls, 1);
+        ensure_equals("nested callback not repeated", inner, 1);
+    }
+
+    // last test: it destroys the cache singleton, which also ends its idleCoro()
+    template<> template<>
+    void experiencecache_object::test<6>()
     {
         set_test_name("callbacks queued before shutdown are dropped");
         const LLUUID id("8a3b6a0e-6b1f-4d5e-9e3c-1a2b3c4d5e05");

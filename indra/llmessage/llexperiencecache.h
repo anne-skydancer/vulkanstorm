@@ -60,7 +60,10 @@ public:
     bool fetch(const LLUUID& key, bool refresh = false);
     void insert(const LLSD& experience_data);
     const LLSD& get(const LLUUID& key);
-    void get(const LLUUID& key, ExperienceGetFn_t slot); // If name information is in cache, callback will be called immediately.
+    // If name information is in cache, callback will be called at once on the main
+    // coroutine. <Vulkanstorm> From a coroutine it is posted to the main loop and runs on
+    // its next tick (see callOnMainCoro). </Vulkanstorm>
+    void get(const LLUUID& key, ExperienceGetFn_t slot);
 
     bool isRequestPending(const LLUUID& public_key);
 
