@@ -201,8 +201,12 @@ if (LL_TESTS)
     llnamevalue.cpp
     lltrustedmessageservice.cpp
     lltemplatemessagedispatcher.cpp
+    llexperiencecache.cpp
     )
   set_property( SOURCE ${llmessage_TEST_SOURCE_FILES} PROPERTY LL_TEST_ADDITIONAL_LIBRARIES llmath llcorehttp)
+  # <Vulkanstorm> the cache file name comes from gDirUtilp
+  set_property( SOURCE llexperiencecache.cpp PROPERTY LL_TEST_ADDITIONAL_LIBRARIES llmath llcorehttp llfilesystem)
+  # </Vulkanstorm>
   LL_ADD_PROJECT_UNIT_TESTS(llmessage "${llmessage_TEST_SOURCE_FILES}")
 
   #    set(TEST_DEBUG on)

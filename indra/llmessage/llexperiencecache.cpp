@@ -32,6 +32,7 @@
 #include "lleventfilter.h"
 #include "llcoproceduremanager.h"
 #include "lldir.h"
+#include "workqueue.h" // <Vulkanstorm/>
 #include <set>
 #include <map>
 #include <boost/tokenizer.hpp>
@@ -239,11 +240,50 @@ void LLExperienceCache::processExperience(const LLUUID& public_key, const LLSD& 
     if (sig_it != mSignalMap.end())
     {
         signal_ptr signal = sig_it->second;
-        (*signal)(experience);
-
-        mSignalMap.erase(public_key);
+        // <Vulkanstorm> the cache row is up to date now; the waiting callbacks run on
+        // the main coroutine (one main loop tick later when this runs in an "ExpCache"
+        // coroutine). Take them out of the map first, so a get() made meanwhile is
+        // answered from the cache and a re-entrant call cannot fire them twice.
+        mSignalMap.erase(sig_it);
+        LLSD details(experience);
+        callOnMainCoro([signal, details]() { (*signal)(details); });
+        // </Vulkanstorm>
     }
 }
+
+// <Vulkanstorm>
+// static
+void LLExperienceCache::callOnMainCoro(const std::function<void()>& work)
+{
+    if (LLCoros::on_main_coro())
+    {
+        work();
+        return;
+    }
+
+    if (sShutdown)
+    {
+        return; // the viewer is closing: its floaters and notifications are going away
+    }
+
+    LL::WorkQueue::ptr_t main_queue = LL::WorkQueue::getInstance("mainloop");
+    if (!main_queue)
+    {
+        // no main loop queue in this process (a test or tool): call it here as before
+        work();
+        return;
+    }
+
+    // post() fails only once the queue is closed, i.e. at shutdown: drop the work then
+    main_queue->post([work]()
+        {
+            if (!sShutdown)
+            {
+                work();
+            }
+        });
+}
+// </Vulkanstorm>
 
 const LLExperienceCache::cache_t& LLExperienceCache::getCached()
 {
@@ -542,10 +582,16 @@ void LLExperienceCache::get(const LLUUID& key, LLExperienceCache::ExperienceGetF
     if (it != mCache.end())
     {
         // ...name already exists in cache, fire callback now
-        callback_signal_t signal;
-        signal.connect(slot);
+        // <Vulkanstorm> (on the main coroutine; from a coroutine one main loop tick later)
+        LLSD details(it->second);
+        callOnMainCoro([slot, details]()
+            {
+                callback_signal_t signal;
+                signal.connect(slot);
 
-        signal(it->second);
+                signal(details);
+            });
+        // </Vulkanstorm>
         return;
     }
 
@@ -626,7 +672,7 @@ void LLExperienceCache::fetchAssociatedExperienceCoro(LLCoreHttpUtil::HttpCorout
         }
         if (fn != nullptr)
         {
-            fn(failure);
+            callOnMainCoro([fn, failure]() { fn(failure); }); // <Vulkanstorm/>
         }
         return;
     }
@@ -663,7 +709,7 @@ void LLExperienceCache::findExperienceByNameCoro(LLCoreHttpUtil::HttpCoroutineAd
 
     if (!status)
     {
-        fn(LLSD());
+        callOnMainCoro([fn]() { fn(LLSD()); }); // <Vulkanstorm/>
         return;
     }
 
@@ -675,7 +721,7 @@ void LLExperienceCache::findExperienceByNameCoro(LLCoreHttpUtil::HttpCoroutineAd
         insert(*it);
     }
 
-    fn(result);
+    callOnMainCoro([fn, result]() { fn(result); }); // <Vulkanstorm/>
 }
 
 //-------------------------------------------------------------------------
@@ -712,12 +758,12 @@ void LLExperienceCache::getGroupExperiencesCoro(LLCoreHttpUtil::HttpCoroutineAda
 
     if (!status)
     {
-        fn(LLSD());
+        callOnMainCoro([fn]() { fn(LLSD()); }); // <Vulkanstorm/>
         return;
     }
 
     const LLSD& experienceIds = result["experience_ids"];
-    fn(experienceIds);
+    callOnMainCoro([fn, experienceIds]() { fn(experienceIds); }); // <Vulkanstorm/> captures a copy
 }
 
 //-------------------------------------------------------------------------
@@ -762,7 +808,7 @@ void LLExperienceCache::regionExperiencesCoro(LLCoreHttpUtil::HttpCoroutineAdapt
     }
 
     result.erase(LLCoreHttpUtil::HttpCoroutineAdapter::HTTP_RESULTS);
-    fn(result);
+    callOnMainCoro([fn, result]() { fn(result); }); // <Vulkanstorm/>
 
 }
 
@@ -860,7 +906,7 @@ void LLExperienceCache::experiencePermissionCoro(LLCoreHttpUtil::HttpCoroutineAd
 
     if (status)
     {
-        fn(result);
+        callOnMainCoro([fn, result]() { fn(result); }); // <Vulkanstorm/>
     }
 }
 
@@ -893,7 +939,7 @@ void LLExperienceCache::getExperienceAdminCoro(LLCoreHttpUtil::HttpCoroutineAdap
 //     LLSD httpResults = result[LLCoreHttpUtil::HttpCoroutineAdapter::HTTP_RESULTS];
 //     LLCore::HttpStatus status = LLCoreHttpUtil::HttpCoroutineAdapter::getStatusFromLLSD(httpResults);
 
-    fn(result);
+    callOnMainCoro([fn, result]() { fn(result); }); // <Vulkanstorm/>
 }
 
 //-------------------------------------------------------------------------
@@ -926,7 +972,7 @@ void LLExperienceCache::updateExperienceCoro(LLCoreHttpUtil::HttpCoroutineAdapte
 
     LLSD result = httpAdapter->postAndSuspend(httpRequest, url, updateData);
 
-    fn(result);
+    callOnMainCoro([fn, result]() { fn(result); }); // <Vulkanstorm/>
 }
 
 // <FS:Ansariel> Log getting spammed with experience requests from other grids
