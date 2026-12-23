@@ -37,7 +37,8 @@ or `autobuild.xml` (actionlint, the scripts' tests, the package list check,
 that changes only CI files and documentation; a vkstorm-release push or a
 dispatch always builds.
 
-`linux-lts` builds with the line's `scripts/linux_lts_packages.json`. A line
+`linux-lts` runs on demand only (a dispatch, with or without `publish`), not on
+pull requests, until one Linux build replaces both Linux workflows. It builds with the line's `scripts/linux_lts_packages.json`. A line
 gets that list with its first package update that has linux64-lts archives;
 until then the `linux-lts` job stops at its first step ("this line has no
 linux-lts package list yet").

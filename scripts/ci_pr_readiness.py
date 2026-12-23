@@ -3,7 +3,7 @@
 # Copyright (C) 2026, Anne Skydancer (Vulkanstorm)
 """PR readiness: one commit status and one sticky comment per open pull request.
 
-A PR is ready when its viewer builds (windows, linux, linux-lts) are green, no other check is
+A PR is ready when its viewer builds (windows, linux) are green, no other check is
 running or failed, and no review thread is open. A PR whose changed files are all ignored by the
 build workflows builds no viewer, so it needs no builds. The verdict (`evaluate`) and the comment
 (`render_comment`) are pure functions, tested offline by scripts/tests/ci_pr_readiness_test.py.
@@ -24,7 +24,7 @@ import urllib.request
 CONTEXT = "PR readiness"
 MARKER = "<!-- pr-readiness -->"
 BOT = "github-actions[bot]"  # the sticky comment is only ever the bot's own
-BUILDS = ("windows", "linux", "linux-lts")
+BUILDS = ("windows", "linux")  # Build Linux LTS no longer runs on pull requests
 BUILD_WORKFLOW = ".github/workflows/build-windows.yaml"  # test_ci_files.py keeps all three equal
 BAD_CONCLUSIONS = {"failure", "timed_out", "cancelled", "action_required", "startup_failure", "stale"}
 STATUS_MAX = 140
