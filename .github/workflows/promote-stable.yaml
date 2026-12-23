@@ -45,9 +45,10 @@ jobs:
           WINDOWS: ${{ inputs.windows }}
           LINUX: ${{ inputs.linux }}
           LINUX_LTS: ${{ inputs.linux_lts }}
+          DOWNLOADS_HIDDEN: ${{ vars.VKSTORM_DOWNLOADS_HIDDEN }}
         with:
           script: |
             const promote = require('./scripts/ci_promote_stable.cjs');
             await promote({ github, context, core, sources: {
               windows: process.env.WINDOWS, linux: process.env.LINUX, 'linux-lts': process.env.LINUX_LTS,
-            } });
+            }, hidden: process.env.DOWNLOADS_HIDDEN === 'true' });

@@ -86,7 +86,10 @@ async function packageFile(directory, platform) {
 // the release was returned to draft, and a re-run finds that draft again.
 const publishAttempts = 3;
 
-module.exports = async function publishLatest({ github, context, core, directory, channel, retryDelayMs = 2000 }) {
+// <Vulkanstorm> hidden: downloads are hidden (repository variable
+// VKSTORM_DOWNLOADS_HIDDEN, doc/release_channels.md). The assets and notes are
+// still updated, but the release stays a draft.
+module.exports = async function publishLatest({ github, context, core, directory, channel, retryDelayMs = 2000, hidden = false }) {
     const repo = context.repo;
     const { tag } = channel;
     const runId = String(context.runId);
@@ -192,7 +195,7 @@ module.exports = async function publishLatest({ github, context, core, directory
         try {
             await github.rest.repos.updateRelease({
                 ...repo, release_id: release.id, name: channel.name, target_commitish: context.sha,
-                body: `${summary}\n\n${notes}`.trim(), draft: false,
+                body: `${summary}\n\n${notes}`.trim(), draft: hidden,
                 prerelease: channel.prerelease || (release.prerelease ?? false), make_latest: channel.makeLatest ? 'true' : 'false',
             });
             break;
@@ -212,7 +215,11 @@ module.exports = async function publishLatest({ github, context, core, directory
             await github.rest.repos.deleteReleaseAsset({ ...repo, asset_id: asset.id });
         }
     }
-    core.info(`Published ${channel.platforms.join(' and ')} for ${tag}; it now points to ${context.sha}.`);
+    if (hidden) {
+        core.info(`NOTICE: downloads are hidden (VKSTORM_DOWNLOADS_HIDDEN=true): ${tag} was updated to ${context.sha} but stays a draft.`);
+    } else {
+        core.info(`Published ${channel.platforms.join(' and ')} for ${tag}; it now points to ${context.sha}.`);
+    }
 };
 module.exports.channels = channels;
 module.exports.platforms = platforms;

@@ -23,7 +23,9 @@ function versionOf(name) {
     return match ? match.slice(1).join('.') : undefined;
 }
 
-module.exports = async function promoteStable({ github, context, core, sources }) {
+// hidden: downloads are hidden (VKSTORM_DOWNLOADS_HIDDEN): stable and oldstable are kept or returned to draft.
+module.exports = async function promoteStable({ github, context, core, sources, hidden = false }) {
+    const draft = hidden ? { draft: true } : {};
     const repo = context.repo;
     const runId = String(context.runId);
 
@@ -149,7 +151,7 @@ module.exports = async function promoteStable({ github, context, core, sources }
     await moveTag('oldstable', await commitOf('stable'));
     const stableNotes = (stable.body || '').replace(/<!-- vulkanstorm-stable-start -->[\s\S]*?<!-- vulkanstorm-stable-end -->\s*/g, '').trim();
     await github.rest.repos.updateRelease({
-        ...repo, release_id: oldstable.id, name: `Vulkanstorm ${stableVersion} — Old stable`, make_latest: 'false',
+        ...repo, release_id: oldstable.id, name: `Vulkanstorm ${stableVersion} — Old stable`, make_latest: 'false', ...draft,
         body: `**Old stable:** the previous stable release, kept available after stable moved to ${version}.\n\n${stableNotes}`,
     });
 
@@ -164,9 +166,10 @@ module.exports = async function promoteStable({ github, context, core, sources }
         '<!-- vulkanstorm-stable-end -->',
     ].join('\n');
     await github.rest.repos.updateRelease({
-        ...repo, release_id: stable.id, name: `Vulkanstorm ${version} — Stable`, make_latest: 'false',
+        ...repo, release_id: stable.id, name: `Vulkanstorm ${version} — Stable`, make_latest: 'false', ...draft,
         body: `${summary}\n\n${stableNotes}`.trim(),
     });
+    if (hidden) core.info('NOTICE: downloads are hidden (VKSTORM_DOWNLOADS_HIDDEN=true): stable and oldstable stay drafts.');
     core.info(`stable is now ${version}; oldstable is ${stableVersion}${oldVersion ? `; ${oldVersion} is archived` : ''}.`);
 };
 module.exports.versionOf = versionOf;

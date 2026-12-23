@@ -140,3 +140,14 @@ test('stable, oldstable and the archive are found while they are drafts (hidden 
     assert.deepEqual(tags, { 'tags/oldstable': 'sha-of-stable', 'tags/stable': 'sha-of-windows-latest' });
     assert.ok(!calls.some(call => call.name === 'updateRelease' && 'draft' in call.args), 'a draft stays a draft');
 });
+
+test('with downloads hidden, stable and oldstable are kept as drafts; otherwise draft is not touched', async () => {
+    const hidden = fixture();
+    await promote({ ...hidden.args, hidden: true });
+    const named = hidden.calls.filter(call => call.name === 'updateRelease' && /stable/i.test(call.args.name || '')).map(call => call.args);
+    assert.equal(named.length, 2);
+    assert.ok(named.every(update => update.draft === true));
+    const shown = fixture();
+    await promote(shown.args);
+    assert.ok(!shown.calls.some(call => call.name === 'updateRelease' && 'draft' in call.args));
+});

@@ -143,6 +143,31 @@ test('republishes an already published release, so its date and commit follow th
     assert.ok(calls.findIndex(call => call.name === 'updateRelease') > tagIndex);
 });
 
+test('with downloads hidden, assets and notes are updated but the release stays a draft', async t => {
+    for (const options of [{}, { noRelease: true, draftRelease: true }]) {
+        const { args, calls } = await fixture(t, options);
+        const messages = [];
+        await publish({ ...args, hidden: true, core: { info: message => messages.push(message) } });
+        const updates = calls.filter(call => call.name === 'updateRelease').map(call => call.args);
+        assert.ok(updates.length >= 1);
+        assert.ok(updates.every(update => update.draft === true), 'never draft: false');
+        assert.match(updates.at(-1).body, /Maintainer notes/);
+        assert.match(updates.at(-1).body, /vulkanstorm-windows-latest-run:200/);
+        assert.ok(calls.some(call => call.name === 'uploadReleaseAsset'));
+        assert.ok(calls.some(call => call.name === 'updateRef'));
+        assert.ok(messages.some(message => /downloads are hidden/.test(message)));
+    }
+});
+
+test('with hidden unset or false, the release is published as before', async t => {
+    for (const extra of [{}, { hidden: false }]) {
+        const { args, calls } = await fixture(t);
+        await publish({ ...args, ...extra });
+        const updates = calls.filter(call => call.name === 'updateRelease').map(call => call.args);
+        assert.equal(updates.at(-1).draft, false);
+    }
+});
+
 test('a re-run resumes the draft release a failed republish left behind', async t => {
     const { args, calls } = await fixture(t, { noRelease: true, draftRelease: true });
     await publish(args);
