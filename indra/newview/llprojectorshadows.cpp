@@ -68,13 +68,7 @@
 
 bool llproxy::enabled()
 {
-#if LL_WINDOWS
-    if (!on_main_thread() || gGLManager.mGLVersion<4.59f || !gDirUtilp) return false;
-    const auto& file = gDirUtilp->getExecutableFilename();
-    return file=="vulkanstorm-proxy.exe" || file=="vulkanstorm-grid.exe" || file=="vulkanstorm-resident.exe";
-#else
-    return false;
-#endif
+    return on_main_thread() && gGLManager.mGLVersion>=4.59f;
 }
 
 void llproxy::restore()
@@ -593,7 +587,7 @@ bool LLProjectorShadows::ensureAllocated()
     {
         if (llshadowadmission::policy(gGLManager.mGLVersion).currentPose)
         {
-            const bool single = llproxy::enabled() && gDirUtilp->getExecutableFilename()=="vulkanstorm-resident.exe";
+            const bool single = llproxy::enabled();
             mPages = LLShadowPages::create(size,single);
         }
         // A sparse allocation or FBO failure first retries a conventional
