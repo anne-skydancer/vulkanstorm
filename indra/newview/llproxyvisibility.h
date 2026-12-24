@@ -60,7 +60,41 @@ struct BodyVisibility
         const auto parts=sections();
         return parts.head && parts.upper && parts.lower;
     }
+    void addPerson()
+    {
+        using namespace LLAvatarAppearanceDefines;
+        visible|=bit(MESH_ID_HEAD)|bit(MESH_ID_UPPER_BODY)|bit(MESH_ID_LOWER_BODY);
+    }
 };
+
+template<class Avatar>
+bool wearsRiggedMesh(const Avatar& avatar)
+{
+    for (const auto& entry:avatar.mAttachmentPoints)
+    {
+        const auto* point=entry.second;
+        if (!point || point->getIsHUDAttachment()) continue;
+        for (const auto& root:point->mAttachedObjects)
+        {
+            if (!root || root->isDead() || root->isAnimatedObject()) continue; // a worn animesh is a caster of its own
+            if (root->isRiggedMesh()) return true;
+            for (const auto& child:root->getChildren())
+                if (child && !child->isDead() && child->isRiggedMesh()) return true;
+        }
+    }
+    return false;
+}
+
+// The sections another avatar casts. Its worn meshes are only coarse
+// shells under a cap, so a mesh body that hides the system body leaves
+// gaps in the shadow: the articulated person fills the hidden sections.
+// A body hidden without any rigged mesh stays hidden.
+template<class Avatar>
+BodyVisibility crowdBody(const Avatar& avatar,BodyVisibility body)
+{
+    if (!body.whole() && wearsRiggedMesh(avatar)) body.addPerson();
+    return body;
+}
 
 // Constant coverage only. In glTF, opaque materials ignore alpha, and
 // a zero mask cutoff admits every texel. Unknown texture content stays

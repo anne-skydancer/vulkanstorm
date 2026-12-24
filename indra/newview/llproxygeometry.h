@@ -422,7 +422,8 @@ public:
         if (!on_main_thread() || avatar.isDead() || avatar.isUIAvatar() || work>=1024) return false;
         const auto start=indices.size();
         own=avatar.isSelf() && !avatar.isControlAvatar();
-        const auto body=avatar.isControlAvatar() ? BodyVisibility{} : BodyVisibility::read(avatar);
+        auto body=avatar.isControlAvatar() ? BodyVisibility{} : BodyVisibility::read(avatar);
+        if (!own && !avatar.isControlAvatar()) body=crowdBody(avatar,body);
         ++work;
         if (work<=avatarLimit)
         {
@@ -441,7 +442,8 @@ public:
                     ++stats.fitted;
                     stats.fittedTriangles+=U32((indices.size()-start)/3);
                 }
-                // Only substitute a visible section whose reduction failed.
+                // The wearer: only a visible section whose reduction failed.
+                // Others: every section crowdBody() reports.
                 // Worn meshes are independently eligible even if every
                 // system mesh is hidden or the skeleton cannot be read.
                 const auto sections=missing.sections();
