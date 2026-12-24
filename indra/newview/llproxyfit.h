@@ -40,7 +40,7 @@ private:
     static constexpr U32 inputPerFrame=24576, triangleCap=49152, divisor=16;
     // Others: a wearer's fits take no more triangles than the articulated
     // person does. A crowd shares its bodies, so a fit outlives its wearer's
-    // short absences from the lamps' reach.
+    // short absences from the caster list.
     static constexpr U32 crowdInput=8192, crowdCap=3720, crowdDivisor=64;
     static constexpr U32 crowdLeast=48, crowdMost=512, crowdKeep=600;
     static constexpr U32 largeFaceIndices=3u*(triangleCap/4u);
@@ -84,7 +84,7 @@ private:
             // The spatial reducer is about five times faster. Use it alone
             // for a face that would take the frame's whole cold work.
             auto n=size/3u>crowdInput ? U64(0) : simplify(false);
-            if (!n || n>2u*target) n=simplify(true);
+            if (!n || n>2u*target || n*2>=size) n=simplify(true);
             return compact(f,reduced,n);
         }
         auto n=simplify(false);
@@ -188,6 +188,8 @@ public:
         {
             if (f.mNumIndices<=24 && !promote) return false;
             const auto cost=U32(f.mNumIndices/3);
+            // No cold work or memory for a face this wearer has no room for.
+            if (coarse && !promote && emitted+goal(cost,true)>cap()) { ++stats.deferred; return false; }
             // Admit one larger face on its own. Cold builds are bounded
             // independently from the number of lamps and other wearers.
             if ((source && source+cost>(coarse ? crowdInput : inputPerFrame)) ||

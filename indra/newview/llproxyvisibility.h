@@ -74,9 +74,20 @@ bool wornLampPart(const Object* object,const Object* attachment)
         !object->isHUDAttachment() && !object->isAnimatedObject();
 }
 
-// How large a worn mesh is in the bind pose, from its box and the lengths
-// of its three axes there. Pose and distance do not change it, so the order
-// in which another avatar's pieces share its budget holds still.
+// The lengths of a rigged mesh's three axes in the bind pose. m is the bind
+// shape times the first joint's inverse bind matrix, row vectors. The inverse
+// carries the units of the creator's tool, and one over the joint's scale: a
+// collision volume's is far from 1, and would make an earring outrank a body.
+inline std::array<float,3> bindAxes(const float* m,const float* jointScale)
+{
+    std::array<float,3> axes;
+    for (int k=0;k<3;++k)
+        axes[k]=std::hypot(m[4*k]*jointScale[0],m[4*k+1]*jointScale[1],m[4*k+2]*jointScale[2]);
+    return axes;
+}
+
+// How large a worn mesh is in the bind pose, from its box and its axes. The
+// pose does not change it.
 inline float wornSize(const std::array<float,3>& box,const std::array<float,3>& axes)
 {
     const float x=box[0]*axes[0], y=box[1]*axes[1], z=box[2]*axes[2];

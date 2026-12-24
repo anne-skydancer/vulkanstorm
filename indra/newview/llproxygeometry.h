@@ -195,6 +195,9 @@ class Geometry
     // Another avatar's worn meshes. Filled and emptied within one append().
     struct Piece { LLVOVolume* object; const LLViewerObject* root; float size; U32 order; };
     std::vector<Piece> worn;
+    // The largest box seen of each worn mesh. A lower LOD can have a smaller
+    // one, and the order of the pieces must not follow the camera.
+    std::map<LLUUID,std::array<Point,2>> boxes;
     U32 frame=0,work=0,patches=0,visited=0;
     static constexpr U32 cacheLimit=16384, buildLimit=192, patchLimit=48;
     static constexpr U32 avatarLimit=128, visitLimit=80;
@@ -351,6 +354,7 @@ class Geometry
                     return false;
                 return skin(f.mPositions[j].getF32ptr(),input,matrix,out);
             };
+            if (patches>=patchLimit) { ++stats.skipped; continue; }
             const auto* part=select(*mesh,i,f);
             if (!part || patches+part->patches>patchLimit ||
                 !part->emit(positions,indices,pose)) { ++stats.skipped; continue; }
@@ -370,30 +374,41 @@ class Geometry
         }
     }
 
-    void gather(LLViewerObject* object,const LLViewerObject* root)
+    void gather(LLVOAvatar& avatar,LLViewerObject* object,const LLViewerObject* root)
     {
         auto* v=dynamic_cast<LLVOVolume*>(object);
         if (!v || worn.size()>=1024 || !v->isMesh() || !wornLampPart<LLViewerObject>(v,root)) return;
         const auto* mesh=v->getVolume();
         if (!mesh || !mesh->isMeshAssetLoaded()) return;
-        Point box{},axes;
+        auto& [lo,hi]=boxes[mesh->getParams().getSculptID()];
+        bool visible=false;
         const S32 count=std::min<S32>(mesh->getNumVolumeFaces(),v->getNumTEs());
         for (S32 i=0;i<count;++i)
         {
             const auto& f=mesh->getVolumeFace(i);
             const auto* te=v->getTE(U8(i));
             if (f.mNumVertices<3 || !f.mExtents || !te || !faceVisible(*te)) continue;
-            for (int k=0;k<3;++k) box[k]=std::max(box[k],f.mExtents[1][k]-f.mExtents[0][k]);
+            visible=true;
+            for (int k=0;k<3;++k)
+            {
+                lo[k]=std::min(lo[k],f.mExtents[0][k]);
+                hi[k]=std::max(hi[k],f.mExtents[1][k]);
+            }
         }
+        if (!visible) return;
+        Point axes;
         if (const auto* binding=v->getSkinInfo())
         {
-            // The inverse bind matrix undoes the units of the creator's tool.
-            const auto length=[](const LLMatrix4a& m,int k) { return m.mMatrix[k].getLength3().getF32(); };
-            const float unit=binding->mInvBindMatrix.empty() ? 1.f : length(binding->mInvBindMatrix[0],0);
-            for (int k=0;k<3;++k) axes[k]=unit*length(binding->mBindShapeMatrix,k);
+            // Without its joints the mesh cannot be posed, nor cast.
+            if (binding->mInvBindMatrix.empty() || !binding->mJointNumsInitialized || binding->mJointNums.empty()) return;
+            auto* joint=avatar.getJoint(S32(binding->mJointNums[0]));
+            if (!joint) return;
+            LLMatrix4a bind;
+            matMulUnsafe(binding->mBindShapeMatrix,binding->mInvBindMatrix[0],bind);
+            axes=bindAxes(bind.getF32ptr(),joint->getScale().mV);
         }
         else std::copy_n(v->getScale().mV,3,axes.begin());
-        worn.push_back({v,root,wornSize(box,axes),U32(worn.size())});
+        worn.push_back({v,root,wornSize({hi[0]-lo[0],hi[1]-lo[1],hi[2]-lo[2]},axes),U32(worn.size())});
     }
 
     bool fallback(LLVOAvatar& avatar)
@@ -436,12 +451,14 @@ public:
         work=0;
         positions.clear();
         indices.clear();
+        if (boxes.size()>=cacheLimit) boxes.clear();
         if (cache.size()>=cacheLimit-buildLimit)
             std::erase_if(cache,[&](const auto& pair){ return frame-pair.second.age>2; });
     }
     void clear()
     {
         cache.clear();
+        boxes.clear();
         classic.clear();
         fitted.clear();
         crowd.clear();
@@ -496,8 +513,8 @@ public:
                             linkset(avatar,root.get());
                             continue;
                         }
-                        gather(root.get(),root.get());
-                        for (const auto& child:root->getChildren()) gather(child.get(),root.get());
+                        gather(avatar,root.get(),root.get());
+                        for (const auto& child:root->getChildren()) gather(avatar,child.get(),root.get());
                     }
                     if (own && full()) { ++stats.deferred; break; }
                 }

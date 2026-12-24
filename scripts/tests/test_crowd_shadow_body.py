@@ -36,6 +36,15 @@ int main()
     assert(body > ring && ring > 0.f);
     assert(wornSize({ 0.f, 0.f, 0.f }, { 1.f, 1.f, 1.f }) == 0.f);
     assert(wornSize({ NAN, 1.f, 1.f }, { 1.f, 1.f, 1.f }) == 0.f);
+    // the bind matrices of a body on a bone, turned a quarter; of the same body in centimetres; and of an earring on a
+    // collision volume of scale .1 x .1 x .05, whose inverse is 10 x 10 x 20
+    const float one[] = { 1.f, 1.f, 1.f }, volume[] = { .1f, .1f, .05f };
+    const float turned[16] = { 0, 1, 0, 0, -1, 0, 0, 0, 0, 0, 1, 0, 3, 4, 5, 1 };
+    const float small[16] = { .01f, 0, 0, 0, 0, .01f, 0, 0, 0, 0, .01f, 0, 0, 0, 0, 1 };
+    const float inverse[16] = { 0, 10, 0, 0, 10, 0, 0, 0, 0, 0, 20, 0, 3, 4, 5, 1 };
+    assert(std::abs(wornSize({ .5f, .3f, 1.8f }, bindAxes(turned, one)) - body) < 1.e-4f);
+    assert(std::abs(wornSize({ 50.f, 30.f, 180.f }, bindAxes(small, one)) - body) < 1.e-4f);
+    assert(std::abs(wornSize({ .02f, .02f, .02f }, bindAxes(inverse, volume)) - ring) < 1.e-6f);
     std::vector<Piece> pieces{ { 1, ring, 0 }, { 2, 0.f, 1 }, { 3, body, 2 }, { 4, ring, 3 }, { 5, body, 4 } };
     largestFirst(pieces);
     const int expected[] = { 3, 5, 1, 4, 2 };
@@ -62,11 +71,11 @@ struct LLVolumeFace { S32 mNumVertices, mNumIndices; LLVector4a* mPositions; U16
 struct LLMeshOptimizer
 {
     static inline int careful = 0, spatial = 0;
-    static inline bool stuck = false; // the topology-aware reducer meets a seamed mesh
+    static inline int stuck = 0; // the percentage the topology-aware reducer leaves of a seamed mesh
     static U64 simplify(U16* out, const U16* in, U64 count, const LLVector4a*, U64, U64, U64 target, float, bool sloppy, float*)
     {
         ++(sloppy ? spatial : careful);
-        const U64 n = stuck && !sloppy ? count / 3 / 3 * 3 : std::min(count, target);
+        const U64 n = stuck && !sloppy ? count / 3 * stuck / 100 * 3 : std::min(count, target);
         std::copy_n(in, n, out);
         return n;
     }
@@ -113,10 +122,15 @@ int main()
             assert(crowd.add(*mesh) == triangles);
         }
         assert(careful == 2 && spatial == 1); // the dense one went straight to the fast reducer
-        LLMeshOptimizer::stuck = true;
+        LLMeshOptimizer::stuck = 33;
         crowd.fit.begin();
         assert(crowd.add(seamed) == 100 && careful == 3 && spatial == 2);
-        LLMeshOptimizer::stuck = false;
+        // 50 of 90 triangles is within twice the goal of 30, but a copy of more than half is never kept
+        LLMeshOptimizer::stuck = 56;
+        Mesh little(6, 90, 4);
+        crowd.fit.begin();
+        assert(crowd.add(little) == 30 && careful == 4 && spatial == 3);
+        LLMeshOptimizer::stuck = 0;
     }
     {   // one body worn at three levels of detail in the same frame: one fit, then one better one
         Crowd crowd;
@@ -132,7 +146,7 @@ int main()
             }
         }
         assert(careful == 1 && !spatial);
-        // away from the lamps for a while, and back
+        // out of the caster list for a while, and back
         for (int frame = 0; frame < 300; ++frame) crowd.fit.begin();
         crowd.fit.nextWearer();
         assert(crowd.add(low) == 100 && careful == 1);
@@ -154,16 +168,16 @@ int main()
             crowd.fit.begin();
             crowd.fit.nextWearer();
             for (auto& mesh : outfit) crowd.add(mesh);
-            assert(spatial == frame);
+            assert(spatial == std::min(frame, 7)); // no work for the eighth: it would pass 3,720
         }
         for (int wearer = 0; wearer < 3; ++wearer)
         {
             crowd.fit.nextWearer();
             U32 total = 0;
             for (auto& mesh : outfit) total += crowd.add(mesh);
-            assert(total == 7 * 512); // the eighth would pass 3,720
+            assert(total == 7 * 512);
         }
-        assert(spatial == 8 && !careful);
+        assert(spatial == 7 && !careful);
     }
 }
 """
@@ -189,7 +203,7 @@ class CrowdShadowBody(unittest.TestCase):
 
     def test_the_largest_pieces_come_first(self):
         text = source('llproxyvisibility.h')
-        start = text.index('inline float wornSize(')
+        start = text.index('inline std::array<float,3> bindAxes(')
         end = text.index('\n}\n', text.index('void largestFirst(')) + 3
         self.run_cpp(ORDER % text[start:end])
 
