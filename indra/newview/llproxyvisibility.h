@@ -60,11 +60,6 @@ struct BodyVisibility
         const auto parts=sections();
         return parts.head && parts.upper && parts.lower;
     }
-    void addPerson()
-    {
-        using namespace LLAvatarAppearanceDefines;
-        visible|=bit(MESH_ID_HEAD)|bit(MESH_ID_UPPER_BODY)|bit(MESH_ID_LOWER_BODY);
-    }
 };
 
 // The attachment point enumerates the root for the current wearer.
@@ -79,33 +74,23 @@ bool wornLampPart(const Object* object,const Object* attachment)
         !object->isHUDAttachment() && !object->isAnimatedObject();
 }
 
-template<class Avatar>
-bool wearsRiggedMesh(const Avatar& avatar)
+// How large a worn mesh is in the bind pose, from its box and the lengths
+// of its three axes there. Pose and distance do not change it, so the order
+// in which another avatar's pieces share its budget holds still.
+inline float wornSize(const std::array<float,3>& box,const std::array<float,3>& axes)
 {
-    for (const auto& entry:avatar.mAttachmentPoints)
-    {
-        const auto* point=entry.second;
-        if (!point || point->getIsHUDAttachment()) continue;
-        for (const auto& root:point->mAttachedObjects)
-        {
-            if (!root || root->isDead() || root->isAnimatedObject()) continue; // a worn animesh is a caster of its own
-            if (root->isRiggedMesh()) return true;
-            for (const auto& child:root->getChildren())
-                if (child && !child->isDead() && child->isRiggedMesh()) return true;
-        }
-    }
-    return false;
+    const float x=box[0]*axes[0], y=box[1]*axes[1], z=box[2]*axes[2];
+    const float size=x*y+y*z+z*x;
+    return size>0.f && size<1.e12f ? size : 0.f;
 }
 
-// The sections another avatar casts. Its worn meshes are only coarse
-// shells under a cap, so a mesh body that hides the system body leaves
-// gaps in the shadow: the articulated person fills the hidden sections.
-// A body hidden without any rigged mesh stays hidden.
-template<class Avatar>
-BodyVisibility crowdBody(const Avatar& avatar,BodyVisibility body)
+// Largest first, equal sizes in the order of attachment.
+template<class Piece>
+void largestFirst(std::vector<Piece>& pieces)
 {
-    if (!body.whole() && wearsRiggedMesh(avatar)) body.addPerson();
-    return body;
+    std::sort(pieces.begin(),pieces.end(),[](const Piece& a,const Piece& b) {
+        return a.size!=b.size ? a.size>b.size : a.order<b.order;
+    });
 }
 
 // Constant coverage only. In glTF, opaque materials ignore alpha, and

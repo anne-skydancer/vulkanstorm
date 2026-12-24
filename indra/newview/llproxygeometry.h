@@ -190,14 +190,17 @@ class Geometry
     struct Entry { Selection selection; U32 age; };
     std::map<Key,Entry> cache;
     Classic classic;
-    Fitted fitted;
-    bool own=false;
+    Fitted fitted, crowd{true};
+    bool own=false, wearer=false;
+    // Another avatar's worn meshes. Filled and emptied within one append().
+    struct Piece { LLVOVolume* object; const LLViewerObject* root; float size; U32 order; };
+    std::vector<Piece> worn;
     U32 frame=0,work=0,patches=0,visited=0;
     static constexpr U32 cacheLimit=16384, buildLimit=192, patchLimit=48;
     static constexpr U32 avatarLimit=128, visitLimit=80;
     bool full() const
     {
-        return own ? visited>=1024 : visited>=visitLimit || patches>=patchLimit;
+        return own ? visited>=1024 : visited>=visitLimit || (!wearer && patches>=patchLimit);
     }
     std::array<LLMatrix4a,LL_CHARACTER_MAX_ANIMATED_JOINTS> world;
     std::bitset<LL_CHARACTER_MAX_ANIMATED_JOINTS> haveWorld;
@@ -278,7 +281,7 @@ class Geometry
         const LLVOAvatar::MatrixPaletteCache* palette=nullptr;
         const size_t sourceJoints=binding ? binding->mJointNames.size() : 1;
         size_t joints=1;
-        const bool stable=own && !v->mIsLocalMesh && !mesh->isUnique();
+        const bool stable=wearer && !v->mIsLocalMesh && !mesh->isUnique();
         if (binding)
         {
             if (stable && binding->mMeshID!=mesh->getParams().getSculptID())
@@ -299,7 +302,7 @@ class Geometry
         }
         const S32 count=mesh->getNumVolumeFaces();
         if (count<=0 || count>d->getNumFaces() || count>v->getNumTEs()) { ++stats.skipped; return; }
-        for (S32 i=0;i<count && (own || patches<patchLimit);++i)
+        for (S32 i=0;i<count && (wearer || patches<patchLimit);++i)
         {
             const auto* face=d->getFace(i);
             const auto* te=v->getTE(U8(i));
@@ -320,7 +323,7 @@ class Geometry
                 if (k>=joints) return nullptr;
                 return binding ? transform(avatar,*binding,palette,k) : rigid[0].data();
             };
-            if (own)
+            if (wearer)
             {
                 const auto read=[&](U16 j,Fitted::Bind& dst) {
                     if (omitted || j>=f.mNumVertices) return false;
@@ -335,10 +338,11 @@ class Geometry
                     }
                     return true;
                 };
-                if (!fitted.append(*mesh,i,f,stable,binding ? U32(joints) : 0u,
-                                   positions,indices,read,matrix,stats))
-                    ++stats.skipped;
-                continue;
+                if ((own ? fitted : crowd).append(*mesh,i,f,stable,binding ? U32(joints) : 0u,
+                                                  positions,indices,read,matrix,stats)) continue;
+                if (own || omitted) { ++stats.skipped; continue; }
+                // Another avatar's piece that is small, still waits for its
+                // fit or no longer fits in the budget has a coarse shell.
             }
             const auto pose=[&](U16 j,Point& out) {
                 if (j>=f.mNumVertices) return false;
@@ -364,6 +368,32 @@ class Geometry
             if (full()) break;
             volume(avatar,child.get(),root);
         }
+    }
+
+    void gather(LLViewerObject* object,const LLViewerObject* root)
+    {
+        auto* v=dynamic_cast<LLVOVolume*>(object);
+        if (!v || worn.size()>=1024 || !v->isMesh() || !wornLampPart<LLViewerObject>(v,root)) return;
+        const auto* mesh=v->getVolume();
+        if (!mesh || !mesh->isMeshAssetLoaded()) return;
+        Point box{},axes;
+        const S32 count=std::min<S32>(mesh->getNumVolumeFaces(),v->getNumTEs());
+        for (S32 i=0;i<count;++i)
+        {
+            const auto& f=mesh->getVolumeFace(i);
+            const auto* te=v->getTE(U8(i));
+            if (f.mNumVertices<3 || !f.mExtents || !te || !faceVisible(*te)) continue;
+            for (int k=0;k<3;++k) box[k]=std::max(box[k],f.mExtents[1][k]-f.mExtents[0][k]);
+        }
+        if (const auto* binding=v->getSkinInfo())
+        {
+            // The inverse bind matrix undoes the units of the creator's tool.
+            const auto length=[](const LLMatrix4a& m,int k) { return m.mMatrix[k].getLength3().getF32(); };
+            const float unit=binding->mInvBindMatrix.empty() ? 1.f : length(binding->mInvBindMatrix[0],0);
+            for (int k=0;k<3;++k) axes[k]=unit*length(binding->mBindShapeMatrix,k);
+        }
+        else std::copy_n(v->getScale().mV,3,axes.begin());
+        worn.push_back({v,root,wornSize(box,axes),U32(worn.size())});
     }
 
     bool fallback(LLVOAvatar& avatar)
@@ -402,6 +432,7 @@ public:
         ++frame;
         stats={};
         fitted.begin();
+        crowd.begin();
         work=0;
         positions.clear();
         indices.clear();
@@ -413,6 +444,7 @@ public:
         cache.clear();
         classic.clear();
         fitted.clear();
+        crowd.clear();
         begin();
         Positions{}.swap(positions);
         Indices{}.swap(indices);
@@ -423,8 +455,8 @@ public:
         if (!on_main_thread() || avatar.isDead() || avatar.isUIAvatar() || work>=1024) return false;
         const auto start=indices.size();
         own=avatar.isSelf() && !avatar.isControlAvatar();
-        auto body=avatar.isControlAvatar() ? BodyVisibility{} : BodyVisibility::read(avatar);
-        if (!own && !avatar.isControlAvatar()) body=crowdBody(avatar,body);
+        wearer=!avatar.isControlAvatar();
+        const auto body=wearer ? BodyVisibility::read(avatar) : BodyVisibility{};
         ++work;
         if (work<=avatarLimit)
         {
@@ -443,8 +475,9 @@ public:
                     ++stats.fitted;
                     stats.fittedTriangles+=U32((indices.size()-start)/3);
                 }
-                // The wearer: only a visible section whose reduction failed.
-                // Others: every section crowdBody() reports.
+                // Only substitute a visible section whose reduction failed.
+                // Others: every visible section. A system body that an alpha
+                // layer or Bakes on Mesh hides casts nothing for anyone.
                 // Worn meshes are independently eligible even if every
                 // system mesh is hidden or the skeleton cannot be read.
                 const auto sections=missing.sections();
@@ -456,11 +489,28 @@ public:
                     if (!point || point->getIsHUDAttachment()) continue;
                     for (const auto& root:point->mAttachedObjects)
                     {
-                        if (full()) break;
-                        linkset(avatar,root.get());
+                        if (!root || root->isDead()) continue;
+                        if (own)
+                        {
+                            if (full()) break;
+                            linkset(avatar,root.get());
+                            continue;
+                        }
+                        gather(root.get(),root.get());
+                        for (const auto& child:root->getChildren()) gather(child.get(),root.get());
                     }
-                    if (full()) { ++stats.deferred; break; }
+                    if (own && full()) { ++stats.deferred; break; }
                 }
+                // Others have a small budget each: the body and the large
+                // garments come first, whatever point they are worn on.
+                crowd.nextWearer();
+                largestFirst(worn);
+                for (const auto& piece:worn)
+                {
+                    if (full()) { ++stats.deferred; break; }
+                    volume(avatar,piece.object,piece.root);
+                }
+                worn.clear();
             }
         }
         else if (body.whole()) fallback(avatar);

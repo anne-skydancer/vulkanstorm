@@ -38,7 +38,7 @@ int main()
     root.worn = other.worn = true;
     child.parent = &root;
     assert(wornLampPart(&root, &root));
-    assert(!child.isAttachment() && wornLampPart(&child, &root)); // a linked shoe or garment
+    assert(!child.isAttachment() && wornLampPart(&child, &root)); // an unrigged linked part
     assert(!wornLampPart(&child, &other));
     assert(!wornLampPart<Object>(&child, nullptr) && !wornLampPart<Object>(nullptr, &root));
     for (auto flag : { &Object::dead, &Object::hud, &Object::animated })

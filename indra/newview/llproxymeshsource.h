@@ -99,8 +99,8 @@ inline bool jointWorld(LLJoint* joint, LLMatrix4a& result)
 
 inline bool unpackInfluences(const LLVector4a& packed, size_t sourceCount, Vertex& vertex)
 {
-    // Validate against the asset first. Both visible object-skin shaders
-    // clamp valid ordinals to the last GPU palette slot after taking fract.
+    // Validate against the asset first. The visible object-skin shader
+    // clamps valid ordinals to the last GPU palette slot after taking fract.
     // Rejecting such a lane here discards an entire fitted face or shell.
     constexpr float last = float(LL_MAX_JOINTS_PER_MESH_OBJECT - 1);
     const auto* lanes = packed.getF32ptr();
