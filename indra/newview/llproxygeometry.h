@@ -260,14 +260,14 @@ class Geometry
         return transforms[j].getF32ptr();
     }
 
-    void volume(LLVOAvatar& avatar,LLViewerObject* obj)
+    void volume(LLVOAvatar& avatar,LLViewerObject* obj,const LLViewerObject* root)
     {
         ++visited;
         auto* v=dynamic_cast<LLVOVolume*>(obj);
         if (!v || v->isDead() || v->isHUDAttachment() || v->mGLTFAsset ||
             v->isFlexibleFast() || v->isNoLOD() || !v->isMesh() ||
             (avatar.isControlAvatar() ? !v->isAnimatedObject() || v->getControlAvatar()!=&avatar :
-             !v->isAttachment() || v->isAnimatedObject())) return;
+             !wornLampPart<LLViewerObject>(v,root))) return;
         const auto* d=v->mDrawable.get();
         const auto* mesh=v->getVolume();
         const auto* binding=v->getSkinInfo();
@@ -276,13 +276,14 @@ class Geometry
             bool(d->isState(LLDrawable::RIGGED))!=bool(binding) ||
             (!binding && !v->isSkinInfoUnavaliable())) { ++stats.skipped; return; }
         const LLVOAvatar::MatrixPaletteCache* palette=nullptr;
+        const size_t sourceJoints=binding ? binding->mJointNames.size() : 1;
         size_t joints=1;
         const bool stable=own && !v->mIsLocalMesh && !mesh->isUnique();
         if (binding)
         {
             if (stable && binding->mMeshID!=mesh->getParams().getSculptID())
             { ++stats.skipped; return; }
-            joints=std::min<size_t>(binding->mJointNames.size(),transforms.size());
+            joints=std::min(sourceJoints,transforms.size());
             if (own && (!joints || binding->mInvBindMatrix.size()<joints))
             { ++stats.skipped; return; }
             const auto& current=avatar.mMatrixPaletteCache;
@@ -327,7 +328,7 @@ class Geometry
                     if (binding)
                     {
                         llproxymesh::Vertex input;
-                        if (!llproxymesh::mesh_source::unpackInfluences(f.mWeights[j],joints,input))
+                        if (!llproxymesh::mesh_source::unpackInfluences(f.mWeights[j],sourceJoints,input))
                             return false;
                         dst.joints=input.joints;
                         dst.weights=input.weights;
@@ -342,7 +343,7 @@ class Geometry
             const auto pose=[&](U16 j,Point& out) {
                 if (j>=f.mNumVertices) return false;
                 llproxymesh::Vertex input;
-                if (binding && !llproxymesh::mesh_source::unpackInfluences(f.mWeights[j],joints,input))
+                if (binding && !llproxymesh::mesh_source::unpackInfluences(f.mWeights[j],sourceJoints,input))
                     return false;
                 return skin(f.mPositions[j].getF32ptr(),input,matrix,out);
             };
@@ -357,11 +358,11 @@ class Geometry
     void linkset(LLVOAvatar& avatar,LLViewerObject* root)
     {
         if (!root || root->isDead()) return;
-        volume(avatar,root);
+        volume(avatar,root,root);
         for (const auto& child:root->getChildren())
         {
             if (full()) break;
-            volume(avatar,child.get());
+            volume(avatar,child.get(),root);
         }
     }
 

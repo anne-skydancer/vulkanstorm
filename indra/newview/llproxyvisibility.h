@@ -67,6 +67,18 @@ struct BodyVisibility
     }
 };
 
+// The attachment point enumerates the root for the current wearer.
+// Child prim state can be zero. Confirm membership in this very linkset
+// so a detach or reparent cannot make two wearers submit the same mesh.
+template<class Object>
+bool wornLampPart(const Object* object,const Object* attachment)
+{
+    return object && attachment && !object->isDead() && !attachment->isDead() &&
+        object->getRootEdit()==attachment && attachment->isAttachment() &&
+        !attachment->isHUDAttachment() && !attachment->isAnimatedObject() &&
+        !object->isHUDAttachment() && !object->isAnimatedObject();
+}
+
 template<class Avatar>
 bool wearsRiggedMesh(const Avatar& avatar)
 {

@@ -97,8 +97,12 @@ inline bool jointWorld(LLJoint* joint, LLMatrix4a& result)
     return true;
 }
 
-inline bool unpackInfluences(const LLVector4a& packed, size_t count, Vertex& vertex)
+inline bool unpackInfluences(const LLVector4a& packed, size_t sourceCount, Vertex& vertex)
 {
+    // Validate against the asset first. Both visible object-skin shaders
+    // clamp valid ordinals to the last GPU palette slot after taking fract.
+    // Rejecting such a lane here discards an entire fitted face or shell.
+    constexpr float last = float(LL_MAX_JOINTS_PER_MESH_OBJECT - 1);
     const auto* lanes = packed.getF32ptr();
     float total = 0.f;
     for (size_t j=0; j<4; ++j)
@@ -106,8 +110,8 @@ inline bool unpackInfluences(const LLVector4a& packed, size_t count, Vertex& ver
         if (!meshFinite(lanes[j])) return false;
         const float index = std::floor(lanes[j]);
         const float weight = lanes[j]-index;
-        if (weight > 0.f && (index < 0.f || index >= static_cast<float>(count))) return false;
-        vertex.joints[j] = weight > 0.f ? static_cast<Word>(index) : 0u;
+        if (weight > 0.f && (index < 0.f || index >= static_cast<float>(sourceCount))) return false;
+        vertex.joints[j] = weight > 0.f ? static_cast<Word>(std::min(index, last)) : 0u;
         vertex.weights[j] = weight;
         total += weight;
     }
