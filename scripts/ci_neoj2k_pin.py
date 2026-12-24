@@ -12,8 +12,7 @@ that cannot work.
 
 Prints `ready=true` or `ready=false`; with --output also appends it to $GITHUB_OUTPUT; with --require exits 1 when it
 is false. Exits 1 when an entry is
-missing or inconsistent: a real version with a placeholder hash, a placeholder version with a real hash, or the two
-files disagreeing.
+missing or inconsistent: a real version with a placeholder hash, or a placeholder version with a real hash.
 """
 import os
 import pathlib

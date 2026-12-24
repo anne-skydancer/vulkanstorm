@@ -14,6 +14,24 @@ image ubuntu:24.04@sha256:541f4bc68ba6724c7bbf055e3f8e9fd1be134f690a5521a22e7904
 snapshot 20261220T000000Z
 # The GCC major whose C++ headers and runtime the sysroot carries (Ubuntu 24.04's own).
 gcc 14
+# The runtime libraries the viewer links at run time (smoke_ldd.sh installs only these, without
+# Recommends and without the -dev packages above).
+runtime libgl1
+runtime libglu1-mesa
+runtime libpulse0
+runtime libfontconfig1
+runtime libfreetype6
+runtime libssl3
+runtime libxinerama1
+runtime libxrandr2
+runtime libx11-6
+runtime libxext6
+runtime libxrender1
+runtime libxcursor1
+runtime libxi6
+runtime libsm6
+runtime libice6
+runtime libstdc++6
 # The C and C++ runtime headers and libraries.
 package libc6-dev
 package libstdc++-14-dev

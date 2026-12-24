@@ -142,7 +142,7 @@ runs:
         echo "PKG_CONFIG_LIBDIR=$root/usr/lib/x86_64-linux-gnu/pkgconfig:$root/usr/share/pkgconfig:$root/usr/lib/pkgconfig" >> "$GITHUB_ENV"
         {
           echo "### Ubuntu 24.04 sysroot"
-          echo "$(wc -l < "$root/SYSROOT-MANIFEST.txt") packages, snapshot $(awk '$1 == "snapshot" { print $2 }' scripts/ci/linux-sysroot/packages.txt); the list is in the build evidence."
+          echo "$(wc -l < "$root/SYSROOT-MANIFEST.txt") packages, snapshot $(awk '$1 == "snapshot" { print $2 }' scripts/ci/linux-sysroot/packages.txt); the list is the linux-sysroot-manifest artifact."
         } >> "$GITHUB_STEP_SUMMARY"
         # The limits must be what the sysroot itself provides.
         bash scripts/ci/linux-sysroot/check_sysroot_floor.sh "$root" "$MAX_GLIBC" "$MAX_GLIBCXX" "$MAX_CXXABI"
@@ -168,13 +168,22 @@ runs:
         "$probe/probe_c"
         bash scripts/ci_report_glibc.sh "$probe"
         bash scripts/ci/linux-sysroot/check_host_leaks.sh "$VKSTORM_SYSROOT" "$probe" "$CC"
-        # The guard must also fail when it should: a dependency file that names a runner header.
-        mkdir -p "$probe/contaminated/CMakeFiles/x.dir"
-        printf 'x.o: /usr/include/stdio.h \\\n /usr/include/c++/14/string\n' > "$probe/contaminated/CMakeFiles/x.dir/x.o.d"
-        if bash scripts/ci/linux-sysroot/check_host_leaks.sh "$VKSTORM_SYSROOT" "$probe/contaminated" "$CC" 2>/dev/null; then
-          echo "::error::the host-leak guard did not fail on a contaminated dependency file"
+        # The guard must also fail when it should, in each of its three sections: exit code 1 and
+        # the leak named (a wrong argument or a missing tool must not pass as "fails as it should").
+        bad="$probe/contaminated"
+        mkdir -p "$bad/CMakeFiles/x.dir"
+        printf 'x.o: /usr/include/stdio.h \\\n /usr/include/c++/14/string\n' > "$bad/CMakeFiles/x.dir/x.o.d"
+        printf '%s\n' '/usr/bin/g++-14 -L/usr/lib/x86_64-linux-gnu x.o -o x /usr/lib/x86_64-linux-gnu/libc.so' > "$bad/CMakeFiles/x.dir/link.txt"
+        printf '%s\n' 'FOO_LIBRARY:FILEPATH=/usr/lib/x86_64-linux-gnu/libfoo.so' > "$bad/CMakeCache.txt"
+        status=0
+        out=$(bash scripts/ci/linux-sysroot/check_host_leaks.sh "$VKSTORM_SYSROOT" "$bad" "$CC" 2>&1) || status=$?
+        if [ "$status" != 1 ]; then
+          echo "::error::the host-leak guard exited $status, not 1, on a contaminated build: $out"
           exit 1
         fi
+        for leak in 'CMakeCache.txt: FOO_LIBRARY' 'x.o.d: /usr/include/stdio.h' 'link.txt: -L/usr/lib/x86_64-linux-gnu' 'link.txt: /usr/lib/x86_64-linux-gnu/libc.so'; do
+          grep -qF -- "$leak" <<<"$out" || { echo "::error::the host-leak guard did not report: $leak"; echo "$out"; exit 1; }
+        done
         echo "The host-leak guard fails on a contaminated build, as it must."
 
     - name: Checkout locally qualified build variables

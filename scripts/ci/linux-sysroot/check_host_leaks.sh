@@ -44,8 +44,7 @@ if [ -f "$build/CMakeCache.txt" ]; then
 fi
 
 # Dependency files: Makefile generators write one next to each object (<object>.d, every header
-# the compiler read) and one per link (link.d, every file the linker read). The compiler's own
-# header directories are allowed. (An empty find result is fine: a configure-only check has none.)
+# the compiler read). The compiler's own header directories are allowed. (An empty find result is fine: a configure-only check has none.)
 while IFS= read -r -d '' file; do
     tr -s ' \\\n' '\n\n\n' < "$file" | sed 's/:$//' | grep -E '^/(usr|lib|lib64)/' |
         grep -Ev "$allowed" | sed "s|^|$file: |" >> "$leaks" || true
