@@ -647,6 +647,8 @@ void LLVOCacheEntry::calcSceneContribution(const LLVector4a& camera_origin, bool
         else
         {
             mSceneContrib = 0.f; //out of draw distance, not to load
+            //no visible stamp: max_dist is only this pass's distance (the rear pass is short), so score again next pass
+            return;
         }
     }
 
