@@ -142,7 +142,6 @@ public:
     LLRegionDetails mRegionDetails;
 
     void setBalanceVisible(bool visible);
-    bool getBalanceVisible() const;
 
     LLPanelNearByMedia* getNearbyMediaPanel() { return mPanelNearByMedia; }
     bool getAudioStreamEnabled() const;

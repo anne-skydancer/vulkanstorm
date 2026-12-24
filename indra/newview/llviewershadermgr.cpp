@@ -30,18 +30,14 @@
 #include <boost/lexical_cast.hpp>
 
 #include "llfeaturemanager.h"
-#include "llproxyapi.h"
-#include "lllocalshadows.h"
 #include "llshadowmethod.h" // <Vulkanstorm/> shadow method
 #include "llviewershadermgr.h"
-#include "llslangscreen.inl"
-#include "llslanggbuffer.inl"
-#include "llslangroutes.h"
-#include "llpaletteshader.h"
-#include "llgeometrydevice.h"
-#if LL_HAS_GL46_DEVICE
-#include "llgl46entry.h"
-#endif
+#include "llcompositeapi.h"
+#include "llproxyapi.h"
+#include "../../experiments/llrender/proof/generated/proxy_caster.inl"
+#include "../../experiments/llrender/proof/generated/grid_plane.inl"
+#include "../../experiments/llrender/proof/generated/viewer_caster.inl"
+#include "lllocalshadows.h"
 #include "llshadowcascadefit.h" // <Vulkanstorm/> S2 constants
 
 // <FS> Vulkanstorm: shader source digest for the shader binary cache version
@@ -189,6 +185,10 @@ LLGLSLShader            gDeferredSkinnedTreeShadowProgram;
 LLGLSLShader            gDeferredAvatarProgram;
 LLGLSLShader            gDeferredAvatarAlphaProgram;
 LLGLSLShader            gDeferredLightProgram;
+// Unlinked, never bound. Keeps shared feature objects alive across the
+// optional point program's internal link retries, including a warm cache
+// where no previous source program necessarily holds those objects.
+static GLuint           sCompositePointDependencies = 0;
 LLGLSLShader            gDeferredMultiLightProgram[16];
 LLGLSLShader            gDeferredSpotLightProgram;
 LLGLSLShader            gDeferredMultiSpotLightProgram;
@@ -203,10 +203,14 @@ LLGLSLShader            gDeferredSkinnedShadowProgram;
 LLGLSLShader            gDeferredShadowCubeProgram;
 LLGLSLShader            gDeferredShadowAlphaMaskProgram;
 LLGLSLShader            gDeferredSkinnedShadowAlphaMaskProgram;
+LLGLSLShader            gDeferredShadowAlphaTransProgram;
+LLGLSLShader            gDeferredSkinnedShadowAlphaTransProgram;
 LLGLSLShader            gDeferredShadowGLTFAlphaMaskProgram;
 LLGLSLShader            gDeferredSkinnedShadowGLTFAlphaMaskProgram;
 LLGLSLShader            gDeferredShadowGLTFAlphaBlendProgram;
 LLGLSLShader            gDeferredSkinnedShadowGLTFAlphaBlendProgram;
+LLGLSLShader            gDeferredShadowGLTFAlphaTransProgram;
+LLGLSLShader            gDeferredSkinnedShadowGLTFAlphaTransProgram;
 LLGLSLShader            gDeferredShadowFullbrightAlphaMaskProgram;
 LLGLSLShader            gDeferredSkinnedShadowFullbrightAlphaMaskProgram;
 LLGLSLShader            gDeferredAvatarShadowProgram;
@@ -241,6 +245,8 @@ LLGLSLShader            gExposureProgram;
 LLGLSLShader            gExposureProgramNoFade;
 LLGLSLShader            gLuminanceProgram;
 LLGLSLShader            gCloudShadowMapProgram; // <Vulkanstorm/> stage L2
+LLGLSLShader            gAtmosphereTableProgram[ATMOSPHERE_TABLE_PASSES]; // <Vulkanstorm/> stage AT2-1
+LLGLSLShader            gSkyFilterProgram[SKY_FILTER_PASSES]; // <Vulkanstorm/> stage AT2-1
 // <Vulkanstorm> stage L7: the volumetric clouds
 LLGLSLShader            gCloudsVolWeatherProgram;
 LLGLSLShader            gCloudsVolTraceProgram;
@@ -291,162 +297,8 @@ LLGLSLShader            gDeferredPBRTerrainProgram[TERRAIN_PAINT_TYPE_COUNT];
 LLGLSLShader            gGLTFPBRMetallicRoughnessProgram;
 
 
-#if LL_HAS_GL46_DEVICE
-static void allowDisplayPalette(LLGLSLShader& shader)
-{
-    // The permutation selects both the linked helper and the binary key.
-    // Stochastic variants copy it from their rigged forward program.
-    if (LLShaderMgr::instance()->mVertexShaderObjects.count(llgeometry::pose::helper))
-        shader.addPermutation("LL_POSE_RING_V1", "1");
-}
-#endif
-
-// Called once per linked program (including cached binaries), never per draw.
-// Static and rigged programs keep their own vertex and palette definitions.
-static bool validateSurface(LLGLSLShader& shader, const llgbuffer::Layout& layout, bool emissive)
-{
-    const GLuint program = shader.mProgramObject;
-    if (!program || shader.getAttribLocation(LLVertexBuffer::TYPE_VERTEX) != 0)
-    {
-        return false;
-    }
-    const char* targets[] = { "gbuffer_diffuse", "gbuffer_specular", "gbuffer_normal", "gbuffer_emissive" };
-    for (S32 i = 0; i < 4; ++i)
-    {
-        if (glGetFragDataLocation(program, targets[i]) != (i == 3 && !emissive ? -1 : i))
-        {
-            return false;
-        }
-    }
-    for (const char* name : layout.parameters)
-    {
-        if (name && glGetUniformLocation(program, name) < 0)
-        {
-            return false;
-        }
-    }
-
-    // LLGLSLShader remaps named samplers after linking. Diffuse must
-    // remain on channel zero. Indexed batches bind four slots directly.
-    const S32 roles[] = { LLShaderMgr::DIFFUSE_MAP, LLShaderMgr::BUMP_MAP,
-                          LLShaderMgr::SPECULAR_MAP, LLShaderMgr::EMISSIVE_MAP };
-    const char* indexed[] = { "tex0", "tex1", "tex2", "tex3" };
-    U32 used = 0;
-    for (S32 i = 0; i < 4; ++i)
-    {
-        if (layout.maps && !(layout.maps & (1u << i))) continue;
-        const GLint location = layout.maps ? shader.getUniformLocation(roles[i]) :
-                                            glGetUniformLocation(program, indexed[i]);
-        if (location < 0) return false;
-        GLint unit = -1;
-        glGetUniformiv(program, location, &unit);
-        if (unit < 0 || unit >= 4 || (used & (1u << unit)) || (i == 0 && unit != 0) ||
-            unit != (layout.maps ? shader.getTextureChannel(roles[i]) : i))
-        {
-            return false;
-        }
-        used |= 1u << unit;
-    }
-    return true;
-}
-
-// Validate the real linked interface on both cold links and binary reloads.
-// The pose buffer path must also retain its uniform fallback when the
-// current display runs out of palette space.
-static bool validateWorldVertex(LLGLSLShader& shader, bool rigged, bool emissive)
-{
-    const GLuint program = shader.mProgramObject;
-    const U32 inputs[] = { LLVertexBuffer::TYPE_NORMAL, LLVertexBuffer::TYPE_TEXCOORD0,
-                           LLVertexBuffer::TYPE_COLOR, LLVertexBuffer::TYPE_TANGENT };
-    for (U32 input : inputs)
-    {
-        if (shader.getAttribLocation(input) != static_cast<GLint>(input)) return false;
-    }
-
-    const char* matrices[] = { "modelview_matrix", "projection_matrix", "texture_matrix0",
-                               "texture_base_color_transform[0]", "texture_normal_transform[0]",
-                               "texture_metallic_roughness_transform[0]" };
-    for (const char* name : matrices)
-    {
-        if (glGetUniformLocation(program, name) < 0) return false;
-    }
-    if (emissive && glGetUniformLocation(program, "texture_emissive_transform[0]") < 0) return false;
-    if (!rigged) return glGetUniformLocation(program, "normal_matrix") >= 0;
-    return shader.getAttribLocation(LLVertexBuffer::TYPE_WEIGHT4) == LLVertexBuffer::TYPE_WEIGHT4 &&
-           glGetUniformLocation(program, "matrixPalette[0]") >= 0 &&
-           (!shader.mDefines.count("LL_POSE_RING_V1") || glGetUniformLocation(program, "displayPose") >= 0);
-}
-
-static bool loadWorldVertex(LLGLSLShader& shader, const llgbuffer::Layout& layout, bool emissive)
-{
-    const bool rigged = shader.mFeatures.hasObjectSkinning;
-    if (shader.mShaderFiles[0].first != "deferred/pbropaqueV.glsl" ||
-        shader.mDefines.count("IS_HUD") || rigged != (shader.mDefines.count("HAS_SKIN") != 0))
-    {
-        return false;
-    }
-
-    const S32 level = shader.mShaderLevel;
-    const auto features = shader.mFeatures;
-    const auto defines = shader.mDefines;
-    const auto original = shader.mShaderFiles[0].first;
-    const char* vertex = rigged ? "slang/world/pbrRigged.glsl" : "slang/world/pbrStatic.glsl";
-    shader.mShaderFiles[0].first = vertex;
-    if (shader.createShader() && shader.mShaderLevel == level &&
-        validateSurface(shader, layout, emissive) && validateWorldVertex(shader, rigged, emissive))
-    {
-        LL_INFOS("ShaderLoading") << shader.mName << " loaded G-buffer " << layout.fragment
-                                  << " with " << vertex << LL_ENDL;
-        return true;
-    }
-
-    // createShader may have retried a lower class or removed the pose
-    // permutation. Retry the previously admitted vertex/fragment pair
-    // with its own binary key before considering a fragment fallback.
-    shader.mShaderFiles[0].first = original;
-    shader.mShaderLevel = level;
-    shader.mFeatures = features;
-    shader.mDefines = defines;
-    LL_WARNS("Shader") << vertex << " unavailable for G-buffer, restoring " << original << LL_ENDL;
-    return false;
-}
-
-static bool loadSurface(LLGLSLShader& shader, const llgbuffer::Program& surface)
-{
-    const bool emissive = shader.mDefines.count("HAS_EMISSIVE") != 0;
-    const auto& layout = emissive ? surface.emissive : surface.base;
-    if (layout.fragment && LLRender::sGLCoreProfile && gGLManager.mGLVersion >= 4.6f &&
-        shader.mFeatures.mIndexedTextureChannels == (layout.maps ? 0 : 4) &&
-        shader.mShaderFiles.size() == 2 && shader.mShaderFiles[0].second == GL_VERTEX_SHADER &&
-        shader.mShaderFiles[1].second == GL_FRAGMENT_SHADER)
-    {
-        const S32 level = shader.mShaderLevel;
-        const auto features = shader.mFeatures;
-        const std::string original = shader.mShaderFiles[1].first;
-        shader.mShaderFiles[1].first = layout.fragment;
-        if (&surface == &llgbuffer::pbr && loadWorldVertex(shader, layout, emissive))
-        {
-            return true;
-        }
-        if (shader.createShader() && shader.mShaderLevel == level && validateSurface(shader, layout, emissive))
-        {
-            LL_INFOS("ShaderLoading") << shader.mName << " loaded G-buffer " << layout.fragment << LL_ENDL;
-            return true;
-        }
-
-        // A failed createShader can exhaust lower classes. The original
-        // material fragment must restart at its real class, above the stub.
-        shader.mShaderLevel = level;
-        shader.mFeatures = features;
-        shader.mShaderFiles[1].first = original;
-        LL_WARNS("Shader") << layout.fragment << " unavailable for G-buffer, restoring " << original << LL_ENDL;
-    }
-    return shader.createShader();
-}
-
 //helper for making a rigged variant of a given shader
-static bool make_rigged_variant(LLGLSLShader& shader, LLGLSLShader& riggedShader,
-                                const llgbuffer::Program* surface = nullptr)
+static bool make_rigged_variant(LLGLSLShader& shader, LLGLSLShader& riggedShader)
 {
     riggedShader.mName = llformat("Skinned %s", shader.mName.c_str());
     riggedShader.mFeatures = shader.mFeatures;
@@ -454,18 +306,12 @@ static bool make_rigged_variant(LLGLSLShader& shader, LLGLSLShader& riggedShader
     riggedShader.mDefines = shader.mDefines;    // NOTE: Must come before addPermutation
 
     riggedShader.addPermutation("HAS_SKIN", "1");
-#if LL_HAS_GL46_DEVICE
-    if (&riggedShader == &gDeferredSkinnedPBROpaqueProgram ||
-        &riggedShader == &gDeferredSkinnedPBRAlphaProgram ||
-        &riggedShader == &gDeferredSkinnedFullbrightAlphaMaskAlphaProgram)
-        allowDisplayPalette(riggedShader);
-#endif
     riggedShader.mShaderFiles = shader.mShaderFiles;
     riggedShader.mShaderLevel = shader.mShaderLevel;
     riggedShader.mShaderGroup = shader.mShaderGroup;
 
     shader.mRiggedVariant = &riggedShader;
-    return surface ? loadSurface(riggedShader, *surface) : riggedShader.createShader();
+    return riggedShader.createShader();
 }
 
 // <Vulkanstorm> stochastic transparency: the alpha programs' variants need gl_SampleMask and
@@ -497,9 +343,9 @@ static bool stochastic_transparency_shaders()
 }
 
 // The alpha-only variant of an alpha program (ALPHA_STOCHASTIC: the shader returns once its
-// alpha is known). A variant that fails to build leaves the method not ready (the plain alpha
-// pass runs until the shaders build) and never leaves the viewer without its shaders (the error
-// is logged, and the next shader reload tries again).
+// alpha is known). A variant that fails to build leaves the method not ready (the blended faces
+// are not drawn, never another method) and never the viewer without its shaders (the error is
+// logged, and the next shader reload tries again).
 // Returns false only when a variant was due and did not build; true when it was built or is not due
 // (an unsupported device, or the helper objects missing, which loadBasicShaders logged).
 static bool make_stochastic_variant(LLGLSLShader& shader, LLGLSLShader& variant)
@@ -545,7 +391,6 @@ static void sync_stochastic_variant(LLGLSLShader& shader)
 
 static void unload_stochastic_shaders()
 {
-    gPipeline.mAlphaSTMotion.unloadShaders();
     gShadowStochasticResolveProgram.unload();
     gShadowStochasticComposeProgram.unload();
     gAlphaStochasticShadersReady = false;
@@ -561,14 +406,6 @@ static void unload_stochastic_shaders()
     for (U32 i = 0; i < LLMaterial::SHADER_COUNT*2; ++i)
     {
         gDeferredMaterialStochasticProgram[i].unload();
-        gDeferredMaterialProgram[i].mStochasticVariant = nullptr;
-    }
-    for (LLGLSLShader* base : { &gDeferredAlphaProgram, &gDeferredSkinnedAlphaProgram,
-                                &gDeferredFullbrightAlphaMaskAlphaProgram,
-                                &gDeferredSkinnedFullbrightAlphaMaskAlphaProgram,
-                                &gDeferredPBRAlphaProgram, &gDeferredSkinnedPBRAlphaProgram })
-    {
-        base->mStochasticVariant = nullptr;
     }
     for (LLGLSLShader& shader : gGLTFAlphaStochasticProgram)
     {
@@ -597,87 +434,80 @@ static bool use_projector_shadow_pool()
 
 namespace
 {
-    bool sLampShadersReady = false;
-    bool sLocalCastersReady = false;
-    bool sPacketLampsReady = false;
-    bool sTransmissionReady = false;
+constexpr char proxyKey[]="deferred/proxyShadow.frag";
 
-    bool canLoadLampShaders()
-    {
-#if LL_HAS_GL46_DEVICE
-        if (use_projector_shadow_pool() && gGLManager.mGLVersion >= 4.59f)
-        {
-            if (!LL_GL46_ENTRY(glProgramUniform1f) || !LL_GL46_ENTRY(glProgramUniform1i) ||
-                !LL_GL46_ENTRY(glGetUniformiv) || !LL_GL46_ENTRY(glGetInternalformativ)) return false;
-            // Device admission covers the shared geometry calls. Check the
-            // additional proxy storage, target and resolve functions here,
-            // with the display context current, before building this family.
-            if (!LL_GL46_ENTRY(glNamedBufferData) || !LL_GL46_ENTRY(glNamedBufferSubData) ||
-                !LL_GL46_ENTRY(glVertexArrayVertexBuffer) || !LL_GL46_ENTRY(glCreateTextures) ||
-                !LL_GL46_ENTRY(glTextureStorage3DMultisample) || !LL_GL46_ENTRY(glTextureStorage3D) ||
-                !LL_GL46_ENTRY(glTextureParameteri) || !LL_GL46_ENTRY(glGetTextureSubImage) ||
-                !LL_GL46_ENTRY(glBindTextureUnit) || !LL_GL46_ENTRY(glCreateFramebuffers) ||
-                !LL_GL46_ENTRY(glNamedFramebufferTextureLayer) || !LL_GL46_ENTRY(glNamedFramebufferDrawBuffer) ||
-                !LL_GL46_ENTRY(glNamedFramebufferReadBuffer) || !LL_GL46_ENTRY(glCheckNamedFramebufferStatus) ||
-                !LL_GL46_ENTRY(glProgramUniform4iv) || !LL_GL46_ENTRY(glProgramUniform4fv) ||
-                !LL_GL46_ENTRY(glMultiDrawElements)) return false;
-            GLint units = 0, samples = 0;
-            glGetIntegerv(GL_MAX_TEXTURE_IMAGE_UNITS, &units);
-            glGetIntegerv(GL_MAX_DEPTH_TEXTURE_SAMPLES, &samples);
-            return units >= 24 && samples >= 8;
-        }
-#endif
-        return false;
-    }
-
-    bool canLoadPacketLamps()
-    {
-        if (!canLoadLampShaders() || !LLRender::sGLCoreProfile) return false;
-#if LL_HAS_GL46_DEVICE
-        if (!LL_GL46_ENTRY(glProgramUniform3f) || !LL_GL46_ENTRY(glProgramUniform4fv) ||
-            !LL_GL46_ENTRY(glDrawArraysInstanced)) return false;
-#endif
-        GLint vs = 0, fs = 0, blocks = 0;
-        glGetIntegerv(GL_MAX_VERTEX_UNIFORM_COMPONENTS, &vs);
-        glGetIntegerv(GL_MAX_FRAGMENT_UNIFORM_COMPONENTS, &fs);
-        glGetIntegerv(GL_MAX_FRAGMENT_SHADER_STORAGE_BLOCKS, &blocks);
-        return vs >= 2048 && fs >= 2048 && blocks > 0;
-    }
-
-    bool validateLamp(const LLGLSLShader& lamp, bool packets)
-    {
-        const GLuint program = lamp.mProgramObject;
-        if (!program || lamp.mActiveTextureChannels > 23) return false;
-        if (packets)
-        {
-            const GLint map = glGetUniformLocation(program, "proxyMap_0");
-            if (map < 0 || glGetUniformLocation(program, "lampData[0]") < 0 ||
-                glGetUniformLocation(program, "proj_shadow_atlas") < 0) return false;
-            GLint unit = -1;
-            glGetUniformiv(program, map, &unit);
-            return unit == 23;
-        }
-        for (const char* name : {"proxyBounds[0]", "proxyBounds[5]", "proj_shadow_cells[0]",
-                                 "proj_shadow_matrix", "proj_shadow_atlas"})
-        {
-            if (glGetUniformLocation(program, name) < 0) return false;
-        }
-        const GLint map = glGetUniformLocation(program, "proxyMap_0");
-        const GLint range = glGetUniformLocation(program, "proxyFar");
-        const GLint index = glGetUniformLocation(program, "proj_shadow_idx");
-        if (map < 0 || range < 0 || index < 0) return false;
-        GLint unit = -1;
-        glGetUniformiv(program, map, &unit);
-        if (unit != 23) return false;
-        glProgramUniform1f(program, range, 0.f);
-        glProgramUniform1i(program, index, -1);
-        return true;
-    }
+bool gridReceiver()
+{
+    if (!llproxy::enabled()) return false;
+    const auto& file=gDirUtilp->getExecutableFilename();
+    return file=="vulkanstorm-grid.exe" || file=="vulkanstorm-resident.exe";
 }
 
-bool llproxy::shadersReady() { return sLampShadersReady; }
-bool llproxy::packetsReady() { return sPacketLampsReady; }
-bool llproxy::transmissionReady() { return sTransmissionReady; }
+// Specialise a private shader object. The shared util and on-disk files
+// remain identical for every other program, including the sun and Legacy.
+GLuint proxyFragment(GLuint base)
+{
+    using namespace llproxy::source;
+    GLint length=0;
+    glGetShaderiv(base,GL_SHADER_SOURCE_LENGTH,&length);
+    if (length<=1) return 0;
+    std::string src(length,'\0');
+    glGetShaderSource(base,length,&length,src.data());
+    src.resize(length);
+    auto add=[&](const char* needle,const char* text) {
+        const auto at=src.find(needle);
+        if (at==std::string::npos || src.find(needle,at+1)!=std::string::npos) return false;
+        src.insert(at,text);
+        return true;
+    };
+    if (!add(declarationsAt,declarations) || !add(cubeAt,cube) ||
+        !add(narrowAt,llproxy::source::narrow)) return 0;
+    if (gridReceiver())
+    {
+        for (const auto& edit : llproxy::grid::edits)
+        {
+            const auto at=src.find(edit.match);
+            if (at==std::string::npos || src.find(edit.match,at+1)!=std::string::npos) return 0;
+            src.replace(at,std::char_traits<char>::length(edit.match),edit.replacement);
+        }
+    }
+    GLuint object=glCreateShader(GL_FRAGMENT_SHADER);
+    const char* text=src.c_str();
+    glShaderSource(object,1,&text,nullptr);
+    glCompileShader(object);
+    GLint compiled=0;
+    glGetShaderiv(object,GL_COMPILE_STATUS,&compiled);
+    if (compiled) return object;
+    char reason[2048]{};
+    glGetShaderInfoLog(object,sizeof(reason),nullptr,reason);
+    LL_WARNS("Shader") << "ProxyReceiverV1 compile failed " << reason << LL_ENDL;
+    glDeleteShader(object);
+    return 0;
+}
+
+template<typename Objects>
+bool createLamp(LLGLSLShader& light,Objects& objects)
+{
+    if (!use_projector_shadow_pool() || !llproxy::enabled()) return light.createShader();
+    if (!objects.count(proxyKey)) return false;
+    light.addPermutation(std::string("PROXY_LAMP_")+llproxy::source::version,"1");
+    if (gridReceiver()) light.addPermutation(std::string("GRID_PLANE_")+llproxy::grid::version,"1");
+    std::swap(objects.at(STOCHASTIC_SHADOW_UTIL),objects.at(proxyKey));
+    const bool success=light.createShader();
+    std::swap(objects.at(STOCHASTIC_SHADOW_UTIL),objects.at(proxyKey));
+    if (!success || light.mActiveTextureChannels>23) return false;
+    const GLuint p=light.mProgramObject;
+    const GLint sampler=glGetUniformLocation(p,"proxyMap_0");
+    const GLint range=glGetUniformLocation(p,"proxyFar");
+    if (sampler<0 || range<0 || glGetUniformLocation(p,"proxyBounds[0]")<0) return false;
+    glProgramUniform1i(p,sampler,23);
+    glProgramUniform1f(p,range,0.f);
+    LL_INFOS("Shader") << "ProxyReceiverV1 ready " << light.mName << LL_ENDL;
+    if (gridReceiver()) LL_INFOS("Shader") << "GridPlaneV1 ready " << light.mName
+        << " " << llproxy::grid::version << LL_ENDL;
+    return true;
+}
+}
 // </Vulkanstorm>
 
 static void add_common_permutations(LLGLSLShader* shader)
@@ -707,11 +537,6 @@ static bool make_gltf_variant(LLGLSLShader& shader, LLGLSLShader& variant, LLGLS
     // so the block is max_nodes * 48 bytes (<= the uniform block limit), the size
     // LLSkinningUtil::getMaxGLTFJointCount() uploads
     variant.addPermutation("MAX_NODES_PER_GLTF_OBJECT", std::to_string(max_nodes * 3));
-
-    // Native glTF assets use their node-aware vertex stage even in the
-    // fixed shadow pass. Both UV layouts must write the clip distance.
-    if (!alpha_blend && !unlit && canLoadLampShaders())
-        variant.addPermutation("LL_LAMP_CLIP_V1", "1");
 
     U32 material_size = 16 * 12;
     U32 max_materials = gGLManager.mMaxUniformBlockSize / material_size;
@@ -1074,6 +899,9 @@ void LLViewerShaderMgr::setShaders()
 
     reentrance = true;
 
+    // Make sure the compiled shader map is cleared before we recompile shaders.
+    deleteShaderObjects(); // <Vulkanstorm/> delete what the maps hold before forgetting it (a warm binary cache leaked about 25 per reload)
+
     initAttribsAndUniforms();
     gPipeline.releaseGLBuffers();
 
@@ -1139,7 +967,6 @@ void LLViewerShaderMgr::setShaders()
 
         LLError::ELevel lvl = LLError::getDefaultLevel();
         LLError::setDefaultLevel(LLError::LEVEL_DEBUG);
-        deleteShaderObjects(); // Release the partial set before the diagnostic retry.
         loadBasicShaders();
         LLError::setDefaultLevel(lvl);
         gGLManager.printGLInfoString();
@@ -1238,13 +1065,12 @@ void LLViewerShaderMgr::setShaders()
 
 void LLViewerShaderMgr::unloadShaders()
 {
-    gPipeline.mAlphaSTMotion.unloadShaders();
-    // Release all preloaded helpers on reload and GL teardown, including
-    // helpers that a warm binary cache never attached to a program.
-    deleteShaderObjects();
-    sPacketLampsReady = sTransmissionReady = false;
-    sLampShadersReady = false;
-    sLocalCastersReady = false;
+    llcomposite::activate(0);
+    if (sCompositePointDependencies)
+    {
+        glDeleteProgram(sCompositePointDependencies);
+        sCompositePointDependencies = 0;
+    }
     while (!LLGLSLShader::sInstances.empty())
     {
         LLGLSLShader* shader = *(LLGLSLShader::sInstances.begin());
@@ -1379,26 +1205,6 @@ std::string LLViewerShaderMgr::loadBasicShaders()
 
     LLGLSLShader::sGlobalDefines = attribs;
 
-    // Load the generated companion immediately after the reference, with
-    // the exact same class, defines, texture count and shader stage. The
-    // program using a library can have a different class. Two receiver
-    // variants can also share the same source, but never the same key.
-    const auto loadCompanion = [&](const std::string& source, const std::string& key, S32 level,
-                                   GLenum type, std::map<std::string, std::string>& options, S32 channels)
-    {
-        if (!LLRender::sGLCoreProfile || gGLManager.mGLVersion < 4.59f) return;
-        const char* path = llslang::find(llslang::helpers, source, level);
-        if (!path) path = llslang::find(llslang::stages, source, level);
-        if (!path) return;
-        auto& objects = type == GL_VERTEX_SHADER ? mVertexShaderObjects : mFragmentShaderObjects;
-        const std::string companion = llslang::libraryKey(key);
-        if (objects.count(companion)) return;
-        auto defines = options;
-        const GLuint object = loadShaderFile(path, level, type, &defines, channels, ObjectUse::ProgramStage);
-        if (object) objects.emplace(companion, object);
-        else LL_WARNS("Shader") << "Unavailable Slang helper " << path << LL_ENDL;
-    };
-
     // We no longer have to bind the shaders to global glhandles, they are automatically added to a map now.
     for (U32 i = 0; i < shaders.size(); i++)
     {
@@ -1408,27 +1214,7 @@ std::string LLViewerShaderMgr::loadBasicShaders()
             LL_WARNS("Shader") << "Failed to load basic vertex shader " << i << ": " << shaders[i].first << LL_ENDL;
             return shaders[i].first;
         }
-        loadCompanion(shaders[i].first, shaders[i].first, shaders[i].second, GL_VERTEX_SHADER, attribs, -1);
     }
-
-#if LL_HAS_GL46_DEVICE
-    // Shader setup can precede geometry-device admission. A program with
-    // this helper still uses its ordinary uniform until a live display
-    // supplies a valid range. Never replace the shared original object.
-    if (LLRender::sGLCoreProfile && llgeometry::supportsDisplayPalette())
-    {
-        auto options = attribs;
-        options["LL_POSE_RING_V1"] = "1";
-        S32 level = 1;
-        // The ring is optional. Its uniform-only fallback is the ordinary
-        // skin library already loaded above. Never patch GLSL at runtime.
-        const char* path = llslang::find(llslang::helpers, llgeometry::pose::helper, level);
-        const GLuint helper = path ? loadShaderFile(path, level, GL_VERTEX_SHADER,
-                                                    &options, -1, ObjectUse::ProgramStage) : 0;
-        if (helper) mVertexShaderObjects[llgeometry::pose::helper] = helper;
-        else LL_WARNS("Shader") << "Display palette unavailable, retaining uniform skinning" << LL_ENDL;
-    }
-#endif
 
     // Load the Basic Fragment Shaders at the appropriate level.
     // (in order of shader function call depth for reference purposes, deepest level first)
@@ -1474,14 +1260,13 @@ std::string LLViewerShaderMgr::loadBasicShaders()
             LL_WARNS("Shader") << "Failed to load fragment shader " << shaders[i].first << LL_ENDL;
             return shaders[i].first;
         }
-        loadCompanion(shaders[i].first, shaders[i].first, shaders[i].second, GL_FRAGMENT_SHADER,
-                      attribs, index_channels[i]);
     }
 
     // <Vulkanstorm> the stochastic engine's sampling and the transparency's coverage masks, attached
     // to the alpha programs' alpha-only variants (LLShaderMgr::attachShaderFeatures). Optional:
-    // without them the variants are not built, the method is not ready (logged) and the plain
-    // alpha pass runs until a shader reload builds them; the viewer starts either way. The engine's resolve object is the fragment resolve's: it is
+    // without them the variants are not built, the method is not ready (logged) and the blended
+    // faces are not drawn until a shader reload builds them (a broken shader set, never another
+    // method); the viewer starts either way. The engine's resolve object is the fragment resolve's: it is
     // attached to the transparency's temporal resolve and composite programs and to the Stochastic shadows' fragment resolve (whose compute resolve, kept for the Vulkan renderer, compiles its own objects).
     for (const std::string* helper : { &STOCH_SAMPLE_HELPER, &STOCH_RESOLVE_HELPER, &ALPHA_STOCHASTIC_HELPER })
     {
@@ -1499,7 +1284,6 @@ std::string LLViewerShaderMgr::loadBasicShaders()
                 LL_WARNS("Shader") << "Stochastic engine object " << *helper << " failed to build"
                                    << "; stochastic transparency does not run until it builds" << LL_ENDL;
             }
-            else loadCompanion(*helper, *helper, level, GL_FRAGMENT_SHADER, attribs, -1);
         }
     }
     // </Vulkanstorm>
@@ -1511,8 +1295,11 @@ std::string LLViewerShaderMgr::loadBasicShaders()
     // which takes the shading normal as the receiver plane and needs no getPosition). A session holds
     // one method's programs only, since a method change reloads every shader. Not built otherwise.
     mFragmentShaderObjects.erase(STOCHASTIC_SHADOW_UTIL);
-    mFragmentShaderObjects.erase(PROXY_LAMP_UTIL);
-    mFragmentShaderObjects.erase(PACKET_LAMP_UTIL);
+    mFragmentShaderObjects.erase("deferred/compositeShadow.frag");
+    mFragmentShaderObjects.erase(proxyKey);
+    if (llproxy::enabled() && LLShadowMethod::effective(gSavedSettings.getU32("RenderShadowMethod"),
+        LLStochasticEngine::usable())==LLShadowMethod::LEGACY)
+        LL_INFOS("Shader") << "ProxyCasterV1 bypass Legacy" << LL_ENDL;
     mFragmentShaderObjects.erase(STOCHASTIC_SHADOW_COMMON_KEY);
     mFragmentShaderObjects.erase(STOCHASTIC_SHADOW_COMMON_DEPTH_KEY);
     if (use_stochastic_shadows())
@@ -1539,24 +1326,21 @@ std::string LLViewerShaderMgr::loadBasicShaders()
         }
         mFragmentShaderObjects[STOCHASTIC_SHADOW_COMMON_DEPTH_KEY] = with_depth;
         mFragmentShaderObjects[STOCHASTIC_SHADOW_COMMON_KEY] = no_depth;
-        loadCompanion(util, STOCHASTIC_SHADOW_COMMON_DEPTH_KEY, level, GL_FRAGMENT_SHADER, depth_attribs, -1);
-        loadCompanion(util, STOCHASTIC_SHADOW_COMMON_KEY, level, GL_FRAGMENT_SHADER, no_depth_attribs, -1);
         if (loadShaderFile(STOCHASTIC_SHADOW_UTIL, level, GL_FRAGMENT_SHADER, &common_attribs, -1) == 0)
         {
             LL_WARNS("Shader") << "Failed to load fragment shader " << STOCHASTIC_SHADOW_UTIL << LL_ENDL;
             return STOCHASTIC_SHADOW_UTIL;
         }
-        loadCompanion(STOCHASTIC_SHADOW_UTIL, STOCHASTIC_SHADOW_UTIL, level, GL_FRAGMENT_SHADER, common_attribs, -1);
-        if (canLoadLampShaders() && !loadShaderFile(PROXY_LAMP_UTIL, level, GL_FRAGMENT_SHADER, &common_attribs, -1))
+        if (use_projector_shadow_pool() && llproxy::enabled())
         {
-            mFragmentShaderObjects.erase(PROXY_LAMP_UTIL);
-            LL_WARNS("Shader") << "Private lamp receiver unavailable, retaining standard lighting" << LL_ENDL;
+            const GLuint object=proxyFragment(mFragmentShaderObjects.at(STOCHASTIC_SHADOW_UTIL));
+            if (!object) return proxyKey;
+            mFragmentShaderObjects[proxyKey]=object;
         }
-        level = 1;
-        if (canLoadPacketLamps() && !loadShaderFile(PACKET_LAMP_UTIL, level, GL_FRAGMENT_SHADER, &common_attribs, -1))
+        if (llcomposite::enabled() &&
+            !loadShaderFile("deferred/compositeShadow.frag",level,GL_FRAGMENT_SHADER,&common_attribs,-1))
         {
-            mFragmentShaderObjects.erase(PACKET_LAMP_UTIL);
-            LL_WARNS("Shader") << "Packet receiver unavailable, retaining scalar lamps" << LL_ENDL;
+            LL_WARNS("Shader") << "Composite point variant unavailable, retaining detailed shadows" << LL_ENDL;
         }
     }
     // </Vulkanstorm>
@@ -1737,67 +1521,52 @@ bool LLViewerShaderMgr::loadShadersEffects()
 
 namespace
 {
-    // Keep fragment permutations and named bindings identical to the
-    // corresponding solar programs. Publish the entire set together.
+    enum class LampLayout { Solid, Tree, Mask, PBR };
+
+    // Keep the original fragment stages and their permutations, including
+    // both passes of translucent casters. Sharing one vertex expression
+    // keeps the solid and transmission depths equal for the LEQUAL pass.
     struct LampCaster
     {
-        LLGLSLShader& base;
-        const char* vertex;
+        LLGLSLShader& standard;
+        LampLayout layout;
         LLGLSLShader local;
     };
 
     LampCaster lampCasters[] = {
-        {gDeferredShadowProgram, "slang/lamp/localSolid.glsl", {}},
-        {gDeferredTreeShadowProgram, "slang/lamp/localTree.glsl", {}},
-        {gDeferredShadowAlphaMaskProgram, "slang/lamp/localMask.glsl", {}},
-        {gDeferredShadowFullbrightAlphaMaskProgram, "slang/lamp/localMask.glsl", {}},
-        {gDeferredShadowGLTFAlphaMaskProgram, "slang/lamp/localPBR.glsl", {}},
-        {gDeferredShadowGLTFAlphaBlendProgram, "slang/lamp/localPBR.glsl", {}}
+        {gDeferredShadowProgram, LampLayout::Solid, {}},
+        {gDeferredTreeShadowProgram, LampLayout::Tree, {}},
+        {gDeferredShadowAlphaMaskProgram, LampLayout::Mask, {}},
+        {gDeferredShadowFullbrightAlphaMaskProgram, LampLayout::Mask, {}},
+        {gDeferredShadowGLTFAlphaMaskProgram, LampLayout::PBR, {}},
+        {gDeferredShadowGLTFAlphaBlendProgram, LampLayout::PBR, {}},
+        {gDeferredShadowAlphaTransProgram, LampLayout::Mask, {}},
+        {gDeferredShadowGLTFAlphaTransProgram, LampLayout::PBR, {}}
     };
-
-    // Both variants use the exact same split position as the solid pass.
-    // Only PASS_ALPHA selects these. Creator masks remain on the old path.
-    LLGLSLShader tintPrograms[2];
-    GLint tintLocations[2] = {-1,-1};
-    bool loadTintCasters()
-    {
-        for (int pbr = 0; pbr != 2; ++pbr)
-        {
-            auto& base = pbr ? gDeferredShadowGLTFAlphaBlendProgram : gDeferredShadowAlphaMaskProgram;
-            auto& tint = tintPrograms[pbr];
-            tint.mName = "Lamp transmission " + base.mName;
-            tint.mFeatures = base.mFeatures;
-            tint.mShaderGroup = base.mShaderGroup;
-            tint.mShaderLevel = base.mShaderLevel;
-            tint.mDefines = base.mDefines;
-            tint.addPermutation("LL_LAMP_CLIP_V1", "1");
-            tint.mShaderFiles.clear();
-            tint.mShaderFiles.emplace_back(pbr ? "slang/lamp/localPBR.glsl" : "slang/lamp/localMask.glsl", GL_VERTEX_SHADER);
-            tint.mShaderFiles.emplace_back(pbr ? "deferred/tintPBRF.glsl" : "deferred/tintMaskF.glsl", GL_FRAGMENT_SHADER);
-            if (!tint.createShader()) return false;
-            tintLocations[pbr] = glGetUniformLocation(tint.mProgramObject, "tintFace");
-            if (tintLocations[pbr] < 0) return false;
-        }
-        return true;
-    }
 
     bool loadLampCasters()
     {
-        for (auto& [base, vertex, local] : lampCasters)
+        for (auto& [base, layout, local] : lampCasters)
         {
-            if (!base.isComplete() || base.mShaderFiles.empty() ||
-                base.mShaderFiles.front().second != GL_VERTEX_SHADER) return false;
+            if (!base.isComplete())
+            {
+                local.unload();
+                continue; // Optional transmittance programs.
+            }
             local.mName = "Static Local " + base.mName;
             local.mFeatures = base.mFeatures;
             local.mShaderGroup = base.mShaderGroup;
             local.mShaderLevel = base.mShaderLevel;
             local.mDefines = base.mDefines;
-            local.addPermutation("LL_LAMP_CLIP_V1", "1");
             local.mShaderFiles = base.mShaderFiles;
-            local.mShaderFiles.front().first = vertex;
+            llassert_always(local.mShaderFiles.front().second == GL_VERTEX_SHADER);
+            local.mShaderFiles.front().first = "deferred/localShadow.vert";
+            if (layout == LampLayout::Tree) local.addPermutation("LOCAL_TREE", "1");
+            if (layout == LampLayout::Mask || layout == LampLayout::PBR) local.addPermutation("LOCAL_MASK", "1");
+            if (layout == LampLayout::PBR) local.addPermutation("LOCAL_PBR", "1");
             if (!local.createShader()) return false;
 
-            // These dedicated programs never enter the solar dither branch.
+            // Dedicated lamp programs never switch to solar dithering.
             static_assert(LLLocalShadowGL::kLocalAlphaCutoff > 0.f);
             if (local.getUniformLocation(LLShaderMgr::SHADOW_LOCAL_ALPHA_CUTOFF) >= 0)
             {
@@ -1811,39 +1580,13 @@ namespace
     }
 }
 
-bool splitLampCasterReady()
-{
-    return sLocalCastersReady;
-}
-
-void llproxy::setLampLens(const float* plane)
-{
-    const LLStaticHashedString lens("lampLens");
-    const auto set = [&](LLGLSLShader& program) {
-        const GLint location = program.getUniformLocation(lens);
-        if (location >= 0) glProgramUniform3fv(program.mProgramObject, location, 1, plane);
-    };
-    for (auto& caster : lampCasters) set(caster.local);
-    if (sTransmissionReady)
-        for (auto& tint : tintPrograms) set(tint);
-    for (auto& variant : gGLTFPBRMetallicRoughnessProgram.mGLTFVariants)
-        if (variant.mDefines.count("LL_LAMP_CLIP_V1")) set(variant);
-}
-
-LLGLSLShader& lampBlendCaster(bool pbr, U32 slot, U32 x, U32 y)
-{
-    auto& shader = tintPrograms[pbr ? 1 : 0];
-    glProgramUniform3f(shader.mProgramObject, tintLocations[pbr ? 1 : 0], F32(slot), F32(x), F32(y));
-    return shader;
-}
-
 LLGLSLShader& shadowCasterProgram(LLGLSLShader& standard, bool rigged)
 {
-    if (!rigged && sLocalCastersReady && LLPipeline::sLocalShadowPass == LLPipeline::LOCAL_SHADOW_STATIC)
+    if (!rigged && LLPipeline::sLocalShadowPass == LLPipeline::LOCAL_SHADOW_STATIC && gGLManager.mGLVersion >= 4.6f)
     {
-        for (auto& caster : lampCasters)
+        for (auto& entry : lampCasters)
         {
-            if (&caster.base == &standard) return caster.local;
+            if (&entry.standard == &standard) return entry.local;
         }
         llassert(false);
     }
@@ -1853,11 +1596,6 @@ LLGLSLShader& shadowCasterProgram(LLGLSLShader& standard, bool rigged)
 bool LLViewerShaderMgr::loadShadersDeferred()
 {
     LL_PROFILE_ZONE_SCOPED;
-    sPacketLampsReady = sTransmissionReady = false;
-    for (auto& shader : tintPrograms) shader.unload();
-    sLampShadersReady = false;
-    sLocalCastersReady = false;
-    for (auto& caster : lampCasters) caster.local.unload();
     bool use_sun_shadow = mShaderLevel[SHADER_DEFERRED] > 1 &&
         gSavedSettings.getS32("RenderShadowDetail") > 0;
 
@@ -1887,12 +1625,19 @@ bool LLViewerShaderMgr::loadShadersDeferred()
         gDeferredBlurLightProgram.unload();
         gDeferredSoftenProgram.unload();
         gDeferredShadowProgram.unload();
+        for (auto& entry : lampCasters) entry.local.unload();
         gDeferredSkinnedShadowProgram.unload();
         gDeferredShadowCubeProgram.unload();
         gDeferredShadowAlphaMaskProgram.unload();
         gDeferredSkinnedShadowAlphaMaskProgram.unload();
+        gDeferredShadowAlphaTransProgram.unload();
+        gDeferredSkinnedShadowAlphaTransProgram.unload();
         gDeferredShadowGLTFAlphaMaskProgram.unload();
         gDeferredSkinnedShadowGLTFAlphaMaskProgram.unload();
+        gDeferredShadowGLTFAlphaBlendProgram.unload();
+        gDeferredSkinnedShadowGLTFAlphaBlendProgram.unload();
+        gDeferredShadowGLTFAlphaTransProgram.unload();
+        gDeferredSkinnedShadowGLTFAlphaTransProgram.unload();
         gDeferredShadowFullbrightAlphaMaskProgram.unload();
         gDeferredSkinnedShadowFullbrightAlphaMaskProgram.unload();
         gDeferredAvatarShadowProgram.unload();
@@ -1919,6 +1664,16 @@ bool LLViewerShaderMgr::loadShadersDeferred()
         gExposureProgramNoFade.unload();
         gLuminanceProgram.unload();
         gCloudShadowMapProgram.unload(); // <Vulkanstorm/>
+        // <Vulkanstorm> AT2-1
+        for (LLGLSLShader& program : gAtmosphereTableProgram)
+        {
+            program.unload();
+        }
+        for (LLGLSLShader& program : gSkyFilterProgram)
+        {
+            program.unload();
+        }
+        // </Vulkanstorm>
         // <Vulkanstorm> stage L7
         gCloudsVolWeatherProgram.unload();
         gCloudsVolTraceProgram.unload();
@@ -2011,8 +1766,8 @@ bool LLViewerShaderMgr::loadShadersDeferred()
         gDeferredDiffuseProgram.mFeatures.mIndexedTextureChannels = LLGLSLShader::sIndexedTextureChannels;
         gDeferredDiffuseProgram.mShaderLevel = mShaderLevel[SHADER_DEFERRED];
         add_common_permutations(&gDeferredDiffuseProgram);
-        success = make_rigged_variant(gDeferredDiffuseProgram, gDeferredSkinnedDiffuseProgram, &llgbuffer::indexed);
-        success = success && loadSurface(gDeferredDiffuseProgram, llgbuffer::indexed);
+        success = make_rigged_variant(gDeferredDiffuseProgram, gDeferredSkinnedDiffuseProgram);
+        success = success && gDeferredDiffuseProgram.createShader();
     }
 
     if (success)
@@ -2024,8 +1779,8 @@ bool LLViewerShaderMgr::loadShadersDeferred()
         gDeferredDiffuseAlphaMaskProgram.mFeatures.mIndexedTextureChannels = LLGLSLShader::sIndexedTextureChannels;
         gDeferredDiffuseAlphaMaskProgram.mShaderLevel = mShaderLevel[SHADER_DEFERRED];
         add_common_permutations(&gDeferredDiffuseAlphaMaskProgram);
-        success = make_rigged_variant(gDeferredDiffuseAlphaMaskProgram, gDeferredSkinnedDiffuseAlphaMaskProgram, &llgbuffer::indexedMask);
-        success = success && loadSurface(gDeferredDiffuseAlphaMaskProgram, llgbuffer::indexedMask);
+        success = make_rigged_variant(gDeferredDiffuseAlphaMaskProgram, gDeferredSkinnedDiffuseAlphaMaskProgram);
+        success = success && gDeferredDiffuseAlphaMaskProgram.createShader();
     }
 
     if (success)
@@ -2036,7 +1791,7 @@ bool LLViewerShaderMgr::loadShadersDeferred()
         gDeferredNonIndexedDiffuseAlphaMaskProgram.mShaderFiles.push_back(make_pair("deferred/diffuseAlphaMaskF.glsl", GL_FRAGMENT_SHADER));
         gDeferredNonIndexedDiffuseAlphaMaskProgram.mShaderLevel = mShaderLevel[SHADER_DEFERRED];
         add_common_permutations(&gDeferredNonIndexedDiffuseAlphaMaskProgram);
-        success = loadSurface(gDeferredNonIndexedDiffuseAlphaMaskProgram, llgbuffer::mask);
+        success = gDeferredNonIndexedDiffuseAlphaMaskProgram.createShader();
         llassert(success);
     }
 
@@ -2048,7 +1803,7 @@ bool LLViewerShaderMgr::loadShadersDeferred()
         gDeferredNonIndexedDiffuseAlphaMaskNoColorProgram.mShaderFiles.push_back(make_pair("deferred/diffuseAlphaMaskNoColorF.glsl", GL_FRAGMENT_SHADER));
         gDeferredNonIndexedDiffuseAlphaMaskNoColorProgram.mShaderLevel = mShaderLevel[SHADER_DEFERRED];
         add_common_permutations(&gDeferredNonIndexedDiffuseAlphaMaskNoColorProgram);
-        success = loadSurface(gDeferredNonIndexedDiffuseAlphaMaskNoColorProgram, llgbuffer::maskNoColor);
+        success = gDeferredNonIndexedDiffuseAlphaMaskNoColorProgram.createShader();
         llassert(success);
     }
 
@@ -2060,8 +1815,8 @@ bool LLViewerShaderMgr::loadShadersDeferred()
         gDeferredBumpProgram.mShaderFiles.push_back(make_pair("deferred/bumpF.glsl", GL_FRAGMENT_SHADER));
         gDeferredBumpProgram.mShaderLevel = mShaderLevel[SHADER_DEFERRED];
         add_common_permutations(&gDeferredBumpProgram);
-        success = make_rigged_variant(gDeferredBumpProgram, gDeferredSkinnedBumpProgram, &llgbuffer::bump);
-        success = success && loadSurface(gDeferredBumpProgram, llgbuffer::bump);
+        success = make_rigged_variant(gDeferredBumpProgram, gDeferredSkinnedBumpProgram);
+        success = success && gDeferredBumpProgram.createShader();
         llassert(success);
     }
 
@@ -2138,22 +1893,13 @@ bool LLViewerShaderMgr::loadShadersDeferred()
             {
                 gDeferredMaterialProgram[i].addPermutation("HAS_SKIN", "1");
                 gDeferredMaterialProgram[i].mFeatures.hasObjectSkinning = true;
-#if LL_HAS_GL46_DEVICE
-                if (alpha_mode == LLMaterial::DIFFUSE_ALPHA_MODE_BLEND)
-                    allowDisplayPalette(gDeferredMaterialProgram[i]);
-#endif
             }
             else
             {
                 gDeferredMaterialProgram[i].mRiggedVariant = &gDeferredMaterialProgram[i + 0x10];
             }
 
-            static_assert(LLMaterial::SHADER_COUNT == 16, "Check the legacy G-buffer shader mapping");
-            // Blended materials also supply the stochastic alpha variants.
-            // Keep the entire forward pass on its existing shader pair.
-            success = alpha_mode == LLMaterial::DIFFUSE_ALPHA_MODE_BLEND
-                ? gDeferredMaterialProgram[i].createShader()
-                : loadSurface(gDeferredMaterialProgram[i], llgbuffer::legacy[i % LLMaterial::SHADER_COUNT]);
+            success = gDeferredMaterialProgram[i].createShader();
             llassert(success);
 
             // <Vulkanstorm> stochastic transparency: the blended materials' alpha-only variant
@@ -2193,10 +1939,10 @@ bool LLViewerShaderMgr::loadShadersDeferred()
 
         add_common_permutations(&gDeferredPBROpaqueProgram);
 
-        success = make_rigged_variant(gDeferredPBROpaqueProgram, gDeferredSkinnedPBROpaqueProgram, &llgbuffer::pbr);
+        success = make_rigged_variant(gDeferredPBROpaqueProgram, gDeferredSkinnedPBROpaqueProgram);
         if (success)
         {
-            success = loadSurface(gDeferredPBROpaqueProgram, llgbuffer::pbr);
+            success = gDeferredPBROpaqueProgram.createShader();
         }
         llassert(success);
     }
@@ -2438,6 +2184,67 @@ bool LLViewerShaderMgr::loadShadersDeferred()
         llassert(success);
     }
 
+    if (success)
+    {
+        gDeferredLightProgram.mName = "Deferred Light Shader";
+        gDeferredLightProgram.mFeatures.isDeferred = true;
+        gDeferredLightProgram.mFeatures.hasFullGBuffer = true;
+        gDeferredLightProgram.mFeatures.hasShadows = true;
+        gDeferredLightProgram.mFeatures.hasSrgb = true;
+
+        gDeferredLightProgram.mShaderFiles.clear();
+        gDeferredLightProgram.mShaderFiles.push_back(make_pair("deferred/pointLightV.glsl", GL_VERTEX_SHADER));
+        gDeferredLightProgram.mShaderFiles.push_back(make_pair("deferred/pointLightF.glsl", GL_FRAGMENT_SHADER));
+        gDeferredLightProgram.mShaderLevel = mShaderLevel[SHADER_DEFERRED];
+
+        gDeferredLightProgram.clearPermutations();
+
+        add_common_permutations(&gDeferredLightProgram);
+        if (use_projector_shadow_pool()) // <Vulkanstorm/> 6-face point-light shadows + transmittance
+        {
+            gDeferredLightProgram.addPermutation("PROJECTOR_SHADOW_POOL", "1");
+        }
+
+        // Link the private utility only into the two point-light draws. The
+        // projector, sun and avatar programs keep the original object.
+        const auto variant=mFragmentShaderObjects.find("deferred/compositeShadow.frag");
+        const bool composite=use_projector_shadow_pool() && variant!=mFragmentShaderObjects.end();
+        if (composite)
+        {
+            const std::string permutation=std::string("COMPOSITE_POINT_")+llcomposite::source::version;
+            gDeferredLightProgram.addPermutation(permutation,"1");
+            std::swap(mFragmentShaderObjects.at(STOCHASTIC_SHADOW_UTIL),variant->second);
+
+            // createShader can lower mShaderLevel and unloadInternal deletes
+            // every attached shader on failure, including the shared helpers.
+            // Retain these until unloadShaders, even if the fallback loads a
+            // binary and the next program needs the helpers for a source link.
+            LLGLSLShader dependencies;
+            dependencies.mFeatures=gDeferredLightProgram.mFeatures;
+            dependencies.mDefines=gDeferredLightProgram.mDefines;
+            dependencies.mProgramObject=glCreateProgram();
+            sCompositePointDependencies=dependencies.mProgramObject;
+            success=sCompositePointDependencies && attachShaderFeatures(&dependencies) &&
+                gDeferredLightProgram.createShader();
+            dependencies.mProgramObject=0;
+            std::swap(mFragmentShaderObjects.at(STOCHASTIC_SHADOW_UTIL),
+                      mFragmentShaderObjects.at("deferred/compositeShadow.frag"));
+            if (!success || !llcomposite::activate(gDeferredLightProgram.mProgramObject))
+            {
+                LL_WARNS("Shader") << "Composite point program unavailable, retrying detailed shadows" << LL_ENDL;
+                llcomposite::activate(0);
+                gDeferredLightProgram.removePermutation(permutation);
+                gDeferredLightProgram.mShaderLevel=mShaderLevel[SHADER_DEFERRED];
+                success=gDeferredLightProgram.createShader();
+            }
+        }
+        else
+        {
+            success=createLamp(gDeferredLightProgram,mFragmentShaderObjects);
+        }
+        llassert(success);
+    }
+
     for (U32 i = 0; i < LL_DEFERRED_MULTI_LIGHT_COUNT; i++)
     {
         if (success)
@@ -2462,79 +2269,52 @@ bool LLViewerShaderMgr::loadShadersDeferred()
         }
     }
 
-    LLGLSLShader lamp_objects;
     if (success)
     {
-        // The fixed and posed layers use the same projection. Keep point boxes,
-        // fullscreen points and both spot programs on a single receiver ABI.
-        const auto loadDirect = [&](bool proxy, bool packets = false) {
-            const auto create = [&](LLGLSLShader& lamp, const char* name, bool spot, bool fullscreen) {
-                lamp.mName = name;
-                lamp.mFeatures.hasSrgb = true;
-                lamp.mFeatures.isDeferred = true;
-                lamp.mFeatures.hasFullGBuffer = true;
-                lamp.mFeatures.hasShadows = true;
-                lamp.clearPermutations();
-                lamp.mShaderFiles.clear();
-                const char* vertex = packets ? "deferred/packetLightV.glsl" :
-                    fullscreen ? "deferred/multiPointLightV.glsl" :
-                    (proxy && !spot ? "deferred/proxyPointV.glsl" : "deferred/pointLightV.glsl");
-                const char* fragment = packets ? (spot ? "deferred/packetSpotF.glsl" : "deferred/packetPointF.glsl") :
-                    spot ? "deferred/spotLightF.glsl" :
-                    (proxy ? "deferred/proxyPointF.glsl" : "deferred/pointLightF.glsl");
-                lamp.mShaderFiles.emplace_back(vertex, GL_VERTEX_SHADER);
-                lamp.mShaderFiles.emplace_back(fragment, GL_FRAGMENT_SHADER);
-                lamp.mShaderLevel = mShaderLevel[SHADER_DEFERRED];
-                add_common_permutations(&lamp);
-                if (fullscreen) lamp.addPermutation("MULTI_SPOTLIGHT", "1");
-                if (proxy || (spot && use_projector_shadow_pool())) lamp.addPermutation("PROJECTOR_SHADOW_POOL", "1");
-                if (proxy)
-                {
-                    lamp.addPermutation("PROXY_LAMP", "1");
-                    if (packets) lamp.addPermutation("PACKET_LAMP", "1");
-                    // Redirect only the direct-light entry points. The shared receiver
-                    // is compiled separately and remains callable by the contact pass.
-                    lamp.addPermutation("sampleProjectorShadow", "sampleLampWithContact");
-                    lamp.mShaderFiles.emplace_back("deferred/lampContactF.glsl", GL_FRAGMENT_SHADER);
-                    if (!lamp_objects.mProgramObject)
-                    {
-                        // Failed links call unloadInternal(), which marks attached
-                        // shaders for deletion. A warm cache may hold no other
-                        // references. Keep the shared objects through retry and
-                        // subsequent loads, including the sun's depth helpers.
-                        lamp_objects.mProgramObject = glCreateProgram();
-                        lamp_objects.mFeatures = lamp.mFeatures;
-                        lamp_objects.mDefines = lamp.mDefines;
-                        if (!lamp_objects.mProgramObject || !attachShaderFeatures(&lamp_objects)) return false;
-                    }
-                }
-                return lamp.createShader() && (!proxy || validateLamp(lamp, packets));
-            };
-            return create(gDeferredLightProgram, "Deferred Light Shader", false, false) &&
-                   create(gDeferredSpotLightProgram, "Deferred SpotLight Shader", true, false) &&
-                   create(gDeferredMultiSpotLightProgram, "Deferred MultiSpotLight Shader", true, true);
-        };
+        gDeferredSpotLightProgram.mName = "Deferred SpotLight Shader";
+        gDeferredSpotLightProgram.mShaderFiles.clear();
+        gDeferredSpotLightProgram.mFeatures.hasSrgb = true;
+        gDeferredSpotLightProgram.mFeatures.isDeferred = true;
+        gDeferredSpotLightProgram.mFeatures.hasFullGBuffer = true;
+        gDeferredSpotLightProgram.mFeatures.hasShadows = true;
 
-        if (mFragmentShaderObjects.count(PACKET_LAMP_UTIL) && canLoadPacketLamps())
+        gDeferredSpotLightProgram.clearPermutations();
+        gDeferredSpotLightProgram.mShaderFiles.push_back(make_pair("deferred/pointLightV.glsl", GL_VERTEX_SHADER));
+        gDeferredSpotLightProgram.mShaderFiles.push_back(make_pair("deferred/spotLightF.glsl", GL_FRAGMENT_SHADER));
+        gDeferredSpotLightProgram.mShaderLevel = mShaderLevel[SHADER_DEFERRED];
+
+        add_common_permutations(&gDeferredSpotLightProgram);
+        if (use_projector_shadow_pool()) // <Vulkanstorm/>
         {
-            sPacketLampsReady = loadDirect(true, true);
-            sLampShadersReady = sPacketLampsReady;
-            if (sPacketLampsReady)
-                LL_INFOS("ShaderLoading") << "Admitted ordered lamp packets" << LL_ENDL;
+            gDeferredSpotLightProgram.addPermutation("PROJECTOR_SHADOW_POOL", "1");
         }
-        if (!sPacketLampsReady && mFragmentShaderObjects.count(PROXY_LAMP_UTIL) && canLoadLampShaders())
+
+        success = createLamp(gDeferredSpotLightProgram,mFragmentShaderObjects);
+        llassert(success);
+    }
+
+    if (success)
+    {
+        gDeferredMultiSpotLightProgram.mName = "Deferred MultiSpotLight Shader";
+        gDeferredMultiSpotLightProgram.mFeatures.hasSrgb = true;
+        gDeferredMultiSpotLightProgram.mFeatures.isDeferred = true;
+        gDeferredMultiSpotLightProgram.mFeatures.hasFullGBuffer = true;
+        gDeferredMultiSpotLightProgram.mFeatures.hasShadows = true;
+
+        gDeferredMultiSpotLightProgram.clearPermutations();
+        gDeferredMultiSpotLightProgram.addPermutation("MULTI_SPOTLIGHT", "1");
+        gDeferredMultiSpotLightProgram.mShaderFiles.clear();
+        gDeferredMultiSpotLightProgram.mShaderFiles.push_back(make_pair("deferred/multiPointLightV.glsl", GL_VERTEX_SHADER));
+        gDeferredMultiSpotLightProgram.mShaderFiles.push_back(make_pair("deferred/spotLightF.glsl", GL_FRAGMENT_SHADER));
+        gDeferredMultiSpotLightProgram.mShaderLevel = mShaderLevel[SHADER_DEFERRED];
+
+        add_common_permutations(&gDeferredMultiSpotLightProgram);
+        if (use_projector_shadow_pool()) // <Vulkanstorm/>
         {
-            sLampShadersReady = loadDirect(true);
-            if (sLampShadersReady)
-            {
-                LL_INFOS("ShaderLoading") << "Admitted proxy receivers for point, spot and fullscreen spot lights" << LL_ENDL;
-            }
-            else
-            {
-                LL_WARNS("Shader") << "Rebuilding all direct lamp programs with the standard receiver" << LL_ENDL;
-            }
+            gDeferredMultiSpotLightProgram.addPermutation("PROJECTOR_SHADOW_POOL", "1");
         }
-        success = sLampShadersReady || loadDirect(false);
+
+        success = createLamp(gDeferredMultiSpotLightProgram,mFragmentShaderObjects);
         llassert(success);
     }
 
@@ -2668,9 +2448,6 @@ bool LLViewerShaderMgr::loadShadersDeferred()
             if (rigged)
             {
                 shader->addPermutation("HAS_SKIN", "1");
-#if LL_HAS_GL46_DEVICE
-                if (!hud) allowDisplayPalette(*shader);
-#endif
             }
 
             if (hud)
@@ -2774,7 +2551,7 @@ bool LLViewerShaderMgr::loadShadersDeferred()
 
         add_common_permutations(&gDeferredAvatarEyesProgram);
 
-        success = loadSurface(gDeferredAvatarEyesProgram, llgbuffer::eyes);
+        success = gDeferredAvatarEyesProgram.createShader();
         llassert(success);
     }
 
@@ -2998,6 +2775,9 @@ bool LLViewerShaderMgr::loadShadersDeferred()
         add_common_permutations(&gDeferredSoftenProgram);
         gDeferredSoftenProgram.mShaderFiles.push_back(make_pair("deferred/softenLightV.glsl", GL_VERTEX_SHADER));
         gDeferredSoftenProgram.mShaderFiles.push_back(make_pair("deferred/softenLightF.glsl", GL_FRAGMENT_SHADER));
+        // <Vulkanstorm> stage AT2-2: real night sky evaluated in float in the lighting pass with T extinction
+        gDeferredSoftenProgram.mShaderFiles.push_back(make_pair("windlight/nightSkyF.glsl", GL_FRAGMENT_SHADER));
+        // </Vulkanstorm>
 
         gDeferredSoftenProgram.mShaderLevel = mShaderLevel[SHADER_DEFERRED];
 
@@ -3191,6 +2971,41 @@ bool LLViewerShaderMgr::loadShadersDeferred()
         llassert(success);
     }
 
+    // <Vulkanstorm> Tinted translucent shadows (stained glass & sheer fabrics, Stochastic cascades 0-1)
+    if (success && use_stochastic_shadows())
+    {
+        gDeferredShadowAlphaTransProgram.mName = "Deferred Shadow Alpha Transmittance Shader";
+        gDeferredShadowAlphaTransProgram.mFeatures.mIndexedTextureChannels = LLGLSLShader::sIndexedTextureChannels;
+        gDeferredShadowAlphaTransProgram.mShaderFiles.clear();
+        gDeferredShadowAlphaTransProgram.mShaderFiles.push_back(make_pair("deferred/shadowAlphaMaskV.glsl", GL_VERTEX_SHADER));
+        gDeferredShadowAlphaTransProgram.mShaderFiles.push_back(make_pair("deferred/shadowAlphaTransF.glsl", GL_FRAGMENT_SHADER));
+        gDeferredShadowAlphaTransProgram.clearPermutations();
+        gDeferredShadowAlphaTransProgram.mShaderLevel = mShaderLevel[SHADER_DEFERRED];
+        success = make_rigged_variant(gDeferredShadowAlphaTransProgram, gDeferredSkinnedShadowAlphaTransProgram);
+        success = success && gDeferredShadowAlphaTransProgram.createShader();
+        llassert(success);
+    }
+
+    if (success && use_stochastic_shadows())
+    {
+        gDeferredShadowGLTFAlphaTransProgram.mName = "Deferred GLTF Shadow Alpha Transmittance Shader";
+        gDeferredShadowGLTFAlphaTransProgram.mShaderFiles.clear();
+        gDeferredShadowGLTFAlphaTransProgram.mShaderFiles.push_back(make_pair("deferred/pbrShadowAlphaMaskV.glsl", GL_VERTEX_SHADER));
+        gDeferredShadowGLTFAlphaTransProgram.mShaderFiles.push_back(make_pair("deferred/pbrShadowAlphaTransF.glsl", GL_FRAGMENT_SHADER));
+        gDeferredShadowGLTFAlphaTransProgram.mShaderLevel = mShaderLevel[SHADER_DEFERRED];
+        gDeferredShadowGLTFAlphaTransProgram.clearPermutations();
+        add_common_permutations(&gDeferredShadowGLTFAlphaTransProgram);
+        success = make_rigged_variant(gDeferredShadowGLTFAlphaTransProgram, gDeferredSkinnedShadowGLTFAlphaTransProgram);
+        success = success && gDeferredShadowGLTFAlphaTransProgram.createShader();
+        llassert(success);
+    }
+    // </Vulkanstorm>
+
+    if (success && gGLManager.mGLVersion >= 4.6f)
+    {
+        success = loadLampCasters();
+    }
+
     if (success)
     {
         gDeferredAvatarShadowProgram.mName = "Deferred Avatar Shadow Shader";
@@ -3359,6 +3174,62 @@ bool LLViewerShaderMgr::loadShadersDeferred()
         }
         // </Vulkanstorm>
     }
+
+    // <Vulkanstorm> stage AT2-1: the physical atmosphere's table passes and the EEP filter's (llatmosphereluts.cpp). Each is one fragment
+    // pass over a full-screen triangle; the pass is a permutation of one file, and the tables' sizes are defines from LLAtmosphereLUTs (the
+    // targets are allocated with the same constants). The table passes read the `Atmosphere` uniform block (atmosphereCommonF.glsl, linked
+    // as its own unit); the filter's passes get the dome's uniforms from LLAtmosphereLUTs (the values its key is formed from), not from a
+    // shader group. Nothing draws with the tables yet: a pass that fails to load only leaves them unbuilt (logged), and the viewer runs as
+    // before.
+    if (success)
+    {
+        using LUTs = LLAtmosphereLUTs;
+        const std::map<std::string, std::string> table_sizes = {
+            { "AT_T_W", std::to_string(LUTs::TRANS_W) }, { "AT_T_H", std::to_string(LUTs::TRANS_H) },
+            { "AT_MS_W", std::to_string(LUTs::MS_W) }, { "AT_MS_H", std::to_string(LUTs::MS_H) },
+            { "AT_E_W", std::to_string(LUTs::E_W) }, { "AT_E_H", std::to_string(LUTs::E_H) },
+            { "AT_DIRS", std::to_string(LUTs::DIRS) },
+            { "AT_SKY_W", std::to_string(LUTs::SKY_W) }, { "AT_SKY_H", std::to_string(LUTs::SKY_H) } };
+        static const char* table_names[ATMOSPHERE_TABLE_PASSES] = { "Atmosphere Transmittance Table", "Atmosphere Multiple Scattering Split",
+            "Atmosphere Multiple Scattering Table", "Atmosphere Sky Irradiance Split", "Atmosphere Sky Irradiance Table", "Atmosphere Sky View" };
+        for (int i = 0; i < ATMOSPHERE_TABLE_PASSES; ++i)
+        {
+            LLGLSLShader& program = gAtmosphereTableProgram[i];
+            program.mName = table_names[i];
+            program.mShaderFiles.clear();
+            program.clearPermutations();
+            program.addPermutation("AT_PASS", std::to_string(i + 1));
+            program.addPermutations(table_sizes);
+            program.mShaderFiles.push_back(make_pair("deferred/postDeferredNoTCV.glsl", GL_VERTEX_SHADER));
+            program.mShaderFiles.push_back(make_pair("windlight/atmosphereCommonF.glsl", GL_FRAGMENT_SHADER));
+            program.mShaderFiles.push_back(make_pair("windlight/atmosphereTablesF.glsl", GL_FRAGMENT_SHADER));
+            program.mShaderLevel = mShaderLevel[SHADER_DEFERRED];
+            if (!program.createShader())
+            {
+                LL_WARNS("ShaderLoading") << program.mName << " failed to load: the atmosphere's tables are not built" << LL_ENDL;
+            }
+        }
+        static const char* filter_names[SKY_FILTER_PASSES] = { "Sky Filter Tables", "Sky Cast Light Rows", "Sky Cast Light" };
+        for (int i = 0; i < SKY_FILTER_PASSES; ++i)
+        {
+            LLGLSLShader& program = gSkyFilterProgram[i];
+            program.mName = filter_names[i];
+            program.mShaderFiles.clear();
+            program.clearPermutations();
+            program.addPermutation("SF_PASS", std::to_string(i + 1));
+            program.addPermutation("SF_SKY_W", std::to_string(LUTs::SKY_W));
+            program.addPermutation("SF_SKY_H", std::to_string(LUTs::SKY_H));
+            program.mFeatures.hasSrgb = true;
+            program.mShaderFiles.push_back(make_pair("deferred/postDeferredNoTCV.glsl", GL_VERTEX_SHADER));
+            program.mShaderFiles.push_back(make_pair("windlight/skyFilterF.glsl", GL_FRAGMENT_SHADER));
+            program.mShaderLevel = mShaderLevel[SHADER_DEFERRED];
+            if (!program.createShader())
+            {
+                LL_WARNS("ShaderLoading") << program.mName << " failed to load: the sky filter's tables are not built" << LL_ENDL;
+            }
+        }
+    }
+    // </Vulkanstorm>
 
     if (success)
     {
@@ -3983,8 +3854,8 @@ bool LLViewerShaderMgr::loadShadersDeferred()
     }
 
     // <Vulkanstorm> stochastic transparency: the opaque depth spread over the passes' samples and
-    // the composite. Like the variants, a failure is an error that is logged (the plain alpha
-    // pass runs until the shaders build; the next shader reload tries again).
+    // the composite. Like the variants, a failure is an error that is logged (the blended faces
+    // are not drawn until the shaders build; the next shader reload tries again), never another method.
     if (success && stochastic_transparency_shaders())
     {
         gAlphaStochasticExpandProgram.mName = "Alpha Stochastic Depth Spread";
@@ -4047,7 +3918,6 @@ bool LLViewerShaderMgr::loadShadersDeferred()
         // (the GLTF scene's alpha-only variants do not gate the prims' transparency: a GLTF variant
         // that fails to build disables the GLTF shaders, make_gltf_variants)
         gAlphaStochasticShadersReady = ready;
-        if (ready && resolve_built) gPipeline.mAlphaSTMotion.loadShaders();
         if (!ready)
         {
             // owner decision Q8, 2026-11-13: no switch to another method; the selection stays, the pass does not
@@ -4119,29 +3989,6 @@ bool LLViewerShaderMgr::loadShadersDeferred()
         success = gRlvSphereProgram.createShader();
     }
     // [/RLV:KB]
-    if (lamp_objects.mProgramObject)
-    {
-        glDeleteProgram(lamp_objects.mProgramObject);
-        lamp_objects.mProgramObject = 0;
-    }
-    if (success && use_projector_shadow_pool() && LLRender::sGLCoreProfile && gGLManager.mGLVersion >= 4.6f)
-    {
-        sLocalCastersReady = loadLampCasters();
-        if (sLocalCastersReady && sPacketLampsReady)
-        {
-            sTransmissionReady = loadTintCasters();
-            if (!sTransmissionReady)
-            {
-                for (auto& shader : tintPrograms) shader.unload();
-                LL_WARNS("ProjectorShadows") << "Keeping solid lamp casters without tint" << LL_ENDL;
-            }
-        }
-        if (!sLocalCastersReady)
-        {
-            for (auto& caster : lampCasters) caster.local.unload();
-            LL_WARNS("ProjectorShadows") << "Using standard local shadow positions" << LL_ENDL;
-        }
-    }
     return success;
 }
 
@@ -4278,53 +4125,6 @@ bool LLViewerShaderMgr::loadShadersAvatar()
     return true;
 }
 
-// These programs are complete stages. Admission runs only on load/reload.
-// The viewer still owns the texture units and may assign a pair in either order.
-static bool loadScreenShader(LLGLSLShader& shader, S32 level, const llscreen::Program& program)
-{
-    shader.mName = program.label;
-    shader.clearPermutations();
-    if (LLRender::sGLCoreProfile && gGLManager.mGLVersion >= 4.6f)
-    {
-        shader.mShaderLevel = 1;
-        shader.mFeatures.attachNothing = true;
-        shader.mShaderFiles = {
-            { llscreen::vertex, GL_VERTEX_SHADER },
-            { program.fragment, GL_FRAGMENT_SHADER }
-        };
-        if (shader.createShader() && shader.getAttribLocation(LLVertexBuffer::TYPE_VERTEX) == 0)
-        {
-            const S32 first = shader.getTextureChannel(program.first);
-            const bool pair = program.second >= 0;
-            const S32 second = pair ? shader.getTextureChannel(program.second) : -1;
-            // The texture downsampler binds directly to unit zero.
-            if (first >= 0 && (!program.unitZero || first == 0) &&
-                (!pair || (second >= 0 && first != second)) &&
-                shader.mActiveTextureChannels == (pair ? 2 : 1))
-            {
-                LL_INFOS("ShaderLoading") << shader.mName << " loaded from Slang GLSL 460" << LL_ENDL;
-                return true;
-            }
-        }
-        LL_WARNS("ShaderLoading") << shader.mName << " unavailable from Slang, loading interface shaders" << LL_ENDL;
-    }
-
-    // A failed shader can exhaust its retry levels. Restore the original
-    // level and both original stages, including their feature attachments.
-    shader.mFeatures.attachNothing = false;
-    shader.mShaderLevel = level;
-    const std::string base(program.fallback);
-    shader.mShaderFiles = {
-        { base + "V.glsl", GL_VERTEX_SHADER },
-        { base + "F.glsl", GL_FRAGMENT_SHADER }
-    };
-    if (program.depth)
-    {
-        shader.addPermutation("COPY_DEPTH", "1");
-    }
-    return shader.createShader();
-}
-
 bool LLViewerShaderMgr::loadShadersInterface()
 {
     LL_PROFILE_ZONE_SCOPED;
@@ -4393,8 +4193,13 @@ bool LLViewerShaderMgr::loadShadersInterface()
 
     if (success)
     {
-        success = loadScreenShader(gGlowCombineProgram, mShaderLevel[SHADER_INTERFACE], llscreen::glowCombine);
-        if (success && !gGlowCombineProgram.mFeatures.attachNothing)
+        gGlowCombineProgram.mName = "Glow Combine Shader";
+        gGlowCombineProgram.mShaderFiles.clear();
+        gGlowCombineProgram.mShaderFiles.push_back(make_pair("interface/glowcombineV.glsl", GL_VERTEX_SHADER));
+        gGlowCombineProgram.mShaderFiles.push_back(make_pair("interface/glowcombineF.glsl", GL_FRAGMENT_SHADER));
+        gGlowCombineProgram.mShaderLevel = mShaderLevel[SHADER_INTERFACE];
+        success = gGlowCombineProgram.createShader();
+        if (success)
         {
             gGlowCombineProgram.bind();
             gGlowCombineProgram.uniform1i(sGlowMap, 0);
@@ -4405,8 +4210,13 @@ bool LLViewerShaderMgr::loadShadersInterface()
 
     if (success)
     {
-        success = loadScreenShader(gGlowCombineFXAAProgram, mShaderLevel[SHADER_INTERFACE], llscreen::glowLuma);
-        if (success && !gGlowCombineFXAAProgram.mFeatures.attachNothing)
+        gGlowCombineFXAAProgram.mName = "Glow CombineFXAA Shader";
+        gGlowCombineFXAAProgram.mShaderFiles.clear();
+        gGlowCombineFXAAProgram.mShaderFiles.push_back(make_pair("interface/glowcombineFXAAV.glsl", GL_VERTEX_SHADER));
+        gGlowCombineFXAAProgram.mShaderFiles.push_back(make_pair("interface/glowcombineFXAAF.glsl", GL_FRAGMENT_SHADER));
+        gGlowCombineFXAAProgram.mShaderLevel = mShaderLevel[SHADER_INTERFACE];
+        success = gGlowCombineFXAAProgram.createShader();
+        if (success)
         {
             gGlowCombineFXAAProgram.bind();
             gGlowCombineFXAAProgram.uniform1i(sGlowMap, 0);
@@ -4569,19 +4379,29 @@ bool LLViewerShaderMgr::loadShadersInterface()
         gReflectionProbeDisplayProgram.mShaderFiles.push_back(make_pair("interface/reflectionprobeV.glsl", GL_VERTEX_SHADER));
         gReflectionProbeDisplayProgram.mShaderFiles.push_back(make_pair("interface/reflectionprobeF.glsl", GL_FRAGMENT_SHADER));
         gReflectionProbeDisplayProgram.mShaderLevel = mShaderLevel[SHADER_INTERFACE];
-        gReflectionProbeDisplayProgram.mDefines.erase("UI_PROBE_DEBUG");
-        if (mProbeDebugClass3) gReflectionProbeDisplayProgram.addPermutation("UI_PROBE_DEBUG", "1");
         success = gReflectionProbeDisplayProgram.createShader();
     }
 
     if (success)
     {
-        success = loadScreenShader(gCopyProgram, mShaderLevel[SHADER_INTERFACE], llscreen::copyColor);
+        gCopyProgram.mName = "Copy Shader";
+        gCopyProgram.mShaderFiles.clear();
+        gCopyProgram.mShaderFiles.push_back(make_pair("interface/copyV.glsl", GL_VERTEX_SHADER));
+        gCopyProgram.mShaderFiles.push_back(make_pair("interface/copyF.glsl", GL_FRAGMENT_SHADER));
+        gCopyProgram.mShaderLevel = mShaderLevel[SHADER_INTERFACE];
+        success = gCopyProgram.createShader();
     }
 
     if (success)
     {
-        success = loadScreenShader(gCopyDepthProgram, mShaderLevel[SHADER_INTERFACE], llscreen::copyDepth);
+        gCopyDepthProgram.mName = "Copy Depth Shader";
+        gCopyDepthProgram.mShaderFiles.clear();
+        gCopyDepthProgram.mShaderFiles.push_back(make_pair("interface/copyV.glsl", GL_VERTEX_SHADER));
+        gCopyDepthProgram.mShaderFiles.push_back(make_pair("interface/copyF.glsl", GL_FRAGMENT_SHADER));
+        gCopyDepthProgram.clearPermutations();
+        gCopyDepthProgram.addPermutation("COPY_DEPTH", "1");
+        gCopyDepthProgram.mShaderLevel = mShaderLevel[SHADER_INTERFACE];
+        success = gCopyDepthProgram.createShader();
     }
 
     if (success)

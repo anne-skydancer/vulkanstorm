@@ -32,8 +32,6 @@
 #include "llgl.h"
 #include "llrender.h"
 
-namespace llframe { class Targets; }
-
 /*
  Wrapper around OpenGL framebuffer objects for use in render-to-texture
 
@@ -62,7 +60,6 @@ namespace llframe { class Targets; }
 
 class LLRenderTarget
 {
-    friend class llframe::Targets;
 public:
     // Whether or not to use FBO implementation
     static bool sUseFBO;

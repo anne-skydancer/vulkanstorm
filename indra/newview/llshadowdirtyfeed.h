@@ -90,8 +90,8 @@ public:
     // caster (avatars, attachments, animesh, HUD, flexi, client-spun, render types that cast no lamp shadow) and, while it is
     // active (bridged: the tile's cull drops it), a mover or physical object whose linkset is not a lamp's own. A mover at rest
     // is static and drawn, so it is a fixed caster: its changes push, and so does the edge where it becomes active or static.
-    static void noteDrawable(LLDrawable* drawable, Cause cause, Source source = Source::Other);
-    static void pushExtents(LLDrawable* drawable, Cause cause); // the drawable's extents, no skip test, no flag refresh
+    static void noteDrawable(LLDrawable* drawable, Cause cause, Source source);
+    static void pushExtents(LLDrawable* drawable, Cause cause, Source source); // the drawable's extents, no skip test, no flag refresh
 
     // LLPipeline::markRebuild: only a rebuild that can change the picture counts (llprojectorpool::rebuildDirties: volume, rigged,
     // position alone; not texcoord, colour or the whole REBUILD_GEOMETRY set).
@@ -136,7 +136,7 @@ public:
     static bool extentsOf(LLDrawable* drawable, llprojectorpool::Aabb& out);
 
 private:
-    static void push(const llprojectorpool::Aabb& box, Cause cause);
+    static void push(const llprojectorpool::Aabb& box, Cause cause, Source source);
     static bool skipped(LLDrawable* drawable, LLViewerObject* object);
 
     static std::atomic<U32> sTracking; // the owners tracking, a mask of Owner

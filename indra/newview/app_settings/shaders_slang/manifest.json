@@ -1,0 +1,37 @@
+{
+  "version": 1,
+  "includeDirs": [
+    "indra/newview/app_settings/shaders_slang"
+  ],
+  "outputDir": "indra/newview/app_settings/shaders/slang_gen",
+  "shaders": [
+    {
+      "name": "light_cluster_comp",
+      "source": "passes/light_cluster.slang",
+      "stage": "compute",
+      "entry": "csMain",
+      "output": "lightClusterC.glsl"
+    },
+    {
+      "name": "deferred_lighting_frag",
+      "source": "passes/deferred_lighting.slang",
+      "stage": "fragment",
+      "entry": "fsMain",
+      "output": "deferredLightingF.glsl"
+    },
+    {
+      "name": "fullscreen_tri_vert",
+      "source": "passes/fullscreen_tri.slang",
+      "stage": "vertex",
+      "entry": "vsMain",
+      "output": "fullscreenTriV.glsl"
+    },
+    {
+      "name": "clustered_point_light_frag",
+      "source": "passes/clustered_point_light.slang",
+      "stage": "fragment",
+      "entry": "fsMain",
+      "output": "clusteredPointLightF.glsl"
+    }
+  ]
+}

@@ -24,13 +24,10 @@
  */
 
 uniform mat3 normal_matrix;
-invariant gl_Position;
-
 uniform mat4 texture_matrix0;
 uniform mat4 texture_matrix1;
 uniform mat4 modelview_matrix;
 uniform mat4 projection_matrix;
-uniform mat4 modelview_projection_matrix;
 
 
 void calcAtmospherics(vec3 inPositionEye);
@@ -68,7 +65,7 @@ void main()
     vec3 norm = normalize((mat*vec4(normal.xyz+position.xyz,1.0)).xyz-pos.xyz);
 #else
     vec4 pos = (modelview_matrix * vert);
-    gl_Position = projection_matrix * (modelview_matrix * vec4(position.xyz, 1.0));
+    gl_Position = projection_matrix * pos;
     vec3 norm = normalize(normal_matrix * normal);
 #endif
 

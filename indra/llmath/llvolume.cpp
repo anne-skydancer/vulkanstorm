@@ -5411,269 +5411,6 @@ void LLVolumeFace::optimize(F32 angle_cutoff)
 
 }
 
-class LLVCacheTriangleData;
-
-class LLVCacheVertexData
-{
-public:
-    S32 mIdx;
-    S32 mCacheTag;
-    F64 mScore;
-    U32 mActiveTriangles;
-    std::vector<LLVCacheTriangleData*> mTriangles;
-
-    LLVCacheVertexData()
-    {
-        mCacheTag = -1;
-        mScore = 0.0;
-        mActiveTriangles = 0;
-        mIdx = -1;
-    }
-};
-
-class LLVCacheTriangleData
-{
-public:
-    bool mActive;
-    F64 mScore;
-    LLVCacheVertexData* mVertex[3];
-
-    LLVCacheTriangleData()
-    {
-        mActive = true;
-        mScore = 0.0;
-        mVertex[0] = mVertex[1] = mVertex[2] = NULL;
-    }
-
-    void complete()
-    {
-        mActive = false;
-        for (S32 i = 0; i < 3; ++i)
-        {
-            if (mVertex[i])
-            {
-                llassert(mVertex[i]->mActiveTriangles > 0);
-                mVertex[i]->mActiveTriangles--;
-            }
-        }
-    }
-
-    bool operator<(const LLVCacheTriangleData& rhs) const
-    { //highest score first
-        return rhs.mScore < mScore;
-    }
-};
-
-constexpr F64 FindVertexScore_CacheDecayPower = 1.5;
-constexpr F64 FindVertexScore_LastTriScore = 0.75;
-constexpr F64 FindVertexScore_ValenceBoostScale = 2.0;
-constexpr F64 FindVertexScore_ValenceBoostPower = 0.5;
-constexpr U32 MaxSizeVertexCache = 32;
-constexpr F64 FindVertexScore_Scaler = 1.0/(MaxSizeVertexCache-3);
-
-F64 find_vertex_score(LLVCacheVertexData& data)
-{
-    F64 score = -1.0;
-
-    score = 0.0;
-
-    S32 cache_idx = data.mCacheTag;
-
-    if (cache_idx < 0)
-    {
-        //not in cache
-    }
-    else
-    {
-        if (cache_idx < 3)
-        { //vertex was in the last triangle
-            score = FindVertexScore_LastTriScore;
-        }
-        else
-        { //more points for being higher in the cache
-                score = 1.0-((cache_idx-3)*FindVertexScore_Scaler);
-                score = pow(score, FindVertexScore_CacheDecayPower);
-        }
-    }
-
-    //bonus points for having low valence
-    F64 valence_boost = pow((F64)data.mActiveTriangles, -FindVertexScore_ValenceBoostPower);
-    score += FindVertexScore_ValenceBoostScale * valence_boost;
-
-    return score;
-}
-
-class LLVCacheFIFO
-{
-public:
-    LLVCacheVertexData* mCache[MaxSizeVertexCache];
-    U32 mMisses;
-
-    LLVCacheFIFO()
-    {
-        mMisses = 0;
-        for (U32 i = 0; i < MaxSizeVertexCache; ++i)
-        {
-            mCache[i] = NULL;
-        }
-    }
-
-    void addVertex(LLVCacheVertexData* data)
-    {
-        if (data->mCacheTag == -1)
-        {
-            mMisses++;
-
-            S32 end = MaxSizeVertexCache-1;
-
-            if (mCache[end])
-            {
-                mCache[end]->mCacheTag = -1;
-            }
-
-            for (S32 i = end; i > 0; --i)
-            {
-                mCache[i] = mCache[i-1];
-                if (mCache[i])
-                {
-                    mCache[i]->mCacheTag = i;
-                }
-            }
-
-            mCache[0] = data;
-            data->mCacheTag = 0;
-        }
-    }
-};
-
-class LLVCacheLRU
-{
-public:
-    LLVCacheVertexData* mCache[MaxSizeVertexCache+3];
-
-    LLVCacheTriangleData* mBestTriangle;
-
-    U32 mMisses;
-
-    LLVCacheLRU()
-    {
-        for (U32 i = 0; i < MaxSizeVertexCache+3; ++i)
-        {
-            mCache[i] = NULL;
-        }
-
-        mBestTriangle = NULL;
-        mMisses = 0;
-    }
-
-    void addVertex(LLVCacheVertexData* data)
-    {
-        S32 end = MaxSizeVertexCache+2;
-        if (data->mCacheTag != -1)
-        { //just moving a vertex to the front of the cache
-            end = data->mCacheTag;
-        }
-        else
-        {
-            mMisses++;
-            if (mCache[end])
-            { //adding a new vertex, vertex at end of cache falls off
-                mCache[end]->mCacheTag = -1;
-            }
-        }
-
-        for (S32 i = end; i > 0; --i)
-        { //adjust cache pointers and tags
-            mCache[i] = mCache[i-1];
-
-            if (mCache[i])
-            {
-                mCache[i]->mCacheTag = i;
-            }
-        }
-
-        mCache[0] = data;
-        mCache[0]->mCacheTag = 0;
-    }
-
-    void addTriangle(LLVCacheTriangleData* data)
-    {
-        addVertex(data->mVertex[0]);
-        addVertex(data->mVertex[1]);
-        addVertex(data->mVertex[2]);
-    }
-
-    void updateScores()
-    {
-        LLVCacheVertexData** data_iter = mCache+MaxSizeVertexCache;
-        LLVCacheVertexData** end_data = mCache+MaxSizeVertexCache+3;
-
-        while(data_iter != end_data)
-        {
-            LLVCacheVertexData* data = *data_iter++;
-            //trailing 3 vertices aren't actually in the cache for scoring purposes
-            if (data)
-            {
-                data->mCacheTag = -1;
-            }
-        }
-
-        data_iter = mCache;
-        end_data = mCache+MaxSizeVertexCache;
-
-        while (data_iter != end_data)
-        { //update scores of vertices in cache
-            LLVCacheVertexData* data = *data_iter++;
-            if (data)
-            {
-                data->mScore = find_vertex_score(*data);
-            }
-        }
-
-        mBestTriangle = NULL;
-        //update triangle scores
-        data_iter = mCache;
-        end_data = mCache+MaxSizeVertexCache+3;
-
-        while (data_iter != end_data)
-        {
-            LLVCacheVertexData* data = *data_iter++;
-            if (data)
-            {
-                for (std::vector<LLVCacheTriangleData*>::iterator iter = data->mTriangles.begin(), end_iter = data->mTriangles.end(); iter != end_iter; ++iter)
-                {
-                    LLVCacheTriangleData* tri = *iter;
-                    if (tri->mActive)
-                    {
-                        tri->mScore = tri->mVertex[0] ? tri->mVertex[0]->mScore : 0;
-                        tri->mScore += tri->mVertex[1] ? tri->mVertex[1]->mScore : 0;
-                        tri->mScore += tri->mVertex[2] ? tri->mVertex[2]->mScore : 0;
-
-                        if (!mBestTriangle || mBestTriangle->mScore < tri->mScore)
-                        {
-                            mBestTriangle = tri;
-                        }
-                    }
-                }
-            }
-        }
-
-        //knock trailing 3 vertices off the cache
-        data_iter = mCache+MaxSizeVertexCache;
-        end_data = mCache+MaxSizeVertexCache+3;
-        while (data_iter != end_data)
-        {
-            LLVCacheVertexData* data = *data_iter;
-            if (data)
-            {
-                llassert(data->mCacheTag == -1);
-                *data_iter = NULL;
-            }
-            ++data_iter;
-        }
-    }
-};
-
 // data structures for tangent generation
 
 struct MikktData
@@ -5764,41 +5501,6 @@ struct MikktData
         t[i].set(T.x, T.y, T.z, orientation ? 1.0f : -1.0f);
     }
 };
-
-static void normalizeMeshTangent(LLVector4a& tangent, const LLVector4a& normal)
-{
-    // A degenerate MikkTSpace direction can have zero length. Keep it out
-    // of normalize3's reciprocal square root, including underflow to zero.
-    if (std::isnormal(tangent.dot3(tangent).getF32()))
-    {
-        tangent.normalize3();
-        return;
-    }
-
-    // Choose the least aligned axis for a stable perpendicular. Resolve
-    // ties in XYZ order so neighboring copies of a vertex agree.
-    const F32* n = normal.getF32ptr();
-    S32 index = std::abs(n[1]) < std::abs(n[0]) ? 1 : 0;
-    if (std::abs(n[2]) < std::abs(n[index]))
-    {
-        index = 2;
-    }
-    LLVector4a axis;
-    axis.clear();
-    axis.getF32ptr()[index] = 1.f;
-    tangent.setCross3(axis, normal);
-    const F32 length_squared = tangent.dot3(tangent).getF32();
-    if (std::isnormal(length_squared))
-    {
-        tangent.div(LLVector4a(std::sqrt(length_squared)));
-    }
-    else
-    {
-        // A bad normal has no tangent plane. Leave that normal intact
-        // for independent validation and keep this direction finite.
-        tangent.set(1.f, 0.f, 0.f);
-    }
-}
 
 bool LLVolumeFace::cacheOptimize(bool gen_tangents)
 { //optimize for vertex cache according to Forsyth method:
@@ -5937,7 +5639,7 @@ bool LLVolumeFace::cacheOptimize(bool gen_tangents)
                 mNormals[i].normalize3();
                 F32 w = mTangents[i].getF32ptr()[3];
                 mTangents[i].mul(scale);
-                normalizeMeshTangent(mTangents[i], mNormals[i]);
+                mTangents[i].normalize3();
                 mTangents[i].getF32ptr()[3] = w;
             }
         }
@@ -5961,7 +5663,44 @@ bool LLVolumeFace::cacheOptimize(bool gen_tangents)
 
     meshopt_optimizeVertexCache<U16>(mIndices, src_indices, mNumIndices, mNumVertices);
 
+    // <Vulkanstorm> Stage 0: complete meshoptimizer pipeline (overdraw + vertex-fetch locality)
+    if (mPositions && mNumVertices > 0 && mNumIndices >= 3)
+    {
+        meshopt_optimizeOverdraw<U16>(src_indices, mIndices, mNumIndices,
+            mPositions[0].getF32ptr(), mNumVertices, sizeof(LLVector4a), 1.05f);
+        memcpy(mIndices, src_indices, sizeof(U16) * mNumIndices);
+    }
+
     ll_aligned_free_16(src_indices);
+
+    if (mPositions && mNumVertices > 0 && mNumIndices >= 3)
+    {
+        std::vector<unsigned int> fetch_remap(mNumVertices);
+        const size_t unique_verts = meshopt_optimizeVertexFetchRemap(fetch_remap.data(), mIndices, mNumIndices, mNumVertices);
+        if (unique_verts > 0 && unique_verts <= static_cast<size_t>(mNumVertices))
+        {
+            meshopt_remapIndexBuffer<U16>(mIndices, mIndices, mNumIndices, fetch_remap.data());
+            const U32 orig_verts = mNumVertices;
+            auto remap_vec4 = [&](LLVector4a* arr) {
+                if (!arr) return;
+                std::vector<LLVector4a> tmp(orig_verts);
+                memcpy(tmp.data(), arr, sizeof(LLVector4a) * orig_verts);
+                meshopt_remapVertexBuffer(arr, tmp.data(), orig_verts, sizeof(LLVector4a), fetch_remap.data());
+            };
+            auto remap_vec2 = [&](LLVector2* arr) {
+                if (!arr) return;
+                std::vector<LLVector2> tmp(orig_verts);
+                memcpy(tmp.data(), arr, sizeof(LLVector2) * orig_verts);
+                meshopt_remapVertexBuffer(arr, tmp.data(), orig_verts, sizeof(LLVector2), fetch_remap.data());
+            };
+            remap_vec4(mPositions);
+            remap_vec4(mNormals);
+            remap_vec4(mTangents);
+            remap_vec4(mWeights);
+            remap_vec2(mTexCoords);
+        }
+    }
+    // </Vulkanstorm>
 
     return true;
 }

@@ -1,12 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 #include "llmeshoptimizer.h"
-#include "llproxyshape.h"
-#include "llproxyworn.h"
-
-#include <map>
-#include <tuple>
-#include <utility>
 
 // The display thread pins the best successful reduction of each worn
 // mesh asset face. Its bind coordinates and joint slots are independent
@@ -21,7 +15,6 @@ public:
         Point position{};
         std::array<U32,4> joints{};
         std::array<float,4> weights{1.f,0.f,0.f,0.f};
-        UV uv{std::numeric_limits<float>::quiet_NaN(),0.f};
     };
 private:
     // Copies of an immutable asset share only local data. Zero slots
@@ -43,7 +36,6 @@ private:
     };
     static constexpr size_t memoryLimit=24u<<20;
     static constexpr U32 inputPerFrame=24576, triangleCap=49152, divisor=16;
-    static constexpr U32 largeFaceIndices=3u*(triangleCap/4u);
     std::map<Key,Part> parts;
     size_t bytes=0;
     U32 stamp=0,source=0,emitted=0;
@@ -72,30 +64,6 @@ private:
         };
         auto n=simplify(false);
         if (n*2>=size) n=simplify(true);
-        else if (n>largeFaceIndices && !(n%3))
-        {
-            // A legal reduction can still take most of the outfit budget.
-            // Retry once in bind space. Use a fixed share, independent of
-            // traversal order, current pose and which other fits are warm.
-            // The optimizer can miss its goal, so keep the original fit
-            // until the alternate has passed the same vertex checks.
-            std::vector<U16> alternate(size);
-            const auto retry=LLMeshOptimizer::simplify(alternate.data(),f.mIndices,size,
-                f.mPositions,f.mNumVertices,sizeof(LLVector4a),largeFaceIndices,1.f,true,nullptr);
-            if (retry<=largeFaceIndices)
-            {
-                auto result=compact(f,alternate,retry);
-                if (!result.indices.empty()) return result;
-            }
-        }
-        return compact(f,reduced,n);
-    }
-
-    static Part compact(const LLVolumeFace& f,const std::vector<U16>& reduced,U64 n)
-    {
-        Part part;
-        part.malformed=true;
-        const auto size=reduced.size();
         if (n<=3 || n*2>=size || n%3) return {};
         part.indices.reserve(size_t(n));
         std::vector<S32> local(f.mNumVertices,-1);
@@ -133,10 +101,9 @@ public:
         });
     }
 
-    template<class Read,class Transform>
+    template<class Read,class Transform,class Metrics>
     bool append(const LLVolume& mesh,S32 face,const LLVolumeFace& f,bool stable,U32 slots,
-                Positions& positions,Indices& indices,Read read,Transform transform,
-                WornStream* worn=nullptr,const WornSurface& surface={})
+                Positions& positions,Indices& indices,Read read,Transform transform,Metrics& stats)
     {
         const auto& id=mesh.getParams().getSculptID();
         const float detail=mesh.getDetail();
@@ -170,6 +137,7 @@ public:
             // independently from the number of lamps and other wearers.
             if ((source && source+cost>inputPerFrame) || (!promote && parts.size()>=8192))
             {
+                ++stats.deferred;
                 if (!promote) return false;
             }
             else
@@ -184,6 +152,7 @@ public:
                 else if (retained+result.bytes()>memoryLimit ||
                          (promote && emitted+result.indices.size()/3>triangleCap))
                 {
+                    ++stats.deferred;
                     if (!promote) return false;
                     // This reduction is too large for the active outfit.
                     // Avoid re-running the simplifier on every display.
@@ -201,13 +170,11 @@ public:
         part.stamp=stamp;
         if (part.indices.empty()) return false;
         const U32 count=U32(part.indices.size()/3);
-        if (emitted+count>triangleCap) return false;
+        if (emitted+count>triangleCap) { ++stats.deferred; return false; }
         const U32 first=U32(positions.size());
         // Refresh selected vertices on the source LOD. Local, editable
         // meshes always follow live geometry and never retain bind data.
         if (!pinned) part.valid=false;
-        std::vector<UV> editable;
-        if (!stable && worn && surface.texture) editable.reserve(part.chosen.size());
         for (size_t j=0;j<part.chosen.size();++j)
         {
             Bind local;
@@ -222,14 +189,12 @@ public:
                 return false;
             }
             positions.push_back(out);
-            if (!stable && worn && surface.texture) editable.push_back(v.uv);
         }
         part.valid=stable;
-        if (worn && surface.texture)
-            worn->append(first,part.chosen.size(),indices.size(),surface,
-                [&](size_t j) { return stable ? part.bind[j].uv : editable[j]; });
         for (U16 i:part.indices) indices.push_back(first+i);
         emitted+=count;
+        ++stats.fitted;
+        stats.fittedTriangles+=count;
         return true;
     }
 };

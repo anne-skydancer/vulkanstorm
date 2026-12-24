@@ -1317,6 +1317,7 @@ void LLView::drawChildren()
                         LLUI::translate((F32)viewp->getRect().mLeft, (F32)viewp->getRect().mBottom);
                         // flag the fact we are in draw here, in case overridden draw() method attempts to remove this widget
                         viewp->mInDraw = true;
+                        if (sDrawObserver) sDrawObserver(sDepth, viewp->getRect(), 0, 0);
                         viewp->draw();
                         viewp->mInDraw = false;
 
@@ -1460,6 +1461,7 @@ void LLView::drawChild(LLView* childp, S32 x_offset, S32 y_offset, bool force_dr
             LLUI::pushMatrix();
             {
                 LLUI::translate((F32)childp->getRect().mLeft + x_offset, (F32)childp->getRect().mBottom + y_offset);
+                if (sDrawObserver) sDrawObserver(sDepth, childp->getRect(), x_offset, y_offset);
                 childp->draw();
             }
             LLUI::popMatrix();

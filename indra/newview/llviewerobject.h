@@ -30,7 +30,6 @@
 
 #include <map>
 #include <unordered_map>
-#include <unordered_set>
 
 #include "llassetstorage.h"
 #include "llhost.h"
@@ -283,8 +282,6 @@ public:
     U32 getCRC() const                              { return mTotalCRC; }
     S32 getListIndex() const                        { return mListIndex; }
     void setListIndex(S32 idx)                      { mListIndex = idx; }
-    [[nodiscard]] S32 getMapListIndex() const noexcept { return mMapListIndex; }
-    void setMapListIndex(S32 idx) noexcept          { mMapListIndex = idx; }
 
     virtual bool isFlexible() const                 { return false; }
     virtual bool isSculpted() const                 { return false; }
@@ -830,8 +827,6 @@ public:
 
     // index into LLViewerObjectList::mActiveObjects or -1 if not in list
     S32             mListIndex;
-    // index into LLViewerObjectList::mMapObjects or -1 if not in list
-    S32             mMapListIndex = -1;
 
     // last index data for mIndexAndLocalIDToUUID
     U32             mRegionIndex;
@@ -863,9 +858,8 @@ private:
     std::unique_ptr<LLRenderMaterialParams> mRenderMaterialParams;
     std::unique_ptr<LLReflectionProbeParams> mReflectionProbeParams;
 
-    bool mInPendingOwnerUpdate = false;
     static std::map<std::string, U32> sObjectDataMap;
-    static std::unordered_map<LLUUID, std::unordered_set<LLViewerObject*>> sPendingUpdatesByOwner;
+    static std::unordered_map<LLUUID, std::vector<LLViewerObject*>> sPendingUpdatesByOwner;
 public:
     // Sent to sim in UPDATE_FLAGS, received in ObjectPhysicsProperties
     U8              mPhysicsShapeType;

@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
-#include "llproxyshape.h"
-#include "llproxyskin.h"
+#include "render_extract/body_source.h"
 #include "llmeshoptimizer.h"
 
 #include <algorithm>
@@ -92,17 +91,17 @@ class Classic
             mesh->getNumVertices()>reference->getNumVertices()) return false;
         const auto* weights=mesh->hasWeights() ? mesh->getWeights() : nullptr;
         if (mesh->hasWeights() && !weights) return false;
-        std::vector<pose::Matrix> matrices;
-        if (!pose::palette(joint,*mesh,matrices) || matrices.empty() ||
+        render_extract::MeshPart part;
+        if (!render_extract::body_source::palette(joint,*mesh,part) || part.palette.empty() ||
             !recipe.select(*mesh) || positions.size()>std::numeric_limits<Index>::max()-recipe.source.size())
             return false;
         const auto transform=[&](U32 j) -> const float* {
-            return j<matrices.size() ? matrices[j].data() : nullptr;
+            return j<part.palette.size() ? part.palette[j].data() : nullptr;
         };
         const Index first=Index(positions.size());
         for (const U16 i:recipe.source)
         {
-            pose::Vertex input;
+            render_extract::Vertex input;
             if (weights)
             {
                 // Classic packed weights interpolate two consecutive joints.
@@ -111,7 +110,7 @@ class Classic
                 const U32 a=U32(w);
                 const float t=w-float(a);
                 const U32 b=t>0 && a+1<LL_CHARACTER_MAX_JOINTS_PER_MESH ? a+1 : a;
-                if (b>=matrices.size()) return false;
+                if (b>=part.palette.size()) return false;
                 input.joints={a,b,0,0};
                 input.weights={1.f-t,t,0,0};
             }
@@ -133,40 +132,45 @@ public:
         wearer.setNull();
     }
 
-    // Return only the sections still needing an articulated substitute.
-    // An empty successful outfit is distinct from a failed fit.
-    BodyVisibility append(LLVOAvatar& avatar,BodyVisibility body,Positions& positions,Indices& indices)
+    bool append(LLVOAvatar& avatar,Positions& positions,Indices& indices)
     {
         using namespace LLAvatarAppearanceDefines;
         if (!on_main_thread() || !avatar.isSelf() || avatar.isDead() || avatar.isControlAvatar() ||
             avatar.isUIAvatar() || !avatar.isBuilt() || avatar.mIsDummy || !avatar.mJellyAnims.empty() ||
-            !avatar.getRootJoint()) return body;
+            !avatar.getRootJoint() || !avatar.mTEImages || avatar.getNumTEs()<=TEX_HAIR_BAKED) return false;
         if (wearer!=avatar.getID()) { clear(); wearer=avatar.getID(); }
 
-        // Only visit the viewer's selected groups. A hidden group must
-        // never turn a valid fit of another section into a whole person.
-        for (int i=0;i<MESH_ID_NUM_INDICES;++i)
+        // Same first-valid LOD per joint and baked visibility as captureBody.
+        std::array<LLAvatarJointMesh*,MESH_ID_NUM_INDICES> selected{};
+        std::vector<LLJoint*> pending{avatar.getRootJoint()};
+        for (size_t i=0;i<pending.size();++i)
         {
-            const auto id=EMeshIndex(i);
-            if (!body.has(id)) continue;
-            const auto* group=avatar.getMeshLODGroup(id);
-            if (!group || !group->isMeshVisible()) continue;
-            for (auto* mesh:group->mMeshParts)
+            auto* node=dynamic_cast<LLAvatarJoint*>(pending[i]);
+            if (!node || pending.size()+node->mChildren.size()>4096) return false;
+            pending.insert(pending.end(),node->mChildren.begin(),node->mChildren.end());
+            for (auto* mesh:node->mMeshParts)
             {
                 if (!mesh || !mesh->getValid()) continue;
-                if (mesh->getMeshID()!=i) break;
-                const auto first=positions.size(), base=indices.size();
-                if (!mesh->isMeshVisible() || emit(*mesh,recipes[i],positions,indices))
-                    body.visible&=~BodyVisibility::bit(id);
-                else
-                {
-                    positions.resize(first);
-                    indices.resize(base);
-                }
+                const auto id=mesh->getMeshID();
+                if (id<0 || id>=MESH_ID_NUM_INDICES || selected[id]) return false;
+                selected[id]=mesh;
                 break;
             }
         }
-        return body;
+        const size_t start=positions.size(), base=indices.size();
+        const auto add=[&](EMeshIndex id,ETextureIndex baked) {
+            if (avatar.getNumTEs()<=baked || !avatar.getTEImage(U8(baked))) return false;
+            if (!avatar.isTextureVisible(baked)) return true;
+            return selected[id] && emit(*selected[id],recipes[id],positions,indices);
+        };
+        if (add(MESH_ID_HEAD,TEX_HEAD_BAKED) && add(MESH_ID_UPPER_BODY,TEX_UPPER_BAKED) &&
+            add(MESH_ID_LOWER_BODY,TEX_LOWER_BAKED) && add(MESH_ID_EYEBALL_LEFT,TEX_EYES_BAKED) &&
+            add(MESH_ID_EYEBALL_RIGHT,TEX_EYES_BAKED) && add(MESH_ID_EYELASH,TEX_HEAD_BAKED) &&
+            add(MESH_ID_HAIR,TEX_HAIR_BAKED) && (!avatar.isWearingWearableType(LLWearableType::WT_SKIRT) ||
+            add(MESH_ID_SKIRT,TEX_SKIRT_BAKED)) && indices.size()>base) return true;
+        positions.resize(start);
+        indices.resize(base);
+        return false;
     }
 };
 }

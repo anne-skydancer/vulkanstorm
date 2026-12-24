@@ -28,11 +28,8 @@
 #define DIFFUSE_ALPHA_MODE_MASK 2
 #define DIFFUSE_ALPHA_MODE_EMISSIVE 3
 
-invariant gl_Position;
-
 uniform mat4 modelview_matrix;
 uniform mat4 projection_matrix;
-uniform mat4 modelview_projection_matrix;
 
 #ifdef HAS_SKIN
 mat4 getObjectSkinnedTransform();
@@ -40,7 +37,7 @@ mat4 getObjectSkinnedTransform();
 uniform mat3 normal_matrix;
 #endif
 
-centroid out vec3 vary_position;
+out vec3 vary_position;
 
 uniform mat4 texture_matrix0;
 
@@ -54,22 +51,22 @@ in vec2 texcoord0;
 in vec4 tangent;
 in vec2 texcoord1;
 
-centroid out vec3 vary_tangent;
+out vec3 vary_tangent;
 flat out float vary_sign;
-centroid out vec3 vary_normal;
+out vec3 vary_normal;
 
-centroid out vec2 vary_texcoord1;
+out vec2 vary_texcoord1;
 #else
-centroid out vec3 vary_normal;
+out vec3 vary_normal;
 #endif
 
 #ifdef HAS_SPECULAR_MAP
 in vec2 texcoord2;
-centroid out vec2 vary_texcoord2;
+out vec2 vary_texcoord2;
 #endif
 
-centroid out vec4 vertex_color;
-centroid out vec2 vary_texcoord0;
+out vec4 vertex_color;
+out vec2 vary_texcoord0;
 
 void main()
 {
@@ -85,8 +82,9 @@ void main()
     gl_Position = projection_matrix*vec4(pos,1.0);
 
 #else
-    //transform vertex
-    gl_Position = projection_matrix * (modelview_matrix * vec4(position.xyz, 1.0));
+    vec4 eye = modelview_matrix * vec4(position.xyz, 1.0);
+    vary_position = eye.xyz;
+    gl_Position = projection_matrix * eye;
 
 #endif
 
@@ -125,9 +123,5 @@ void main()
 #endif //HAS_SKIN
 
     vertex_color = diffuse_color;
-
-#if !defined(HAS_SKIN)
-    vary_position = (modelview_matrix*vec4(position.xyz, 1.0)).xyz;
-#endif
 }
 

@@ -41,7 +41,6 @@
 #include "lldir.h"
 #include "llfindlocale.h"
 #include "llframetimer.h"
-#include <stdexcept>
 
 // if there is a better methood to get at the settings from llwindow/ let me know! -Zi
 #include "llcontrol.h"
@@ -385,7 +384,9 @@ LLWindowSDL::LLWindowSDL(LLWindowCallbacks* callbacks,
              S32 height, U32 flags,
              bool fullscreen, bool clearBg,
              bool enable_vsync, bool use_gl,
-             bool ignore_pixel_depth, U32 fsaa_samples, F32 max_gl_version, bool useLegacyCursors)
+             // <FS:LO> Legacy cursor setting from main program
+             //bool ignore_pixel_depth, U32 fsaa_samples,)
+             bool ignore_pixel_depth, U32 fsaa_samples, bool useLegacyCursors)
     : LLWindow(callbacks, fullscreen, flags),
       Lock_Display(NULL),
       //Unlock_Display(NULL), mGamma(1.0f)
@@ -407,7 +408,6 @@ LLWindowSDL::LLWindowSDL(LLWindowCallbacks* callbacks,
     mHaveInputFocus = -1;
     mIsMinimized = -1;
     mFSAASamples = fsaa_samples;
-    mMaxGLVersion = llclamp(max_gl_version, 3.f, 4.6f);
 
     // IME - International input compositing, i.e. for Japanese / Chinese text input
     // Preeditor means here the actual XUI input field currently in use
@@ -743,52 +743,72 @@ bool LLWindowSDL::createContext(int x, int y, int width, int height, int bits, b
 
     SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
 
-    SDL_GL_SetAttribute(SDL_GL_MULTISAMPLEBUFFERS, mFSAASamples ? 1 : 0);
-    SDL_GL_SetAttribute(SDL_GL_MULTISAMPLESAMPLES, mFSAASamples);
-    // The primary context never shares with an arbitrary current context.
-    // Lock in the winning attributes before the worker gets its one attempt.
-    mCanShare = false;
-    mContext = nullptr;
-    SDL_GL_SetAttribute(SDL_GL_SHARE_WITH_CURRENT_CONTEXT, 0);
-    SDL_GL_SetAttribute(SDL_GL_CONTEXT_FLAGS, gDebugGL ? SDL_GL_CONTEXT_DEBUG_FLAG : 0);
-    SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, LLRender::sGLCoreProfile ?
-        SDL_GL_CONTEXT_PROFILE_CORE : SDL_GL_CONTEXT_PROFILE_COMPATIBILITY);
-    int version = ll_round(mMaxGLVersion * 10.f);
-    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, version / 10);
-    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, version % 10);
+    if (mFSAASamples > 0)
+    {
+        SDL_GL_SetAttribute(SDL_GL_MULTISAMPLEBUFFERS, 1);
+        SDL_GL_SetAttribute(SDL_GL_MULTISAMPLESAMPLES, mFSAASamples);
+    }
+
+    // <FS:Zi> Make shared context work on Linux for multithreaded OpenGL
+    SDL_GL_SetAttribute(SDL_GL_SHARE_WITH_CURRENT_CONTEXT, 1);
+
+    // <Vulkanstorm> Stage 2d: request OpenGL 4.6 Core profile on Linux (matching Windows WGL)
+    if (LLRender::sGLCoreProfile)
+    {
+        SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_CORE);
+        SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 4);
+        SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 6);
+        if (gDebugGL)
+        {
+            SDL_GL_SetAttribute(SDL_GL_CONTEXT_FLAGS, SDL_GL_CONTEXT_DEBUG_FLAG);
+        }
+    }
+
     mWindow = SDL_CreateWindow( mWindowTitle.c_str(), SDL_WINDOWPOS_UNDEFINED, SDL_WINDOWPOS_UNDEFINED, width, height, mSDLFlags );
 
     if( mWindow )
     {
-        for (; version >= 30 && !mContext; version = version == 40 ? 33 : version - 1)
+        mContext = SDL_GL_CreateContext( mWindow );
+        if (mContext == 0 && LLRender::sGLCoreProfile)
         {
-            if (version < 32) SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, 0);
-            SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, version / 10);
-            SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, version % 10);
-            mContext = SDL_GL_CreateContext(mWindow);
+            // Step down minor version (4.5..4.0) if the driver exposes an earlier Core 4.x version
+            for (int minor = 5; minor >= 0 && mContext == 0; --minor)
+            {
+                SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 4);
+                SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, minor);
+                mContext = SDL_GL_CreateContext( mWindow );
+            }
         }
 
-        if (!mContext || SDL_GL_GetCurrentContext() != mContext || SDL_GL_GetCurrentWindow() != mWindow)
+        if( mContext == 0 )
         {
             LL_WARNS() << "Cannot create GL context " << SDL_GetError() << LL_ENDL;
-            setupFailure("GL context creation error", "Error", OSMB_OK);
+            setupFailure("GL Context creation error creation error", "Error", OSMB_OK);
             return false;
         }
-        mCanShare = SDL_GL_SetAttribute(SDL_GL_SHARE_WITH_CURRENT_CONTEXT, 1) == 0;
-        LL_INFOS("Window") << "Created SDL OpenGL " << glGetString(GL_VERSION) << LL_ENDL;
+        int gl_major = 0, gl_minor = 0, gl_mask = 0;
+        SDL_GL_GetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, &gl_major);
+        SDL_GL_GetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, &gl_minor);
+        SDL_GL_GetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, &gl_mask);
+        LL_INFOS() << "Created OpenGL " << gl_major << "." << gl_minor
+                   << ((gl_mask & SDL_GL_CONTEXT_PROFILE_CORE) ? " core" : " compatibility")
+                   << " context (SDL2)." << LL_ENDL;
 
         // FIRE-32559: This *should* work, but for some reason aftrer login vsync always acts as if it's disabled, so
         // the flag will get set again later in void LLViewerWindow::setStartupComplete() -Zi
         toggleVSync(enable_vsync);
+
+        mSurface = SDL_GetWindowSurface( mWindow );
     }
 
 
     if( mFullscreen )
     {
-        if (mWindow)
+        if (mSurface)
         {
             mFullscreen = true;
-            SDL_GetWindowSize(mWindow, &mFullscreenWidth, &mFullscreenHeight);
+            mFullscreenWidth = mSurface->w;
+            mFullscreenHeight = mSurface->h;
             mFullscreenRefresh = -1;
 
             LL_INFOS() << "Running at " << mFullscreenWidth
@@ -973,14 +993,6 @@ void LLWindowSDL::destroyContext()
     // Clean up remaining GL state before blowing away window
     LL_INFOS() << "shutdownGL begins" << LL_ENDL;
     gGLManager.shutdownGL();
-    // The viewer closes the upload worker and display device first. An
-    // application-created GL context is separate from SDL's window lifetime.
-    mCanShare = false;
-    if (mContext)
-    {
-        SDL_GL_DeleteContext(mContext);
-        mContext = nullptr;
-    }
     LL_INFOS() << "SDL_QuitSS/VID begins" << LL_ENDL;
     SDL_QuitSubSystem(SDL_INIT_VIDEO);  // *FIX: this might be risky...
 
@@ -1043,7 +1055,7 @@ void LLWindowSDL::close()
 
 bool LLWindowSDL::isValid()
 {
-    return mWindow && mContext;
+    return (mWindow != NULL);
 }
 
 bool LLWindowSDL::getVisible()
@@ -1109,11 +1121,10 @@ bool LLWindowSDL::getPosition(LLCoordScreen *position)
 
 bool LLWindowSDL::getSize(LLCoordScreen *size)
 {
-    if (mWindow)
+    if (mSurface)
     {
-        // SDL_GetWindowSurface may install a separate 2D renderer on a GL
-        // window. Query dimensions without changing the current context.
-        SDL_GetWindowSize(mWindow, &size->mX, &size->mY);
+        size->mX = mSurface->w;
+        size->mY = mSurface->h;
         return (true);
     }
 
@@ -1122,9 +1133,10 @@ bool LLWindowSDL::getSize(LLCoordScreen *size)
 
 bool LLWindowSDL::getSize(LLCoordWindow *size)
 {
-    if (mWindow)
+    if (mSurface)
     {
-        SDL_GetWindowSize(mWindow, &size->mX, &size->mY);
+        size->mX = mSurface->w;
+        size->mY = mSurface->h;
         return (true);
     }
 
@@ -1475,7 +1487,7 @@ LLWindow::LLWindowResolution* LLWindowSDL::getSupportedResolutions(S32 &num_reso
         mSupportedResolutions = new LLWindowResolution[MAX_NUM_RESOLUTIONS];
         mNumSupportedResolutions = 0;
 
-        // <FS:ND> Use display no from mWindow here?
+        // <FS:ND> Use display no from mWindow/mSurface here?
         int max = SDL_GetNumDisplayModes(0);
         max = llclamp( max, 0, MAX_NUM_RESOLUTIONS );
 
@@ -1514,9 +1526,7 @@ bool LLWindowSDL::convertCoords(LLCoordGL from, LLCoordWindow *to)
         return false;
 
     to->mX = from.mX;
-    int height{};
-    SDL_GetWindowSize(mWindow, nullptr, &height);
-    to->mY = height - from.mY - 1;
+    to->mY = mSurface->h - from.mY - 1;
 
     return true;
 }
@@ -1527,9 +1537,7 @@ bool LLWindowSDL::convertCoords(LLCoordWindow from, LLCoordGL* to)
         return false;
 
     to->mX = from.mX;
-    int height{};
-    SDL_GetWindowSize(mWindow, nullptr, &height);
-    to->mY = height - from.mY - 1;
+    to->mY = mSurface->h - from.mY - 1;
 
     return true;
 }
@@ -2044,6 +2052,7 @@ void LLWindowSDL::gatherInput()
 
                     S32 width = llmax(event.window.data1, (S32)mMinWindowWidth);
                     S32 height = llmax(event.window.data2, (S32)mMinWindowHeight);
+                    mSurface = SDL_GetWindowSurface( mWindow );
 
                     // *FIX: I'm not sure this is necessary!
                     // <FS:ND> I think is is not
@@ -2701,53 +2710,54 @@ std::vector<std::string> LLWindowSDL::getDynamicFallbackFontList()
 }
 
 // <FS:Zi> Make shared context work on Linux for multithreaded OpenGL
+class sharedContext
+{
+    public:
+        SDL_GLContext mContext;
+};
+
 void* LLWindowSDL::createSharedContext()
 {
-    if (!mCanShare) return nullptr;
-    const auto display_current = [this]()
+    sharedContext* sc = new sharedContext();
+    sc->mContext = SDL_GL_CreateContext(mWindow);
+    if (sc->mContext)
     {
-        return mContext && SDL_GL_GetCurrentContext() == mContext && SDL_GL_GetCurrentWindow() == mWindow;
-    };
-    if (!display_current())
-        LL_ERRS("Window") << "Missing display context before shared SDL context creation" << LL_ENDL;
+        // <Vulkanstorm> removed SDL_GL_SetSwapInterval(0) here: the new context was current on the window, so it switched the window's vsync off
+        SDL_GL_MakeCurrent(mWindow, mContext);
 
-    // SDL makes a newly created context current on this thread. Restore
-    // the display before publishing the worker handle or falling back.
-    SDL_GLContext shared = SDL_GL_CreateContext(mWindow);
-    if (!shared || shared == mContext || SDL_GL_MakeCurrent(mWindow, mContext) != 0 || !display_current())
-    {
-        if (shared && shared != mContext) SDL_GL_DeleteContext(shared);
-        if (!display_current() && (SDL_GL_MakeCurrent(mWindow, mContext) != 0 || !display_current()))
-            LL_ERRS("Window") << "Could not restore the display context after shared SDL creation" << LL_ENDL;
-        LL_WARNS("Window") << "Could not prepare shared SDL context" << LL_ENDL;
-        return nullptr;
+        LLCoordScreen size;
+        if (getSize(&size))
+        {
+            // tickle window size to fix font going blocky on login screen since SDL 2.24.0
+            size.mX--;
+            setSize(size);
+            size.mX++;
+            setSize(size);
+        }
+
+        LL_DEBUGS() << "Creating shared OpenGL context successful!" << LL_ENDL;
+
+        return (void*)sc;
     }
 
-    LLCoordScreen size;
-    if (getSize(&size))
-    {
-        // tickle window size to fix font going blocky on login screen since SDL 2.24.0
-        size.mX--;
-        setSize(size);
-        size.mX++;
-        setSize(size);
-    }
-    return shared;
+    LL_WARNS() << "Creating shared OpenGL context failed!" << LL_ENDL;
+
+    return nullptr;
 }
 
 void LLWindowSDL::makeContextCurrent(void* context)
 {
-    if (!context || context == mContext || SDL_GL_MakeCurrent(mWindow, context) != 0 ||
-        SDL_GL_GetCurrentContext() != context || SDL_GL_GetCurrentWindow() != mWindow)
-        throw std::runtime_error("could not activate the shared SDL context");
+    LL_PROFILER_GPU_CONTEXT;
+    SDL_GL_MakeCurrent(mWindow, ((sharedContext*)context)->mContext);
 }
 
 void LLWindowSDL::destroySharedContext(void* context)
 {
-    if (!context || context == mContext) return;
-    if (SDL_GL_GetCurrentContext() == context && SDL_GL_MakeCurrent(nullptr, nullptr) != 0)
-        LL_WARNS("Window") << "Failed to detach shared SDL context" << LL_ENDL;
-    SDL_GL_DeleteContext(context);
+    sharedContext* sc = (sharedContext*)context;
+
+    SDL_GL_DeleteContext(sc->mContext);
+
+    delete sc;
 }
 
 void LLWindowSDL::toggleVSync(bool enable_vsync)

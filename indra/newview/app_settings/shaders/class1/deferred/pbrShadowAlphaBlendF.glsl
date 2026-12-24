@@ -47,6 +47,15 @@ void main()
 
     alpha *= vertex_color.a;
 
+#if defined(STOCHASTIC_SHADOW_ALPHA)
+    // In transmittance-enabled depth passes (minimum_alpha >= 0.98), discard translucent fragments
+    // so only opaque pixels write depth while the transmittance pass handles alpha < 0.98.
+    if (minimum_alpha >= 0.98 && alpha < minimum_alpha)
+    {
+        discard;
+    }
+#endif
+
     if (alpha < 0.05) // treat as totally transparent
     {
         discard;

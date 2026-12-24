@@ -15,10 +15,9 @@
  * shadow_light_size), each marched in a few steps through the
  * cascade's depth map, which is read as plain depth (the method switches the maps' compare mode off).
  * A ray is blocked when it crosses a stored surface between two nodes of its march, or is still behind
- * one at the end of it, the surface nearer the light than the receiver's plane at the texel read.
- * The pixel's value is the fraction of free rays. Small sun and moon discs use a fixed pattern
- * in the cascade. Wider discs rotate the rays. The deferred pass advances shadow_st_frame for
- * the march jitter and rotation. Other programs use frame zero.
+ * one at the end of it, the surface nearer the light than the receiver's plane at the texel read. The pixel's value is the fraction of free rays. The deferred sun pass
+ * changes the rays every frame (shadow_st_frame) and the temporal resolve averages the frames; every
+ * other program keeps shadow_st_frame at 0, which fixes each pixel's rays.
  * A projector is not marched and not looked up in the sun pass: spotLightF.glsl calls sampleProjectorShadow (the projector
  * shadow pool, PROJECTOR_SHADOW_POOL): a filtered lookup in the light's own tile of the pool's atlas (a blocker search, then a
  * percentage-closer filter on bilinear gathers, at a fixed disc in the tile's uv, so the value depends on the tile alone).
@@ -28,13 +27,13 @@
 #define ST_RAYS 8
 #define ST_GOLDEN 2.39996323
 #define ST_STEPS_MAX 8
-#define ST_SUN_KERNEL_MIN 1.0 // one texel at the receiver to smooth contact edges
+#define ST_SUN_KERNEL_MIN 1.0      // map texels: receiver-level Vogel-disc floor so close blockers and terminators filter smoothly without leaping past contact corners or thin walls
 // the projectors' filtered lookup (sampleProjectorShadow)
 #define ST_SPOT_RADIUS_MAX_M 0.045 // metres at the receiver: the largest radius of the search and of the filter
 #define ST_SPOT_KERNEL_TEXELS_MAX 12.0 // texels: the same radius never exceeds this, so the fixed gathers keep covering the disc (kCellGuard in llprojectorshadowpool.h must stay >= this + 2: static_assert there)
 #define ST_SPOT_SEARCH 12          // rotated gathers of the blocker search
 #define ST_SPOT_TAPS 32            // rotated bilinear gathers of the filter (penumbra pixels only)
-#define ST_SPOT_KERNEL_MIN 2.25    // map texels: floor wide enough to smooth shadow-map texel staircases into clean edges
+#define ST_SPOT_KERNEL_MIN 1.4     // map texels: diagonal Nyquist floor (~sqrt(2)) to eliminate sawtooth teeth on doorway edges without blurring contact
 #define ST_SPOT_PLANE_SLOPE 8.0    // texels of depth per texel of offset the receiver plane may lower a tap's reference by
 
 uniform sampler2D shadowMap0; // plain depth: the method sets the maps' compare mode off
@@ -216,42 +215,15 @@ float stCascade(sampler2D map, int j, vec3 spos, vec3 ng, float sin_theta, vec3 
     vec3 offset_pos = spos + ng * (SHADOW_NORMAL_OFFSET_TEXELS * texel_m * sin_theta * lit_g)
                            + L * (0.75 * texel_m * term_g);
     vec4 s0 = m * vec4(offset_pos, 1.0);
-    vec2 grad = shadowPlaneGradient(m, ng);
+    vec2 grad = shadowPlaneGradient(m, ng) * smoothstep(0.05, 0.30, ndotl_g);
     // the reach of the march: 4, 8, 16 and 32 m, and no farther than a ray can wander from the
     // casters the cull guard keeps (the footprint) at the disc's angular radius
     float reach = j == 0 ? 4.0 : j == 1 ? 8.0 : j == 2 ? 16.0 : 32.0;
     float half_l = max(0.5 * shadow_light_size, 1.25 * texel_m / reach);
     float t_max = min(reach, SHADOW_FOOTPRINT_M / half_l);
-    // A coarse outer cascade may have a texel wider than the cull guard.
-    // The filter must never request geometry outside the admitted ray footprint.
-    float floor_t = min(t_max, ST_SUN_KERNEL_MIN * texel_m / half_l);
+    float floor_t = ST_SUN_KERNEL_MIN * texel_m / half_l;
     vec4 ds[ST_RAYS];
-    // When the minimum map footprint dominates the physical disc, random
-    // rotation moves the edge of a stationary caster. Anchor four pairs of
-    // opposite samples to the cascade axes. The two radii preserve E[r^2] = 1/2.
-    float disc_texels = 0.5 * shadow_light_size * reach / texel_m;
-    float stochastic = smoothstep(0.75, 1.25, disc_texels);
-    if (nz.x >= stochastic)
-    {
-        const float c = 0.92387953; // cos(pi/8)
-        const float s = 0.38268343;
-        const vec2 a = 0.25 * sqrt(3.0) * vec2(c, s);
-        const vec2 b = 0.25 * sqrt(13.0) * vec2(s, c);
-        const vec2 taps[4] = vec2[4](a, b, vec2(-a.y, a.x), vec2(-b.y, b.x));
-        vec4 axis = m * vec4(L, 0.0);
-        vec2 radius = half_l * shadowUVScale(m);
-        for (int i = 0; i < 4; ++i)
-        {
-            vec4 offset = vec4(radius * taps[i], 0.0, 0.0);
-            ds[i] = axis + offset;
-            ds[i + 4] = axis - offset;
-        }
-    }
-    else
-    {
-        // Keep the angular distribution uniform through the transition.
-        stSunRays(m, L, half_l, 6.28318531 * (nz.x / stochastic), ds);
-    }
+    stSunRays(m, L, half_l, 6.28318531 * nz.x, ds);
     int steps = clamp(int(ceil(t_max * half_l / texel_m)), 2, ST_STEPS_MAX);
     return stMarch(map, shadow_res, s0, grad, z_bias, rp_max, ds, t_max, floor_t, steps, nz.y);
 }
@@ -369,6 +341,31 @@ StSpot stSpotSetup(mat4 m)
     return sp;
 }
 
+// Precomputed Vogel discs & Gaussian weights matching sqrt((k+0.5)/n) * (cos(k*ST_GOLDEN), sin(k*ST_GOLDEN))
+// and exp(-2.0*(k+0.5)/32.0): eliminates 44 sqrt/cos/sin + 32 exp() per pixel per projector.
+const vec2 ST_SPOT_SEARCH_DISC[12] = vec2[12](
+    vec2(+0.2041241, +0.0000000), vec2(-0.2606993, +0.2388219), vec2(+0.0399042, -0.4546878), vec2(+0.3285945, +0.4285934),
+    vec2(-0.6030114, -0.1066642), vec2(+0.5712250, -0.3633666), vec2(-0.1910636, +0.7107470), vec2(-0.3643790, -0.7015896),
+    vec2(+0.7905567, +0.2887100), vec2(-0.8224425, +0.3394923), vec2(+0.3964716, -0.8472368), vec2(+0.2929824, +0.9340742)
+);
+const vec2 ST_SPOT_PCF_DISC[32] = vec2[32](
+    vec2(+0.1250000, +0.0000000), vec2(-0.1596450, +0.1462479), vec2(+0.0244362, -0.2784383), vec2(+0.2012222, +0.2624588),
+    vec2(-0.3692676, -0.0653182), vec2(+0.3498025, -0.2225157), vec2(-0.1170021, +0.4352419), vec2(-0.2231357, -0.4296341),
+    vec2(+0.4841151, +0.1767981), vec2(-0.5036411, +0.2078957), vec2(+0.2427883, -0.5188245), vec2(+0.1794144, +0.5720013),
+    vec2(-0.5407570, -0.3133797), vec2(+0.6343695, -0.1394644), vec2(-0.3871458, +0.5506751), vec2(-0.0894397, -0.6901996),
+    vec2(+0.5490718, +0.4627583), vec2(-0.7388785, +0.0305549), vec2(+0.5389551, -0.5363323), vec2(-0.0360582, +0.7797915),
+    vec2(-0.5128175, -0.6145268), vec2(+0.8123596, +0.1093018), vec2(-0.6883106, +0.4789086), vec2(+0.1880861, -0.8360614),
+    vec2(+0.4350333, +0.7591911), vec2(-0.8504484, -0.2713162), vec2(+0.8261024, -0.3816803), vec2(-0.3578882, +0.8551556),
+    vec2(-0.3194073, -0.8880338), vec2(+0.8499086, +0.4466882), vec2(-0.9440346, +0.2488445), vec2(+0.5365958, -0.8345298)
+);
+const float ST_SPOT_PCF_WEIGHT[32] = float[32](
+    0.9692332, 0.9105104, 0.8553453, 0.8035226, 0.7548396, 0.7091062, 0.6661436, 0.6257840,
+    0.5878697, 0.5522525, 0.5187932, 0.4873611, 0.4578334, 0.4300946, 0.4040365, 0.3795572,
+    0.3565610, 0.3349580, 0.3146640, 0.2955994, 0.2776900, 0.2608656, 0.2450605, 0.2302131,
+    0.2162652, 0.2031623, 0.1908533, 0.1792901, 0.1684275, 0.1582230, 0.1486367, 0.1396313
+);
+const float ST_SPOT_PCF_INV_WSUM = 0.07229412;
+
 // a fixed Vogel disc of n points (unit radius, equal area each), the same orientation everywhere in the map
 vec2 stSpotDisc(int k, int n)
 {
@@ -422,23 +419,18 @@ mat2 stSpotRot()
 // Gaussian-weighted over the disc so coarse texel staircases smooth out cleanly without wavy scallops.
 float stSpotPCF(vec4 tile, vec3 c, vec2 g, float z_bias, float rp_max, vec2 rf, bool edge, mat2 rot)
 {
-    vec2 res = vec2(tile.z);
+    vec2 inv_res = rf / vec2(tile.z);
     float lit = 0.0;
-    float w_sum = 0.0;
     for (int k = 0; k < ST_SPOT_TAPS; ++k)
     {
         vec4 ref;
         vec2 f;
-        vec2 ofs = rot * stSpotDisc(k, ST_SPOT_TAPS);
-        vec4 z = stSpotQuadTile(tile, c.xy + ofs * rf / res, c, g, z_bias, rp_max, edge, ref, f);
-        vec2 sf = f * f * (3.0 - 2.0 * f);
-        vec4 bw = vec4((1.0 - sf.x) * sf.y, sf.x * sf.y, sf.x * (1.0 - sf.y), (1.0 - sf.x) * (1.0 - sf.y));
-        float r2 = (float(k) + 0.5) / float(ST_SPOT_TAPS);
-        float w = exp(-2.0 * r2);
-        lit += w * dot(vec4(greaterThanEqual(z, ref)), bw);
-        w_sum += w;
+        vec2 ofs = rot * ST_SPOT_PCF_DISC[k];
+        vec4 z = stSpotQuadTile(tile, c.xy + ofs * inv_res, c, g, z_bias, rp_max, edge, ref, f);
+        vec4 bw = vec4((1.0 - f.x) * f.y, f.x * f.y, f.x * (1.0 - f.y), (1.0 - f.x) * (1.0 - f.y));
+        lit += ST_SPOT_PCF_WEIGHT[k] * dot(vec4(greaterThanEqual(z, ref)), bw);
     }
-    return lit / w_sum;
+    return lit * ST_SPOT_PCF_INV_WSUM;
 }
 
 // The visibility of receiver c (tile uv and depth) through the light's tile. pen: the filter's radius in texels per
@@ -448,28 +440,35 @@ float stSpotFilterTile(vec4 tile, vec3 c, vec2 g, float z_bias, float z_tex, vec
 {
     vec2 res = vec2(tile.z);
     // the search: any blocker between the near plane (z = 0) and the receiver, widened slightly over the filter floor
-    vec2 rs = clamp(max(pen * c.z, vec2(ST_SPOT_KERNEL_MIN + 1.5)), vec2(ST_SPOT_KERNEL_MIN), kmax);
+    vec2 rs = clamp(max(pen * c.z, vec2(ST_SPOT_KERNEL_MIN + 1.0)), vec2(ST_SPOT_KERNEL_MIN), kmax);
     float rp_max = z_tex * max(SHADOW_PLANE_BIAS_MAX_TEXELS, ST_SPOT_PLANE_SLOPE * (max(rs.x, rs.y) + 1.0));
-    // the filter's radius never exceeds the search's (the average blocker's depth is >= 0), so the search radius bounds every tap;
+    // the filter's radius never exceeds the search's (the nearest blocker's depth is >= 0), so the search radius bounds every tap;
     // one texel of margin covers the rounding of uv * res per tap
     vec2 tc = c.xy * res - 0.5;
     float r = max(rs.x, rs.y);
     bool edge = any(lessThan(tc - r, vec2(1.0))) || any(greaterThan(tc + r, res - 2.0));
     mat2 rot = stSpotRot();
-    float z_sum = 0.0; // bilinearly weighted average blocker depth: avoids hard jumps at texel boundaries
-    float w_blk = 0.0;
-    float w_tot = 0.0;
+    // Evaluate the exact receiver center before the early-out shortcuts so small opaque casters
+    // (1-3 shadow-map texels wide) and tiny openings in solid screens are never skipped by the outer ring.
+    vec4 ref_c;
+    vec2 f_c;
+    vec4 z_c = stSpotQuadTile(tile, c.xy, c, g, z_bias, rp_max, edge, ref_c, f_c);
+    vec4 bw_c = vec4((1.0 - f_c.x) * f_c.y, f_c.x * f_c.y, f_c.x * (1.0 - f_c.y), (1.0 - f_c.x) * (1.0 - f_c.y));
+    vec4 blk_c = vec4(lessThan(z_c, ref_c));
+    float w_c = dot(blk_c, bw_c);
+    float z_sum = dot(blk_c * bw_c, z_c); // bilinearly weighted average blocker depth: smooth penumbra without 12-tap max scalloping
+    float w_blk = w_c;
+    float w_tot = 1.0;
+    vec2 inv_rs = rs / res;
     for (int k = 0; k < ST_SPOT_SEARCH; ++k)
     {
         vec4 ref;
         vec2 f;
-        // <Vulkanstorm/> tap 0 checks the receiver centre (replacing Vogel point 0) so 1-3 texel casters are not missed
-        vec2 ofs = (k == 0) ? vec2(0.0) : (rot * stSpotDisc(k, ST_SPOT_SEARCH));
-        vec4 z = stSpotQuadTile(tile, c.xy + ofs * rs / res, c, g, z_bias, rp_max, edge, ref, f);
+        vec2 ofs = rot * ST_SPOT_SEARCH_DISC[k];
+        vec4 z = stSpotQuadTile(tile, c.xy + ofs * inv_rs, c, g, z_bias, rp_max, edge, ref, f);
         vec4 bw = vec4((1.0 - f.x) * f.y, f.x * f.y, f.x * (1.0 - f.y), (1.0 - f.x) * (1.0 - f.y));
         vec4 blk = vec4(lessThan(z, ref));
-        float wb = dot(blk, bw);
-        w_blk += wb;
+        w_blk += dot(blk, bw);
         w_tot += 1.0;
         z_sum += dot(blk * bw, z);
     }
@@ -482,14 +481,226 @@ float stSpotFilterTile(vec4 tile, vec3 c, vec2 g, float z_bias, float z_tex, vec
         return 0.0; // the umbra: the filter's disc lies inside the search's
     }
     float z_avg = z_sum / w_blk;
+    // Prevent a farther-from-receiver blocker (e.g. a leaf closer to the light) in the outer search
+    // disc from dragging z_avg down and exploding the PCF radius when the pixel is already occluded
+    // by a closer-to-receiver blocker (pillar/wall), which otherwise leaks a 1-2 px bright outline.
+    if (w_c > 0.25)
+    {
+        z_avg = max(z_avg, dot(blk_c * bw_c, z_c) / w_c);
+    }
     vec2 rf = clamp(pen * max(c.z - z_avg, 0.0), vec2(ST_SPOT_KERNEL_MIN), kmax);
     return stSpotPCF(tile, c, g, z_bias, rp_max, rf, edge, rot);
 }
 // <G1-END>
 
-// The visibility of this projector at the pixel (spotLightF.glsl, PROJECTOR_SHADOW_POOL). pos: view space; norm: the
-// G-buffer normal; pos_screen: the pixel's screen uv. 1 outside the light's frustum and beyond the shadows' reach.
-float sampleProjectorShadow(vec3 pos, vec3 norm, vec2 pos_screen)
+uniform sampler2D proj_shadow_trans_atlas; // paired RGBA16 Beer-Lambert transmittance atlas (RGB trans, A min blocker depth)
+uniform mat4 projection_matrix;            // eye space -> clip space (for screen-space contact shadows)
+vec4 getPosition(vec2 pos_screen);
+
+// 8-step screen-space depth-buffer contact shadow march over the first 5-14 cm toward the light:
+// closes shadow-map bias gaps at heels, furniture legs, door frames, and folds (~0.2 ms GPU).
+float stContactShadow(vec3 pos, vec3 norm, vec3 light_dir, float light_dist)
+{
+    float view_z = -pos.z;
+    if (view_z <= 0.1 || view_z >= 18.0)
+    {
+        return 1.0;
+    }
+    float ndotl = dot(norm, light_dir);
+    if (ndotl <= 0.20)
+    {
+        return 1.0;
+    }
+    float dist_fade = 1.0 - smoothstep(12.0, 18.0, view_z);
+    float reach = min(min(0.14, 0.015 * view_z), light_dist * 0.5);
+    if (reach <= 0.01)
+    {
+        return 1.0;
+    }
+    // Scale start offset and thickness window with view distance so grazing floors never
+    // self-intersect quantized screen-space depth and produce diagonal IGN moire.
+    vec3 start = pos + norm * max(0.012, 0.0035 * view_z);
+    float min_thick = max(0.014, 0.0045 * view_z);
+    float max_thick = max(0.070, 0.022 * view_z);
+    float jitter = stIGN(gl_FragCoord.xy);
+    float occ = 0.0;
+    const float inv_steps = 1.0 / 8.0;
+    for (int i = 0; i < 8; ++i)
+    {
+        float t = (float(i) + 0.25 + 0.5 * jitter) * inv_steps;
+        vec3 p = start + light_dir * (reach * t);
+        vec4 clip = projection_matrix * vec4(p, 1.0);
+        if (clip.w <= 0.0)
+        {
+            break;
+        }
+        vec2 uv = (clip.xy / clip.w) * 0.5 + 0.5;
+        if (any(lessThan(uv, vec2(0.002))) || any(greaterThan(uv, vec2(0.998))))
+        {
+            break;
+        }
+        float scene_z = getPosition(uv).z;
+        // View space looks down -Z: closer surface has larger (less negative) z
+        float depth_diff = scene_z - p.z;
+        if (depth_diff > min_thick && depth_diff < max_thick)
+        {
+            float hit = smoothstep(min_thick, min_thick * 2.0, depth_diff) * (1.0 - smoothstep(max_thick * 0.6, max_thick, depth_diff));
+            occ = max(occ, hit);
+            if (occ > 0.99)
+            {
+                break;
+            }
+        }
+    }
+    return 1.0 - occ * dist_fade * smoothstep(0.20, 0.45, ndotl) * 0.85;
+}
+
+// Depth-aware bilinear Beer-Lambert transmittance lookup inside a projector tile:
+// tests each of the 2x2 texels' exact un-interpolated depth (t.a) individually BEFORE bilinear blending
+// so GL_LINEAR never averages blocker depth with 1.0 (eliminating white silhouette halos), and uses
+// slope-scaled bias so curved sheer garments never self-shadow in stripes.
+vec3 stSampleTransTile(vec4 tile, vec2 uv_tile, float z_recv, vec2 grad, float z_bias)
+{
+    int n = int(tile.z);
+    vec2 t = uv_tile * tile.z - 0.5;
+    ivec2 b = ivec2(floor(t));
+    vec2 f = clamp(t - vec2(b), vec2(0.0), vec2(1.0));
+    ivec2 orig = ivec2(tile.xy);
+    ivec2 hi = ivec2(n - 1);
+    float slope_bias = (abs(grad.x) + abs(grad.y)) / max(tile.z, 1.0);
+    float tb = max(z_bias * 3.0, slope_bias * 1.5 + z_bias * 2.0);
+
+    vec4 t00 = texelFetch(proj_shadow_trans_atlas, orig + clamp(b,               ivec2(0), hi), 0);
+    vec4 t10 = texelFetch(proj_shadow_trans_atlas, orig + clamp(b + ivec2(1, 0), ivec2(0), hi), 0);
+    vec4 t01 = texelFetch(proj_shadow_trans_atlas, orig + clamp(b + ivec2(0, 1), ivec2(0), hi), 0);
+    vec4 t11 = texelFetch(proj_shadow_trans_atlas, orig + clamp(b + ivec2(1, 1), ivec2(0), hi), 0);
+
+    vec3 c00 = mix(vec3(1.0), t00.rgb, smoothstep(t00.a + tb * 0.5, t00.a + tb * 1.5, z_recv));
+    vec3 c10 = mix(vec3(1.0), t10.rgb, smoothstep(t10.a + tb * 0.5, t10.a + tb * 1.5, z_recv));
+    vec3 c01 = mix(vec3(1.0), t01.rgb, smoothstep(t01.a + tb * 0.5, t01.a + tb * 1.5, z_recv));
+    vec3 c11 = mix(vec3(1.0), t11.rgb, smoothstep(t11.a + tb * 0.5, t11.a + tb * 1.5, z_recv));
+
+    return mix(mix(c00, c10, f.x), mix(c01, c11, f.x), f.y);
+}
+
+// Pick dominant cube face (0=-Z, 1=+X, 2=-X, 3=+Y, 4=-Y, 5=+Z) and project local position lp into that face's (rx, ry, rz)
+int stCubeFacePick(vec3 lp, out vec3 fp)
+{
+    vec3 a = abs(lp);
+    if (a.z >= a.x && a.z >= a.y)
+    {
+        if (lp.z <= 0.0)
+        {
+            fp = vec3(lp.x, lp.y, -lp.z);
+            return 0;
+        }
+        fp = vec3(-lp.x, lp.y, lp.z);
+        return 5;
+    }
+    if (a.x >= a.y)
+    {
+        if (lp.x >= 0.0)
+        {
+            fp = vec3(lp.z, lp.y, lp.x);
+            return 1;
+        }
+        fp = vec3(-lp.z, lp.y, -lp.x);
+        return 2;
+    }
+    if (lp.y >= 0.0)
+    {
+        fp = vec3(lp.x, lp.z, lp.y);
+        return 3;
+    }
+    fp = vec3(lp.x, -lp.z, -lp.y);
+    return 4;
+}
+
+// Project a local-space normal nl into the chosen cube face's (right, up, look) basis
+vec3 stCubeFaceNormal(vec3 nl, int face)
+{
+    if (face == 0) return vec3(nl.x, nl.y, -nl.z);
+    if (face == 1) return vec3(nl.z, nl.y, nl.x);
+    if (face == 2) return vec3(-nl.z, nl.y, -nl.x);
+    if (face == 3) return vec3(nl.x, nl.z, nl.y);
+    if (face == 4) return vec3(nl.x, -nl.z, -nl.y);
+    return vec3(-nl.x, nl.y, nl.z);
+}
+
+// Cube-face wide-projector shadow + transmittance lookup (proj_shadow_grid.x < 0)
+vec3 sampleProjectorCubeShadowRGB(vec3 pos_px, vec3 norm, vec2 pos_screen, float fade, bool has_trans)
+{
+    float near_d = proj_shadow_grid.y;
+    float far_d = proj_shadow_grid.z;
+    vec3 lp0 = (proj_shadow_matrix * vec4(pos_px, 1.0)).xyz;
+    vec3 fp0;
+    int face0 = stCubeFacePick(lp0, fp0);
+    if (fp0.z <= near_d || fp0.z >= far_d)
+    {
+        return vec3(1.0);
+    }
+    vec4 ct0 = proj_shadow_cells[face0];
+    if (ct0.z <= 0.0)
+    {
+        return vec3(1.0);
+    }
+    float texel_m = (2.0 * fp0.z) / max(ct0.w, 1.0);
+    vec3 light_dir = normalize(proj_shadow_origin - pos_px);
+    float sin_theta;
+    vec3 ng = shadowReceiverGeometry(pos_screen, pos_px, norm, light_dir, sin_theta);
+    float ndotl_g = dot(ng, light_dir);
+    float lit_g = smoothstep(-0.05, 0.25, ndotl_g);
+    float term_g = smoothstep(-0.15, 0.05, ndotl_g) * (1.0 - lit_g);
+    vec3 pos = pos_px + ng * (clamp(SHADOW_NORMAL_OFFSET_TEXELS * texel_m, 0.008, 0.025) * sin_theta * lit_g)
+                      + light_dir * (clamp(0.75 * texel_m, 0.008, 0.02) * term_g);
+
+    vec3 lp = (proj_shadow_matrix * vec4(pos, 1.0)).xyz;
+    vec3 fp;
+    int face = stCubeFacePick(lp, fp);
+    if (fp.z <= near_d || fp.z >= far_d)
+    {
+        return vec3(1.0);
+    }
+    vec4 ct = proj_shadow_cells[face];
+    if (ct.z <= 0.0)
+    {
+        return vec3(1.0);
+    }
+    vec4 tile = vec4(ct.xy, ct.z, proj_shadow_tile.w);
+    float nc = ct.z;
+    float ni = max(ct.w, 1.0);
+    vec2 u_ndc = fp.xy / fp.z;
+    vec2 uv_tile = 0.5 + 0.5 * u_ndc * (ni / nc);
+    float c1 = (near_d * far_d) / max(far_d - near_d, 1.0e-4);
+    float z_face = (far_d * (fp.z - near_d)) / (max(far_d - near_d, 1.0e-4) * fp.z);
+
+    // Analytical receiver-plane gradient in tile UV space
+    vec3 nl = mat3(proj_shadow_matrix) * ng;
+    vec3 nf = stCubeFaceNormal(nl, face);
+    float denom = nf.x * u_ndc.x + nf.y * u_ndc.y + nf.z;
+    vec2 grad = vec2(0.0);
+    if (abs(denom) > 1.0e-4)
+    {
+        grad = clamp(vec2(-nf.x, -nf.y) * (2.0 * c1 * nc / (ni * fp.z * denom)), vec2(-1.0e4), vec2(1.0e4))
+             * smoothstep(0.05, 0.30, ndotl_g);
+    }
+
+    float kn = 0.5 * ni;
+    float z_tex = c1 / (kn * fp.z);
+    vec2 pen = (0.5 / c1) * proj_shadow_light_size * vec2(kn);
+    vec2 kmax = clamp(ST_SPOT_RADIUS_MAX_M * vec2(kn) / fp.z, vec2(ST_SPOT_KERNEL_MIN), vec2(ST_SPOT_KERNEL_TEXELS_MAX));
+    float z_bias = SHADOW_BIAS_TEXELS * z_tex;
+    float sh = stSpotFilterTile(tile, vec3(uv_tile, z_face), grad, z_bias, z_tex, pen, kmax);
+    if (sh > 0.05)
+    {
+        sh *= stContactShadow(pos_px, ng, light_dir, length(proj_shadow_origin - pos_px));
+    }
+    vec3 trans = has_trans ? stSampleTransTile(tile, uv_tile, z_face, grad, z_bias) : vec3(1.0);
+    return mix(vec3(1.0), trans * sh, fade);
+}
+
+// The RGB visibility (opaque shadow * Beer-Lambert transmittance) of this projector at the pixel (spotLightF.glsl, PROJECTOR_SHADOW_POOL).
+vec3 sampleProjectorShadowRGB(vec3 pos, vec3 norm, vec2 pos_screen)
 {
     vec3 pos_px = pos; // the pixel's own position, for its geometric normal below
     // fades out with the camera distance, over the last 20 % of spot_shadow_reach
@@ -497,13 +708,18 @@ float sampleProjectorShadow(vec3 pos, vec3 norm, vec2 pos_screen)
     float fade = clamp((reach - length(pos)) / (0.2 * reach), 0.0, 1.0);
     if (fade <= 0.0)
     {
-        return 1.0;
+        return vec3(1.0);
     }
+    if (proj_shadow_grid.x < 0.0)
+    {
+        return sampleProjectorCubeShadowRGB(pos_px, norm, pos_screen, fade, proj_shadow_grid.x < -1.5);
+    }
+    bool has_trans = proj_shadow_grid.w > 0.5;
     mat4 m = proj_shadow_matrix;
     vec4 sr = m * vec4(pos, 1.0);
     if (sr.w <= 0.0)
     {
-        return 1.0;
+        return vec3(1.0);
     }
     StSpot sp = stSpotSetup(m);
     // the map's texel grid: one tile (N per axis), or a wide lamp's cells (g Ni: the cell's interior, over the whole image)
@@ -514,62 +730,53 @@ float sampleProjectorShadow(vec3 pos, vec3 norm, vec2 pos_screen)
     vec2 tscale = vec2(1.0);
     if (cells && !stCellPick(sr.xy / sr.w, tile, uv_tile, res, tscale))
     {
-        return 1.0; // the cell has no tile yet: lit without a shadow, as a lamp without a tile
+        return vec3(1.0); // the cell has no tile yet: lit without a shadow, as a lamp without a tile
     }
-    // one texel of the map at the receiver, in metres (the map's coarser axis) and in map depth: the constant bias
-    // (S2's SHADOW_BIAS_TEXELS) and the unit of the plane bias's cap; dz/dw = c1 / w^2 times the texel's width w / (k N)
+    // one texel of the map at the receiver, in metres (the map's coarser axis) and in map depth
     float kn = min(sp.k.x * res.x, sp.k.y * res.y);
     float texel_m = sr.w / kn;
-    // the receiver plane: the geometric normal from the depth buffer (S2), not the normal-mapped one, from the pixel's
-    // own position; and the sine of its angle to the projector's centre (the normal offset's scale)
     vec3 light_dir = normalize(proj_shadow_origin - pos_px);
     float sin_theta;
     vec3 ng = shadowReceiverGeometry(pos_screen, pos_px, norm, light_dir, sin_theta);
-    // Back-facing surfaces lit by proj_ambiance (e.g., outer surface of a thin shade) would otherwise offset outward
-    // along the camera-dependent geometric normal and self-shadow unevenly with camera distance. Offset slightly inward
-    // toward the light so thin shells clear themselves while thick walls across a room still block ambiance leaks.
-    if (dot(ng, light_dir) <= 0.0)
-    {
-        pos = pos_px + light_dir * max(1.5 * texel_m, 0.015);
-        ng = light_dir;
-    }
-    else
-    {
-        pos = shadowNormalOffsetPos(pos, ng, sin_theta, texel_m);
-    }
+    float ndotl_g = dot(ng, light_dir);
+    float lit_g = smoothstep(-0.05, 0.25, ndotl_g);
+    float term_g = smoothstep(-0.15, 0.05, ndotl_g) * (1.0 - lit_g);
+    pos = pos_px + ng * (clamp(SHADOW_NORMAL_OFFSET_TEXELS * texel_m, 0.008, 0.025) * sin_theta * lit_g)
+                 + light_dir * (clamp(0.75 * texel_m, 0.008, 0.02) * term_g);
     vec4 s0 = m * vec4(pos, 1.0);
-    // outside the projector's frustum it lights nothing: no lookup
     if (s0.w <= 0.0 || any(greaterThan(abs(s0.xyz / s0.w - 0.5), vec3(0.5))))
     {
-        return 1.0;
+        return vec3(1.0);
     }
     vec3 c = s0.xyz / s0.w;
-    vec3 c_tile = c; // the receiver in the tile's own uv (the lamp's, for one tile)
+    vec3 c_tile = c;
     if (cells)
     {
-        // the offset receiver may be in the neighbour cell: its own tile, size and texel
         if (!stCellPick(c.xy, tile, uv_tile, res, tscale))
         {
-            return 1.0;
+            return vec3(1.0);
         }
         c_tile = vec3(uv_tile, c.z);
         kn = min(sp.k.x * res.x, sp.k.y * res.y);
     }
     float z_tex = sp.c1 / (kn * s0.w);
-    // the emitter: a fixed 1 cm light times RenderShadowLightSize (proj_shadow_light_size, metres along the map's u and v),
-    // centred on the projection centre, whatever the prim; the light's pose is the one the tile was drawn with, so
-    // nothing here depends on the camera
     vec2 light = proj_shadow_light_size;
-    // a blocker at depth zb gives a penumbra of radius light / 2 * (1 / wb - 1 / w) metres per unit of axial distance,
-    // k * that in uv: 0.5 * light * k * (z - zb) / c1, here in texels per unit of z - zb
     vec2 pen = (0.5 / sp.c1) * light * sp.k * res;
-    // the largest radius is a length at the receiver, not a count of texels: a texel of this tile is w / (k N) metres wide
-    // there, so the cap in texels is ST_SPOT_RADIUS_MAX_M * k N / w. At least one texel (the filter's floor; the reconstruction draws an edge down to
-    // ST_RV_MIN where the penumbra is narrower than ST_RV_HI), at most ST_SPOT_KERNEL_TEXELS_MAX (a wider disc is sampled coarser by the fixed taps)
     vec2 kmax = clamp(ST_SPOT_RADIUS_MAX_M * sp.k * res / s0.w, vec2(ST_SPOT_KERNEL_MIN), vec2(ST_SPOT_KERNEL_TEXELS_MAX));
-    vec2 grad = stSpotGradient(m, pos, ng, c) / tscale;
-    float shadow = stSpotFilterTile(tile, c_tile, grad, SHADOW_BIAS_TEXELS * z_tex, z_tex, pen, kmax);
-    return mix(1.0, shadow, fade);
+    vec2 grad = (stSpotGradient(m, pos, ng, c) / tscale) * smoothstep(0.05, 0.30, ndotl_g);
+    float z_bias = SHADOW_BIAS_TEXELS * z_tex;
+    float shadow = stSpotFilterTile(tile, c_tile, grad, z_bias, z_tex, pen, kmax);
+    if (shadow > 0.05)
+    {
+        shadow *= stContactShadow(pos_px, ng, light_dir, length(proj_shadow_origin - pos_px));
+    }
+    vec3 trans = has_trans ? stSampleTransTile(tile, c_tile.xy, c_tile.z, grad, z_bias) : vec3(1.0);
+    return mix(vec3(1.0), trans * shadow, fade);
+}
+
+float sampleProjectorShadow(vec3 pos, vec3 norm, vec2 pos_screen)
+{
+    return dot(sampleProjectorShadowRGB(pos, norm, pos_screen), vec3(0.2126, 0.7152, 0.0722));
 }
 
 // The sun pass's b and a channels: unlit by the projectors (they shade themselves in spotLightF.glsl), so 1 exactly.

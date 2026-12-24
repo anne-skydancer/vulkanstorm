@@ -24,7 +24,7 @@
 // Two RGBA16F targets (16 B/px, as the RGBA32F target they replace) and a mask:
 //   0: the accumulation (alpha x colour, alpha) averaged over the samples, as the resolve blends it;
 //   1: the pixel's grain and total alpha, and its depths: (grain, total alpha, 1 - nearest stochastic depth,
-//      1 - farthest transparent depth, or zero without a winner), the depths as one minus the window depth because a 16-bit float is fine near 0 (a window depth
+//      1 - farthest depth of a transparent layer that covers a sample), the depths as one minus the window depth because a 16-bit float is fine near 0 (a window depth
 //      near 1, which a distant surface has, is not);
 //   2: (R8, 1 B/px) the mask: 1 where anything transparent was drawn (a sample of the accumulation, a transparency under 1,
 //      the glow, a grain), 0 where every lane is empty. The blend and the composite run only under it: at a pixel with 0 the
@@ -114,11 +114,7 @@ void main()
     float total = clamp(1.0 - trans / float(max(st_samples_hw, 1)), 0.0, 1.0);
 
     // The pixel's colour, grain and depths from the moments of all S samples
-    // The draw mask includes glow and panes that won no depth sample.
-    // A winner is strictly in front of opaque depth by more than 1e-5,
-    // so its inverse depth stays positive even in the half-float target.
-    // Compare the nearest depth to preserve a winner at window depth zero.
-    float far_inv = z_near < opaque - 1e-5 ? 1.0 - z_far : 0.0;
+    z_far = max(z_far, z_near);
     vec4 cur = sum / float(max(st_samples, 1));
     float grain = 0.0;
     if (sum.a > 1e-5)
@@ -129,7 +125,7 @@ void main()
         grain = cur.a * sqrt(max(spread.r, max(spread.g, spread.b)) / max(count - 1.0, 1.0));
     }
     frag_data[0] = vec4(min(cur.rgb, vec3(HDR_MAX)), min(cur.a, HDR_MAX));
-    frag_data[1] = vec4(min(grain, HDR_MAX), total, 1.0 - z_near, far_inv);
+    frag_data[1] = vec4(min(grain, HDR_MAX), total, 1.0 - z_near, 1.0 - z_far);
     bool drawn = any(notEqual(sum, vec4(0.0))) || total != 0.0 || glow > 0.0 || grain != 0.0;
     frag_data[2] = vec4(drawn ? 1.0 : 0.0, 0.0, 0.0, 0.0);
 }

@@ -91,8 +91,6 @@ public:
     LLJointPickName getPickName() { return mPickName; }
 
     void setVisible( bool visible, bool recursive );
-    // Appearance visibility (including Bakes on Mesh) is independent of LOD validity.
-    bool isMeshVisible() const { return mVisible; }
 
     // Takes meshes in mMeshParts and sets each one as a child joint
     void setMeshesToChildren();

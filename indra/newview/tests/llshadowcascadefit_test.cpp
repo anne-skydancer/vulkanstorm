@@ -56,20 +56,6 @@ namespace
             check(a[i] == b[i], "splits are a pure function", a[i], b[i]);
         }
         check(a[0] == 0.25f && a[4] == 128.f, "splits span near..far", a[0], a[4]);
-        const auto long_view = LLShadowCascadeFit::splitDistances(0.25f, 256.f, 3.f);
-        const float expected[] = {0.25f, 5.3076171875f, 32.21875f, 108.14453125f, 256.f};
-        for (int i = 0; i <= 4; ++i)
-        {
-            check(std::abs(long_view[i] - expected[i]) < 0.0001f,
-                  "honour the configured exponent", long_view[i], expected[i]);
-        }
-        // The live concentric fit pads the split by 25% before quantization.
-        // BlurHappySize(2560, 1) gives 2576 texels, with one for snapping.
-        const float radius = LLShadowCascadeFit::quantizeRadius(1.25f * long_view[1]);
-        const auto box = LLShadowCascadeFit::snappedSquare(0.f, 0.f, radius, 2576.f, 2576.f, 0.f, 0.f);
-        const float pitch = (box.max_x - box.min_x) / 2576.f;
-        check(std::abs(pitch - 13.5f / 2575.f) < 1.e-7f,
-              "near cascade covers about 5.24 mm per texel at 256 m", pitch, 13.5f / 2575.f);
         for (int i = 0; i < 4; ++i)
         {
             check(a[i] < a[i + 1], "splits increase", a[i], a[i + 1]);

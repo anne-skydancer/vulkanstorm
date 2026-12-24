@@ -78,7 +78,7 @@ vec4 getPosition(vec2 pos_screen);
 
 #if defined(PROJECTOR_SHADOW_POOL)
 // <Vulkanstorm> projector shadow pool (shadowStochasticUtil.glsl)
-float sampleProjectorShadow(vec3 pos, vec3 norm, vec2 pos_screen);
+vec3 sampleProjectorShadowRGB(vec3 pos, vec3 norm, vec2 pos_screen);
 // </Vulkanstorm>
 #endif
 
@@ -130,7 +130,7 @@ void main()
 
     vec3 n = gb.normal;
 
-    float shadow = 1.0;
+    vec3 shadow = vec3(1.0);
 
     if (proj_shadow_idx >= 0 && all(greaterThan(proj_tc.xy, vec2(0.0))) && all(lessThan(proj_tc.xy, vec2(1.0))))
     {
@@ -144,7 +144,7 @@ void main()
             || (proj_ambiance > 0.0 && !GET_GBUFFER_FLAG(gb.gbufferFlag, GBUFFER_FLAG_HAS_PBR)))
 #endif
         {
-            shadow = sampleProjectorShadow(pos, n, tc);
+            shadow = sampleProjectorShadowRGB(pos, n, tc);
         }
     }
     // </Vulkanstorm>
@@ -214,20 +214,19 @@ void main()
 
                 vec3 intensity = dist_atten * dlit * 3.25 * shadow; // Legacy attenuation, magic number to balance with legacy materials
 
-                pbrPunctual(diffuseColor, specularColor, perceptualRoughness, metallic, n.xyz, v, normalize(lv), nl, diffPunc, specPunc);
+                pbrPunctual(diffuseColor, specularColor, perceptualRoughness, metallic, n.xyz, v, lv, nl, diffPunc, specPunc);
+                vec3 pbr_brdf = clamp(nl * (diffPunc + specPunc), vec3(0), vec3(10));
 
-                final_color += intensity * clamp(nl * (diffPunc + specPunc), vec3(0), vec3(10));
-            }
+                final_color += intensity * pbr_brdf;
 
-            amb_rgb = getProjectedLightAmbiance( amb_da, dist_atten, lit, nl, 1.0, proj_tc.xy ) * 3.25; //magic number to balance with legacy ambiance
-            pbrPunctual(diffuseColor, specularColor, perceptualRoughness, metallic, n.xyz, v, normalize(lv), nl, diffPunc, specPunc);
-
+                amb_rgb = getProjectedLightAmbiance( amb_da, dist_atten, lit, nl, 1.0, proj_tc.xy ) * 3.25; //magic number to balance with legacy ambiance
 #if defined(PROJECTOR_SHADOW_POOL)
-            vec2 amb_edge = smoothstep(vec2(0.0), vec2(0.15), proj_tc.xy) * (vec2(1.0) - smoothstep(vec2(0.85), vec2(1.0), proj_tc.xy));
-            final_color += amb_rgb * (shadow * amb_edge.x * amb_edge.y) * clamp(nl * (diffPunc + specPunc), vec3(0), vec3(10)); // <Vulkanstorm> shadowed ambiance with soft frustum-edge vignette
+                vec2 amb_edge = smoothstep(vec2(0.0), vec2(0.15), proj_tc.xy) * (vec2(1.0) - smoothstep(vec2(0.85), vec2(1.0), proj_tc.xy));
+                final_color += amb_rgb * (shadow * amb_edge.x * amb_edge.y) * pbr_brdf; // <Vulkanstorm> shadowed ambiance with soft frustum-edge vignette
 #else
-            final_color += amb_rgb * clamp(nl * (diffPunc + specPunc), vec3(0), vec3(10));
+                final_color += amb_rgb * pbr_brdf;
 #endif
+            }
         }
     }
     else

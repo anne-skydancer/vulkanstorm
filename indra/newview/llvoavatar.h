@@ -36,7 +36,6 @@
 #include <boost/signals2/trackable.hpp>
 
 #include "llavatarappearance.h"
-#include "llfirstmesh.h"
 #include "llchat.h"
 #include "lldrawpoolalpha.h"
 #include "llviewerobject.h"
@@ -462,7 +461,6 @@ protected:
 private:
     bool            mFirstFullyVisible;
     bool            mWaitingForMeshes;
-    llfirstmesh::Gate mFirstMesh;
     F32             mFirstDecloudTime;
     LLFrameTimer    mFirstAppearanceMessageTimer;
 
@@ -961,6 +959,11 @@ public:
 
         // Float array ready to be sent to GL
         std::vector<F32> mGLMp;
+
+        // <Vulkanstorm> Stage 2a: per-frame SSBO upload cache (epoch + vec4 offset)
+        mutable U64 mSSBOEpoch = 0;
+        mutable S32 mSSBOOffset = -1;
+        // </Vulkanstorm>
 
         MatrixPaletteCache() :
             mFrame(gFrameCount - 1)

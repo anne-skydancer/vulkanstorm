@@ -253,7 +253,6 @@
 #include "lleventnotifier.h"
 #include "llcallbacklist.h"
 #include "lldeferredsounds.h"
-#include "teleport/llteleportcontroller.h"
 #include "pipeline.h"
 #include "llgesturemgr.h"
 #include "llsky.h"
@@ -620,11 +619,8 @@ static void settings_to_globals()
 {
     LLSurface::setTextureSize(gSavedSettings.getU32("RegionTextureSize"));
 
-#if LL_DARWIN
+    // <Vulkanstorm> Stage 2d: OpenGL 4.6 Core is the hard baseline on Windows and Linux.
     LLRender::sGLCoreProfile = true;
-#else
-    LLRender::sGLCoreProfile = gSavedSettings.getBOOL("RenderGLContextCoreProfile");
-#endif
     LLRender::sNsightDebugSupport = gSavedSettings.getBOOL("RenderNsightDebugSupport");
     LLImageGL::sGlobalUseAnisotropic    = gSavedSettings.getBOOL("RenderAnisotropic");
     LLImageGL::sCompressTextures        = gSavedSettings.getBOOL("RenderCompressTextures");
@@ -1755,7 +1751,7 @@ bool LLAppViewer::doFrame()
                     && gViewerWindow->getActive()
                     && !gViewerWindow->getWindow()->getMinimized()
                     && LLStartUp::getStartupState() == STATE_STARTED
-                    && (gHeadlessClient || (!gViewerWindow->getShowProgress() && !LLTeleportController::instance().blocksWorldInput()))
+                    && (gHeadlessClient || !gViewerWindow->getShowProgress())
                     && !gFocusMgr.focusLocked())
                 {
                     LL_PROFILE_ZONE_NAMED_CATEGORY_APP("df JoystickKeyboard"); // <FS:Beq/> Move this to the right place
@@ -1950,7 +1946,7 @@ bool LLAppViewer::doFrame()
             // <FS:Ansariel> FIRE-22297: FPS limiter not working properly on Mac/Linux
             static LLCachedControl<U32> max_fps(gSavedSettings, "FramePerSecondLimit");
             static LLCachedControl<bool> fsLimitFramerate(gSavedSettings, "FSLimitFramerate");
-            if (fsLimitFramerate && LLStartUp::getStartupState() == STATE_STARTED && !LLTeleportController::instance().isNonLocalActive() && !logoutRequestSent() && max_fps > F_APPROXIMATELY_ZERO)
+            if (fsLimitFramerate && LLStartUp::getStartupState() == STATE_STARTED && !gTeleportDisplay && !logoutRequestSent() && max_fps > F_APPROXIMATELY_ZERO)
             {
                 // Sleep a while to limit frame rate.
                 LLPerfStats::RecordSceneTime T ( LLPerfStats::StatType_t::RENDER_FPSLIMIT );
@@ -6240,30 +6236,18 @@ void LLAppViewer::idle()
         return;
     }
 
-    LLTeleportController::instance().tickMainLoop();
-    if (gDisconnected)
+    if (gTeleportDisplay)
     {
-        return;
-    }
-
-    if (!gDoDisconnect)
-    {
-        LLWorld::getInstance()->drainRetiringRegions(0.0025);
-    }
-
-    if (LLTeleportController::instance().isNonLocalActive())
-    {
-        if (LLTeleportController::instance().phase() == vkstorm::teleport::Phase::Arriving)
+        if (gAgent.getTeleportState() == LLAgent::TELEPORT_ARRIVING)
         {
-            // Destination handoff completed: unpack surface data and stream destination objects
-            // while the arrival cover prepares the destination view.
+            // Teleported, but waiting for things to load, start processing surface data
             {
                 LL_RECORD_BLOCK_TIME(FTM_NETWORK);
                 gVLManager.unpackData();
             }
             {
                 LL_RECORD_BLOCK_TIME(FTM_REGION_UPDATE);
-                constexpr F32 max_region_update_time = 0.002f;
+                const F32 max_region_update_time = .001f; // 1ms
                 LLWorld::getInstance()->updateRegions(max_region_update_time);
             }
         }

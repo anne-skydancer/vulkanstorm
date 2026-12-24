@@ -1443,23 +1443,7 @@ void LLGLManager::shutdownGL()
 void LLGLManager::initExtensions()
 {
 // <FS:Zi> Linux support
-#if LL_LINUX && LL_SDL2 && !LL_MESA_HEADLESS
-    // SDL requests desktop GL 3.0 or newer. The legacy helper calls
-    // glGetString(GL_EXTENSIONS), which is invalid on a core context.
-    GLint count{};
-    glGetIntegerv(GL_NUM_EXTENSIONS, &count);
-    std::string extensions;
-    for (GLint i = 0; i < count; ++i)
-    {
-        const auto* name = glGetStringi(GL_EXTENSIONS, i);
-        if (!name) continue;
-        extensions += reinterpret_cast<const char*>(name);
-        extensions += ' ';
-    }
-    // The extension list is owned by GLH and rebuilt on display recreation.
-    free(gGLHExts.mSysExts);
-    gGLHExts.mSysExts = strdup(extensions.c_str());
-#elif LL_LINUX
+#if LL_LINUX
     glh_init_extensions("");
 #endif
 // </FS:Zi>
@@ -2476,6 +2460,57 @@ void clear_glerror()
 // Static members
 std::unordered_map<LLGLenum, LLGLboolean> LLGLState::sStateMap;
 
+namespace
+{
+    U32 sStateBits = 0;
+
+    inline S32 gl_state_bit(LLGLenum state)
+    {
+        switch (state)
+        {
+        case GL_BLEND: return 0;
+        case GL_CULL_FACE: return 1;
+        case GL_DEPTH_TEST: return 2;
+        case GL_SCISSOR_TEST: return 3;
+        case GL_STENCIL_TEST: return 4;
+        case GL_DITHER: return 5;
+        case GL_MULTISAMPLE: return 6;
+        case GL_POLYGON_OFFSET_FILL: return 7;
+        case GL_POLYGON_OFFSET_LINE: return 8;
+        case GL_LINE_SMOOTH: return 9;
+        case GL_CLIP_DISTANCE0: return 10;
+        case GL_DEPTH_CLAMP: return 11;
+        case GL_SAMPLE_ALPHA_TO_COVERAGE: return 12;
+        case GL_FRAMEBUFFER_SRGB: return 13;
+        case GL_PRIMITIVE_RESTART: return 14;
+        case GL_TEXTURE_CUBE_MAP_SEAMLESS: return 15;
+        default: return -1;
+        }
+    }
+
+    inline LLGLboolean get_tracked_state(LLGLenum state, std::unordered_map<LLGLenum, LLGLboolean>& map)
+    {
+        const S32 bit = gl_state_bit(state);
+        if (bit >= 0)
+        {
+            return (sStateBits & (1u << bit)) ? GL_TRUE : GL_FALSE;
+        }
+        return map[state];
+    }
+
+    inline void set_tracked_state(LLGLenum state, LLGLboolean val, std::unordered_map<LLGLenum, LLGLboolean>& map)
+    {
+        const S32 bit = gl_state_bit(state);
+        if (bit >= 0)
+        {
+            if (val == GL_TRUE) sStateBits |= (1u << bit);
+            else                sStateBits &= ~(1u << bit);
+            return;
+        }
+        map[state] = val;
+    }
+}
+
 GLboolean LLGLDepthTest::sDepthEnabled = GL_FALSE; // OpenGL default
 GLenum LLGLDepthTest::sDepthFunc = GL_LESS; // OpenGL default
 GLboolean LLGLDepthTest::sWriteEnabled = GL_TRUE; // OpenGL default
@@ -2483,17 +2518,18 @@ GLboolean LLGLDepthTest::sWriteEnabled = GL_TRUE; // OpenGL default
 //static
 void LLGLState::initClass()
 {
-    sStateMap[GL_DITHER] = GL_TRUE;
-    // sStateMap[GL_TEXTURE_2D] = GL_TRUE;
+    sStateBits = 0;
+    set_tracked_state(GL_DITHER, GL_TRUE, sStateMap);
 
     //make sure multisample defaults to disabled
-    sStateMap[GL_MULTISAMPLE] = GL_FALSE;
+    set_tracked_state(GL_MULTISAMPLE, GL_FALSE, sStateMap);
     glDisable(GL_MULTISAMPLE);
 }
 
 //static
 void LLGLState::restoreGL()
 {
+    sStateBits = 0;
     sStateMap.clear();
     initClass();
 }
@@ -2572,7 +2608,7 @@ LLGLState::LLGLState(LLGLenum state, S32 enabled) :
 
     if (mState)
     {
-        mWasEnabled = sStateMap[state];
+        mWasEnabled = get_tracked_state(state, sStateMap);
         setEnabled(enabled);
     }
 }
@@ -2583,21 +2619,22 @@ void LLGLState::setEnabled(S32 enabled)
     {
         return;
     }
+    const LLGLboolean cur = get_tracked_state(mState, sStateMap);
     if (enabled == CURRENT_STATE)
     {
-        enabled = sStateMap[mState] == GL_TRUE ? ENABLED_STATE : DISABLED_STATE;
+        enabled = cur == GL_TRUE ? ENABLED_STATE : DISABLED_STATE;
     }
-    else if (enabled == ENABLED_STATE && sStateMap[mState] != GL_TRUE)
+    else if (enabled == ENABLED_STATE && cur != GL_TRUE)
     {
         gGL.flush();
         glEnable(mState);
-        sStateMap[mState] = GL_TRUE;
+        set_tracked_state(mState, GL_TRUE, sStateMap);
     }
-    else if (enabled == DISABLED_STATE && sStateMap[mState] != GL_FALSE)
+    else if (enabled == DISABLED_STATE && cur != GL_FALSE)
     {
         gGL.flush();
         glDisable(mState);
-        sStateMap[mState] = GL_FALSE;
+        set_tracked_state(mState, GL_FALSE, sStateMap);
     }
     mIsEnabled = enabled;
 }
@@ -2609,13 +2646,14 @@ LLGLState::~LLGLState()
     {
         if (gDebugGL)
         {
+            const LLGLboolean cur = get_tracked_state(mState, sStateMap);
             if (!gDebugSession)
             {
-                llassert_always(sStateMap[mState] == glIsEnabled(mState));
+                llassert_always(cur == glIsEnabled(mState));
             }
             else
             {
-                if (sStateMap[mState] != glIsEnabled(mState))
+                if (cur != glIsEnabled(mState))
                 {
                     ll_fail("GL enabled state does not match expected");
                 }
@@ -2628,12 +2666,12 @@ LLGLState::~LLGLState()
             if (mWasEnabled)
             {
                 glEnable(mState);
-                sStateMap[mState] = GL_TRUE;
+                set_tracked_state(mState, GL_TRUE, sStateMap);
             }
             else
             {
                 glDisable(mState);
-                sStateMap[mState] = GL_FALSE;
+                set_tracked_state(mState, GL_FALSE, sStateMap);
             }
         }
     }

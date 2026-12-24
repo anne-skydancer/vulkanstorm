@@ -240,6 +240,7 @@ set(viewer_SOURCE_FILES
     llappearancemgr.cpp
     llappviewer.cpp
     llappviewerlistener.cpp
+    llatmosphereluts.cpp
     llattachmentsmgr.cpp
     llaudiosourcevo.cpp
     llautoreplace.cpp
@@ -295,6 +296,7 @@ set(viewer_SOURCE_FILES
     lldrawpoolalpha.cpp
     lldrawpoolavatar.cpp
     lldrawpoolbump.cpp
+    llskinpalettessbo.cpp
     lldrawpoolmaterials.cpp
     lldrawpoolpbropaque.cpp
     lldrawpoolsimple.cpp
@@ -730,17 +732,16 @@ set(viewer_SOURCE_FILES
     llsidetraypanelcontainer.cpp
     llskinningutil.cpp
     llsky.cpp
+    llskyfilter.cpp
     #llslurl.cpp #<FS:AW optional opensim support>
     llsnapshotlivepreview.cpp
     llspatialpartition.cpp
     llstatslistener.cpp
-    llalphameasure.cpp
     llstochastichistory.cpp
-    llstochasticmotion.cpp
-    lllamptransmission.cpp
     lllocalshadows.cpp
     llprojectorshadows.cpp
     llshadowdirtyfeed.cpp
+    llslangcluster.cpp
     llspeakers.cpp
     llspeakingindicatormanager.cpp
     llsplitbutton.cpp
@@ -822,6 +823,7 @@ set(viewer_SOURCE_FILES
     llviewercontrol.cpp
     llviewercontrollistener.cpp
     llviewerdisplay.cpp
+    render_extract/recorder.cpp
     llviewerdisplayname.cpp
     llviewerfloaterreg.cpp
     llviewerfoldertype.cpp
@@ -943,30 +945,6 @@ set(viewer_GLTF_SOURCE_FILES
 source_group("Source Files\\GLTF" FILES ${viewer_GLTF_SOURCE_FILES})
 list(APPEND viewer_SOURCE_FILES ${viewer_GLTF_SOURCE_FILES})
 # </FS:Ansariel> Group GLTF files into their subfolders
-
-set(viewer_TELEPORT_SOURCE_FILES
-    teleport/teleport_core.cpp
-    teleport/llteleportcontroller.cpp
-    )
-
-set(viewer_TELEPORT_HEADER_FILES
-    teleport/teleport_types.h
-    teleport/teleport_coords.h
-    teleport/teleport_handoff.h
-    teleport/teleport_retire.h
-    teleport/teleport_core.h
-    teleport/llteleportcontroller.h
-    )
-
-source_group("Source Files\\Teleport" FILES ${viewer_TELEPORT_SOURCE_FILES})
-source_group("Header Files\\Teleport" FILES ${viewer_TELEPORT_HEADER_FILES})
-list(APPEND viewer_SOURCE_FILES ${viewer_TELEPORT_SOURCE_FILES})
-list(APPEND viewer_HEADER_FILES ${viewer_TELEPORT_HEADER_FILES})
-set_source_files_properties(
-    teleport/teleport_core.cpp
-    PROPERTIES
-    SKIP_PRECOMPILE_HEADERS TRUE
-    )
 
 if (OPENSIM)
     list(APPEND viewer_SOURCE_FILES
@@ -1143,6 +1121,8 @@ set(viewer_HEADER_FILES
     llappearancemgr.h
     llappviewer.h
     llappviewerlistener.h
+    llatmospherebase.h
+    llatmosphereluts.h
     llatmosphericlight.h
     llattachmentsmgr.h
     llaudiosourcevo.h
@@ -1203,6 +1183,7 @@ set(viewer_HEADER_FILES
     lldrawpoolalpha.h
     lldrawpoolavatar.h
     lldrawpoolbump.h
+    llskinpalettessbo.h
     lldrawpoolmaterials.h
     lldrawpoolpbropaque.h
     lldrawpoolsimple.h
@@ -1376,9 +1357,6 @@ set(viewer_HEADER_FILES
     llfollowcam.h
     llfriendcard.h
     llflyoutcombobtn.h
-    llgeometrydraw.h
-    llsurfacebindings.h
-    llpalettebinding.h
     llgesturelistener.h
     llgesturemgr.h
     llgiveinventory.h
@@ -1457,7 +1435,6 @@ set(viewer_HEADER_FILES
     llmediactrl.h
     llmediadataclient.h
     llmenuoptionpathfindingrebakenavmesh.h
-    llmeshdelivery.h
     llmeshrepository.h
     llmeshretry.h
     llmimetypes.h
@@ -1605,9 +1582,7 @@ set(viewer_HEADER_FILES
     llresourcedata.h
     llrootview.h
     #llsavedsettingsglue.h #<FS:Ansariel> Unused
-    llsceneadmission.h
     llscenemonitor.h
-    llscenepublication.h
     llsceneview.h
     llscreenchannel.h
     llscripteditor.h
@@ -1628,7 +1603,6 @@ set(viewer_HEADER_FILES
     llselectmgr.h
     llsetkeybinddialog.h
     llocclusionqueue.h
-    llshadowcasterdetail.h
     llshadowcascadefit.h
     llshadowmethod.h
     llsettingspicker.h
@@ -1642,42 +1616,18 @@ set(viewer_HEADER_FILES
     llskinningutil.h
     llskinpalettecache.h
     llsky.h
+    llskyfilter.h
     llslurl.h
     llsnapshotlivepreview.h
     llsnapshotmodel.h
     llspatialpartition.h
     llstatslistener.h
-    llalphameasure.h
-    llalphameasureinputs.h
     llstochastichistory.h
-    llstochasticmotion.h
-    lllampbatch.h
-    lllamptransmission.h
     lllocalshadows.h
     llprojectorshadows.h
-    llavatarpresentation.h
-    llfirstmesh.h
-    llcompositeperson.h
-    llpointshadowcache.h
-    llpointshadowpages.h
-    llshadowview.h
-    llshadowreceiver.h
-    llshadowpagetable.h
-    llproxyapi.h
-    llproxyclassic.h
-    llproxyfit.h
-    llproxygeometry.h
-    llproxypass.h
-    llproxyshape.h
-    llproxyskin.h
-    llproxyvisibility.h
-    llproxyslang.inl
-    llshadowbridge.h
     llshadowdirtyfeed.h
-    llshadowmotion.h
-    llshadowownership.h
-    llshadowseatstate.h
-    llprojectorgrid.h
+    llslangbindings.h
+    llslangcluster.h
     llprojectorshadowpool.h
     llstochasticbluenoise.h
     llstochasticlayerrank.h
@@ -1768,8 +1718,9 @@ set(viewer_HEADER_FILES
     llviewerchat.h
     llviewercontrol.h
     llviewercontrollistener.h
-    llframecapture.h
     llviewerdisplay.h
+    render_extract/recorder.h
+    render_extract/scene.h
     llviewerdisplayname.h
     llviewerfloaterreg.h
     llviewerfoldertype.h
@@ -1910,7 +1861,7 @@ if (USE_BUGSPLAT)
 endif (USE_BUGSPLAT)
 
 # <FS:Ansariel> Flickr / Discord keys and fsversionvalues headers are generated in here
-include_directories( ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_BINARY_DIR} )
+include_directories( ${CMAKE_CURRENT_BINARY_DIR} )
 
 # <exodus>
 # Generate the flickr keys header.
