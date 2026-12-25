@@ -1966,7 +1966,8 @@ bool LLTextureFetchWorker::doWork(S32 param)
             }
             // <Vulkanstorm> These bytes gave the texture's size, and its colours need more: ask for the rest before
             // decoding, once, with the HTTP resource this request holds.
-            if (!mHaveAllData && updateColourSize() && total_size < wantedSize())
+            // Only for the colours: more detail wanted meanwhile comes after this version is shown, as before.
+            if (!mHaveAllData && updateColourSize() && total_size < mColourSize)
             {
                 mUrl = fetched_url; // cleared above; SEND_HTTP_REQ fails without it
                 setState(SEND_HTTP_REQ);

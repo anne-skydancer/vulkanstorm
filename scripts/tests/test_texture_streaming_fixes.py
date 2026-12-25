@@ -279,7 +279,7 @@ class ColourBytes(unittest.TestCase):
         self.assertIn('S32 size = wantedSize() - offset;', work)
         self.assertIn('if ((mCachedSize >= wantedSize()) || mHaveAllData)', work)
         self.assertIn('mRequestedSize = wantedSize();', work)
-        self.assertRegex(work, r'if \(!mHaveAllData && updateColourSize\(\) && total_size < wantedSize\(\)\)\s*\{\s*mUrl = fetched_url;\s*setState\(SEND_HTTP_REQ\);\s*return doWork\(param\);\s*\}\s*setState\(DECODE_IMAGE\);')
+        self.assertRegex(work, r'if \(!mHaveAllData && updateColourSize\(\) && total_size < mColourSize\)\s*\{\s*mUrl = fetched_url;\s*setState\(SEND_HTTP_REQ\);\s*return doWork\(param\);\s*\}\s*setState\(DECODE_IMAGE\);')
         # the url is cleared when the first bytes arrive, and the second request needs it
         self.assertLess(work.index('const std::string fetched_url = mUrl;'), work.index('mUrl.clear();', work.index('const std::string fetched_url = mUrl;')))
         # once: the size is found one time only
