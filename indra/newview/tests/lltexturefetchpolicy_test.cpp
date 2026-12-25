@@ -41,6 +41,7 @@
 #include <cstddef>
 #include <cstdio>
 #include <initializer_list>
+#include <iterator>
 #include <limits>
 #include <mutex>
 #include <set>
@@ -627,6 +628,46 @@ namespace
         check(own_order, "the requests that are not raised leave in the order of their own sizes, as before");
     }
 
+    void test_colour_bytes()
+    {
+        using LLTextureFetchPolicy::colourBytes;
+        using LLTextureFetchPolicy::colourBytesFromHeader;
+        check(colourBytes(0, 0) == 3072 && colourBytes(-1, 512) == 3072, "an unknown size asks for the smallest amount");
+        check(colourBytes(64, 64) == 3072 && colourBytes(512, 512) == 3072 && colourBytes(1024, 1024) == 3072
+              && colourBytes(512, 2048) == 3072, "up to a megapixel the smallest amount is enough");
+        check(colourBytes(1024, 2048) == 5120 && colourBytes(2048, 1024) == 5120, "half of 2048 x 2048 has its own row");
+        check(colourBytes(1025, 1024) == 5120 && colourBytes(1500, 1500) == 10240, "a size between two rows takes the larger");
+        for (std::size_t i = 1; i < std::size(LLTextureFetchPolicy::COLOUR_BYTES); ++i)
+        {
+            check(LLTextureFetchPolicy::COLOUR_BYTES[i - 1].mPixels < LLTextureFetchPolicy::COLOUR_BYTES[i].mPixels, "the table goes from small to large");
+        }
+        check(colourBytes(2048, 2048) == 10240 && colourBytes(4096, 4096) == 10240
+              && colourBytes(4294967295LL, 4294967295LL) == 10240 && colourBytes(1, 4294967295LL) == 10240, "never more than the largest amount");
+
+        // SOC, SIZ (Lsiz, Rsiz), then the grid's size and the image's offset
+        const auto header = [](unsigned w, unsigned h, unsigned x0, unsigned y0)
+        {
+            std::vector<unsigned char> d = { 0xFF, 0x4F, 0xFF, 0x51, 0, 47, 0, 0 };
+            for (unsigned v : { w, h, x0, y0 })
+            {
+                for (int shift = 24; shift >= 0; shift -= 8)
+                {
+                    d.push_back((unsigned char)(v >> shift));
+                }
+            }
+            return d;
+        };
+        std::vector<unsigned char> d = header(2048, 2048, 0, 0);
+        check(colourBytesFromHeader(d.data(), (int)d.size()) == 10240, "the size is read from the file's first bytes");
+        check(colourBytesFromHeader(d.data(), 23) == 0 && colourBytesFromHeader(nullptr, 600) == 0, "too little data gives nothing");
+        d = header(1040, 1040, 16, 16);
+        check(colourBytesFromHeader(d.data(), (int)d.size()) == 3072, "the image's offset is taken off");
+        d = header(16, 16, 32, 32);
+        check(colourBytesFromHeader(d.data(), (int)d.size()) == 0, "a broken size asks for nothing more");
+        d[3] = 0x52;
+        check(colourBytesFromHeader(d.data(), (int)d.size()) == 0, "data that is not a codestream asks for nothing more");
+    }
+
     void test_retry_delays()
     {
         FetchRetry retry;
@@ -645,6 +686,7 @@ namespace
 
 int main()
 {
+    test_colour_bytes();
     test_retry_delays();
     test_retries_then_holds();
     test_final_refinement_failure_holds_at_once();

@@ -266,6 +266,24 @@ class PixelAreaThrottle(unittest.TestCase):
         self.assertLess(early, read)
 
 
+class ColourBytes(unittest.TestCase):
+    """A texture is fetched with the bytes its colours need, by its size, before it is decoded."""
+    def test_requests(self):
+        create = code(body(FETCH, 'S32 LLTextureFetch::createRequest('))
+        self.assertRegex(create, r'desired_size = LLTextureFetchPolicy::COLOUR_BYTES_MIN;\s*desired_discard = MAX_DISCARD_LEVEL;')
+        self.assertIn('desired_size = llmax(LLImageJ2C::calcDataSizeJ2C(w, h, c, desired_discard), LLTextureFetchPolicy::colourBytes(w, h));', create)
+        self.assertNotIn('desired_size = TEXTURE_CACHE_ENTRY_SIZE;', create)
+
+    def test_worker_completes_the_colours_before_it_decodes(self):
+        work = code(body(FETCH, 'bool LLTextureFetchWorker::doWork('))
+        self.assertIn('S32 size = wantedSize() - offset;', work)
+        self.assertIn('if ((mCachedSize >= wantedSize()) || mHaveAllData)', work)
+        self.assertIn('mRequestedSize = wantedSize();', work)
+        self.assertRegex(work, r'if \(!mHaveAllData && updateColourSize\(\) && total_size < wantedSize\(\)\)\s*\{\s*setState\(SEND_HTTP_REQ\);\s*return doWork\(param\);\s*\}\s*setState\(DECODE_IMAGE\);')
+        # once: the size is found one time only
+        self.assertIn('if (mColourSize > 0 || mFormattedImage.isNull())', code(body(FETCH, 'bool LLTextureFetchWorker::updateColourSize()')))
+
+
 class WornFetchRank(unittest.TestCase):
     FETCH_PRIORITY = 'const F32 fetch_priority = LLTextureFetchPolicy::fetchPriority(decode_priority, mWornVirtualSize, F_ALMOST_ZERO);'
     AVATAR = 'LLVOAvatar* avatar = (vsize > 0.f && !objp->isAvatar()) ? objp->getRootEdit()->getAvatar() : nullptr;'

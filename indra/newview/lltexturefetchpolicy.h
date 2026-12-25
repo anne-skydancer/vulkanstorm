@@ -30,6 +30,58 @@
 
 namespace LLTextureFetchPolicy
 {
+    // The bytes that hold the full colour of a texture's coarsest level, by its size. With fewer, the decoder gives mid-grey
+    // for the colours that are missing and the viewer takes the level as loaded: a texture that stays small on screen
+    // (another avatar's eye) was never asked for again and stayed grey until the camera zoomed in. The first request used
+    // to be 600 bytes whatever the size. Measured with neo-j2k 0.1.3. Owner, 2026-12-25.
+    struct ColourBytes
+    {
+        long long mPixels; // textures of up to this many pixels
+        int mBytes;
+    };
+    constexpr ColourBytes COLOUR_BYTES[] =
+    {
+        { 1024LL * 1024LL,  3072 },
+        { 1024LL * 2048LL,  5120 },
+        { 2048LL * 2048LL, 10240 }, // and anything larger
+    };
+    constexpr int COLOUR_BYTES_MIN = COLOUR_BYTES[0].mBytes; // the first request, before the size is known
+
+    constexpr int colourBytes(long long width, long long height)
+    {
+        if (width <= 0 || height <= 0)
+        {
+            return COLOUR_BYTES_MIN; // the size is not known yet
+        }
+        int bytes = COLOUR_BYTES_MIN;
+        for (const ColourBytes& row : COLOUR_BYTES)
+        {
+            bytes = row.mBytes;
+            if (width <= row.mPixels / height) // width * height <= mPixels, without the product, which can overflow
+            {
+                return bytes;
+            }
+        }
+        return bytes;
+    }
+
+    // The same from the first bytes of the file: a JPEG 2000 codestream starts with SOC and SIZ, which gives the image area
+    // (ISO 15444-1 A.5.1). 0 when the data is not that, so that nothing more is asked for.
+    inline int colourBytesFromHeader(const unsigned char* data, int size)
+    {
+        if (!data || size < 24 || data[0] != 0xFF || data[1] != 0x4F || data[2] != 0xFF || data[3] != 0x51)
+        {
+            return 0;
+        }
+        const auto u32 = [data](int at)
+        {
+            return ((long long)data[at] << 24) | ((long long)data[at + 1] << 16) | ((long long)data[at + 2] << 8) | (long long)data[at + 3];
+        };
+        const long long width = u32(8) - u32(16);
+        const long long height = u32(12) - u32(20);
+        return (width > 0 && height > 0) ? colourBytes(width, height) : 0;
+    }
+
     // Fetches in a row that end without data are retried after 1, 2 and 4 s. When the third retry
     // fails too, or at once for a failure a retry cannot fix (a 404, data that did not decode, data
     // that cannot arrive; the caller stops then without calling onFailure), a texture with data stops

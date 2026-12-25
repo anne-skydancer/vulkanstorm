@@ -486,6 +486,14 @@ private:
     // Locks:  Mw (ctor invokes without lock)
     void setDesiredDiscard(S32 discard, S32 size);
 
+    // <Vulkanstorm> Works out, from the bytes at hand, how many this texture's colours need. True the one time it is found.
+    // Threads:  Ttf
+    // Locks:  Mw
+    bool updateColourSize();
+    // The bytes to have before decoding: what was asked for, and never less than the colours need.
+    S32 wantedSize() const { return llmax(mDesiredSize, mColourSize); }
+    // </Vulkanstorm>
+
     // <FS:Ansariel> OpenSim compatibility
     // Threads:  T*
     // Locks:  Mw
@@ -600,6 +608,7 @@ private:
                                 mCachedSize;
     e_request_state mSentRequest;
     handle_t mDecodeHandle;
+    S32 mColourSize = 0; // <Vulkanstorm/> the bytes this texture's colours need, 0 until its size is known (updateColourSize)
     std::atomic<S32> mDecodesInFlight{0}; // <Vulkanstorm> DecodeResponders holding this worker (a re-initialised worker can have two)
     bool mLoaded;
     bool mDecoded;
@@ -1079,6 +1088,18 @@ void LLTextureFetchWorker::setupPacketData()
 // </FS:Ansariel>
 
 // Locks:  Mw (ctor invokes without lock)
+// <Vulkanstorm>
+bool LLTextureFetchWorker::updateColourSize()
+{
+    if (mColourSize > 0 || mFormattedImage.isNull())
+    {
+        return false;
+    }
+    mColourSize = LLTextureFetchPolicy::colourBytesFromHeader(mFormattedImage->getData(), mFormattedImage->getDataSize());
+    return mColourSize > 0;
+}
+// </Vulkanstorm>
+
 void LLTextureFetchWorker::setDesiredDiscard(S32 discard, S32 size)
 {
     bool prioritize = false;
@@ -1274,7 +1295,7 @@ bool LLTextureFetchWorker::doWork(S32 param)
         if (mCacheReadHandle == LLTextureCache::nullHandle())
         {
             S32 offset = mFormattedImage.notNull() ? mFormattedImage->getDataSize() : 0;
-            S32 size = mDesiredSize - offset;
+            S32 size = wantedSize() - offset; // <Vulkanstorm/>
             if (size <= 0)
             {
                 setState(CACHE_POST);
@@ -1344,8 +1365,16 @@ bool LLTextureFetchWorker::doWork(S32 param)
     {
         LL_PROFILE_ZONE_NAMED_CATEGORY_TEXTURE("tfwdw - CACHE_POST"); //<FS:Beq/> fix incorrect category
         mCachedSize = mFormattedImage.notNull() ? mFormattedImage->getDataSize() : 0;
+        // <Vulkanstorm> The cached bytes gave the texture's size, and its colours need more: read on in the cache, once.
+        // What the cache does not have comes from the network below.
+        if (!mHaveAllData && mCachedSize >= mDesiredSize && updateColourSize() && mCachedSize < wantedSize())
+        {
+            setState(LOAD_FROM_TEXTURE_CACHE);
+            return doWork(param);
+        }
+        // </Vulkanstorm>
         // Successfully loaded
-        if ((mCachedSize >= mDesiredSize) || mHaveAllData)
+        if ((mCachedSize >= wantedSize()) || mHaveAllData) // <Vulkanstorm/>
         {
             // we have enough data, decode it
             llassert_always(mFormattedImage->getDataSize() > 0);
@@ -1622,7 +1651,7 @@ bool LLTextureFetchWorker::doWork(S32 param)
                 }
             }
         }
-        mRequestedSize = mDesiredSize;
+        mRequestedSize = wantedSize(); // <Vulkanstorm/>
         mRequestedDiscard = mDesiredDiscard;
         mRequestedSize -= cur_size;
         mRequestedOffset = cur_size;
@@ -1929,11 +1958,19 @@ bool LLTextureFetchWorker::doWork(S32 param)
                 LL_WARNS(LOG_TXT) << mID << " mLoadedDiscard is " << mLoadedDiscard
                                   << ", should be >=0 and <=" << MAX_DISCARD_LEVEL << LL_ENDL;
             }
-            setState(DECODE_IMAGE);
             if (mWriteToCacheState != NOT_WRITE)
             {
                 mWriteToCacheState = SHOULD_WRITE ;
             }
+            // <Vulkanstorm> These bytes gave the texture's size, and its colours need more: ask for the rest before
+            // decoding, once, with the HTTP resource this request holds.
+            if (!mHaveAllData && updateColourSize() && total_size < wantedSize())
+            {
+                setState(SEND_HTTP_REQ);
+                return doWork(param);
+            }
+            // </Vulkanstorm>
+            setState(DECODE_IMAGE);
             releaseHttpSemaphore();
             //return false;
             return doWork(param);
@@ -2861,13 +2898,18 @@ S32 LLTextureFetch::createRequest(FTType f_type, const std::string& url, const L
         // If the requester knows the dimensions of the image,
         // this will calculate how much data we need without having to parse the header
 
-        desired_size = LLImageJ2C::calcDataSizeJ2C(w, h, c, desired_discard);
+        // <Vulkanstorm/> never less than the full colour of the coarsest level (lltexturefetchpolicy.h)
+        desired_size = llmax(LLImageJ2C::calcDataSizeJ2C(w, h, c, desired_discard), LLTextureFetchPolicy::colourBytes(w, h));
     }
     else
     {
-        // If the requester knows nothing about the file, we fetch the smallest
-        // amount of data at the lowest resolution (highest discard level) possible.
-        desired_size = TEXTURE_CACHE_ENTRY_SIZE;
+        // If the requester knows nothing about the file, we fetch the lowest resolution
+        // (highest discard level) possible.
+        // <Vulkanstorm> with its full colour, for a texture up to 1024 x 1024; the worker asks for the rest of a larger
+        // one once these bytes give its size (LLTextureFetchWorker::updateColourSize)
+        static_assert(LLTextureFetchPolicy::COLOUR_BYTES_MIN >= FIRST_PACKET_SIZE, "the first request holds the header");
+        desired_size = LLTextureFetchPolicy::COLOUR_BYTES_MIN;
+        // </Vulkanstorm>
         desired_discard = MAX_DISCARD_LEVEL;
     }
 
