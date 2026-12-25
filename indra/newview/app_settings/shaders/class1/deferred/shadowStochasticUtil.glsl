@@ -570,66 +570,6 @@ float stSpotFilterTile(vec4 tile, vec3 c, vec2 g, float z_bias, float z_tex, vec
 // <G1-END>
 
 uniform sampler2D proj_shadow_trans_atlas; // paired RGBA16 Beer-Lambert transmittance atlas (RGB trans, A min blocker depth)
-uniform mat4 projection_matrix;            // eye space -> clip space (for screen-space contact shadows)
-vec4 getPosition(vec2 pos_screen);
-
-// 8-step screen-space depth-buffer contact shadow march over the first 5-14 cm toward the light:
-// closes shadow-map bias gaps at heels, furniture legs, door frames, and folds (~0.2 ms GPU).
-float stContactShadow(vec3 pos, vec3 norm, vec3 light_dir, float light_dist)
-{
-    float view_z = -pos.z;
-    if (view_z <= 0.1 || view_z >= 18.0)
-    {
-        return 1.0;
-    }
-    float ndotl = dot(norm, light_dir);
-    if (ndotl <= 0.20)
-    {
-        return 1.0;
-    }
-    float dist_fade = 1.0 - smoothstep(12.0, 18.0, view_z);
-    float reach = min(min(0.14, 0.015 * view_z), light_dist * 0.5);
-    if (reach <= 0.01)
-    {
-        return 1.0;
-    }
-    // Scale start offset and thickness window with view distance so grazing floors never
-    // self-intersect quantized screen-space depth and produce diagonal IGN moire.
-    vec3 start = pos + norm * max(0.012, 0.0035 * view_z);
-    float min_thick = max(0.014, 0.0045 * view_z);
-    float max_thick = max(0.070, 0.022 * view_z);
-    float jitter = stIGN(gl_FragCoord.xy);
-    float occ = 0.0;
-    const float inv_steps = 1.0 / 8.0;
-    for (int i = 0; i < 8; ++i)
-    {
-        float t = (float(i) + 0.25 + 0.5 * jitter) * inv_steps;
-        vec3 p = start + light_dir * (reach * t);
-        vec4 clip = projection_matrix * vec4(p, 1.0);
-        if (clip.w <= 0.0)
-        {
-            break;
-        }
-        vec2 uv = (clip.xy / clip.w) * 0.5 + 0.5;
-        if (any(lessThan(uv, vec2(0.002))) || any(greaterThan(uv, vec2(0.998))))
-        {
-            break;
-        }
-        float scene_z = getPosition(uv).z;
-        // View space looks down -Z: closer surface has larger (less negative) z
-        float depth_diff = scene_z - p.z;
-        if (depth_diff > min_thick && depth_diff < max_thick)
-        {
-            float hit = smoothstep(min_thick, min_thick * 2.0, depth_diff) * (1.0 - smoothstep(max_thick * 0.6, max_thick, depth_diff));
-            occ = max(occ, hit);
-            if (occ > 0.99)
-            {
-                break;
-            }
-        }
-    }
-    return 1.0 - occ * dist_fade * smoothstep(0.20, 0.45, ndotl) * 0.85;
-}
 
 // Depth-aware bilinear Beer-Lambert transmittance lookup inside a projector tile:
 // tests each of the 2x2 texels' exact un-interpolated depth (t.a) individually BEFORE bilinear blending
@@ -777,14 +717,9 @@ vec3 sampleProjectorCubeShadowRGB(vec3 pos_px, vec3 norm, vec2 pos_screen, float
 #ifdef PROXY_LAMP
     float sh = stSpotFilterTile(tile, vec3(uv_tile, z_face), solidSlope_0(planeSlope, ndotl_g), z_bias, z_tex, pen, kmax);
     sh *= proxyLookup(271.5 + 256.0 * u_ndc, face, fp.z);
-if (sh > 0.05)
 #else
     float sh = stSpotFilterTile(tile, vec3(uv_tile, z_face), grad, z_bias, z_tex, pen, kmax);
-    if (sh > 0.05)
 #endif
-    {
-        sh *= stContactShadow(pos_px, ng, light_dir, length(proj_shadow_origin - pos_px));
-    }
     vec3 trans = has_trans ? stSampleTransTile(tile, uv_tile, z_face, grad, z_bias) : vec3(1.0);
     return mix(vec3(1.0), trans * sh, fade);
 }
@@ -862,14 +797,9 @@ vec3 sampleProjectorShadowRGB(vec3 pos, vec3 norm, vec2 pos_screen)
 #ifdef PROXY_LAMP
     float shadow = stSpotFilterTile(tile, c_tile, solidSlope_0(planeSlope, ndotl_g), z_bias, z_tex, pen, kmax);
     shadow *= proxyLookup(15.5 + 512.0 * c.xy, 0, s0.w);
-if (shadow > 0.05)
 #else
     float shadow = stSpotFilterTile(tile, c_tile, grad, z_bias, z_tex, pen, kmax);
-    if (shadow > 0.05)
 #endif
-    {
-        shadow *= stContactShadow(pos_px, ng, light_dir, length(proj_shadow_origin - pos_px));
-    }
     vec3 trans = has_trans ? stSampleTransTile(tile, c_tile.xy, c_tile.z, grad, z_bias) : vec3(1.0);
     return mix(vec3(1.0), trans * shadow, fade);
 }

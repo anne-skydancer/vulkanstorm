@@ -47,7 +47,7 @@ uniform vec4 viewport;
 uniform int classic_mode;
 
 #if defined(PROJECTOR_SHADOW_POOL)
-// <Vulkanstorm> 6-face omnidirectional point-light shadows + Beer-Lambert transmittance + contact shadows
+// <Vulkanstorm> 6-face omnidirectional point-light shadows + Beer-Lambert transmittance
 uniform int proj_shadow_idx;
 vec3 sampleProjectorShadowRGB(vec3 pos, vec3 norm, vec2 pos_screen);
 // </Vulkanstorm>
