@@ -24,8 +24,6 @@
  */
 
 
-invariant gl_Position;
-
 #ifndef IS_HUD
 
 //deferred opaque implementation
@@ -37,7 +35,6 @@ uniform mat4 projection_matrix;
 mat4 getObjectSkinnedTransform();
 #else
 uniform mat3 normal_matrix;
-uniform mat4 modelview_projection_matrix;
 #endif
 uniform mat4 texture_matrix0;
 
@@ -79,9 +76,9 @@ void main()
     gl_Position = projection_matrix*vec4(pos,1.0);
 
 #else
-    vary_position = (modelview_matrix*vec4(position.xyz, 1.0)).xyz;
-    //transform vertex
-    gl_Position = projection_matrix * (modelview_matrix * vec4(position.xyz, 1.0));
+    vec4 eye = modelview_matrix * vec4(position.xyz, 1.0);
+    vary_position = eye.xyz;
+    gl_Position = projection_matrix * eye;
 #endif
 
     base_color_texcoord = texture_transform(texcoord0, texture_base_color_transform, texture_matrix0);

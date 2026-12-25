@@ -28,8 +28,16 @@ struct ParentScope
 using llprojectorpool::Aabb;
 using llprojectorpool::Cause;
 using llprojectorpool::DirtySource;
+using llprojectorpool::DirtyBox;
 using llprojectorpool::DirtyList;
 
+struct Sample
+{
+    std::vector<DirtyBox> discarded;
+    unsigned examined=0, paired=0, inspected=0, unchanged=0, stable=0;
+    unsigned ordinary=0, ordinaryStable=0, largeStable=0, capacity=0;
+};
+const Sample& applied();
 
 inline bool identical(const Aabb& a,const Aabb& b)
 {
@@ -76,7 +84,7 @@ class Journal
     struct Candidate
     {
         const LLViewerObject* root=nullptr; // identity only
-        std::vector<Aabb> events;
+        std::vector<DirtyBox> events;
         bool forced=false, partition=false, ambiguous=false, ordinary=false;
     };
     std::map<Id,Candidate> candidates;
@@ -88,7 +96,7 @@ public:
     // Large rigid linksets can exceed 64 KiB of face metadata. Limit
     // aggregate retained storage too, including vector spare capacity.
     static constexpr size_t maxSnapshot=1u<<20, maxRetained=8u<<20;
-
+    Sample sample;
     bool defer(const Id& id, const LLViewerObject* root, const Aabb& box,
                DirtySource source, bool bridge, bool forced, bool parent, bool ordinary=false)
     {
@@ -123,7 +131,7 @@ public:
         c.ordinary|=ordinary && source==DirtySource::Move;
         c.forced|=bridge && forced && source==DirtySource::Move;
         c.partition|=bridge && source==DirtySource::Partition;
-        c.events.push_back(box);
+        c.events.push_back({box,Cause::Edit,source});
         ++pending;
         return true;
     }
@@ -132,7 +140,7 @@ public:
     {
         candidates.clear();
         previous.clear();
-
+        sample={};
         pending=0;
         certain=true;
     }
@@ -142,9 +150,9 @@ public:
         for (auto& pair:candidates)
         {
             const auto prior=previous.find(pair.first);
-            if (prior!=previous.end()) out.push(prior->second.bounds,Cause::Edit);
+            if (prior!=previous.end()) out.push(prior->second.bounds,Cause::Edit,DirtySource::Move);
             for (const auto& event:pair.second.events)
-                out.push(event,Cause::Edit);
+                out.push(event.box,event.cause,event.source);
         }
         reset();
         certain=false;
@@ -154,32 +162,46 @@ public:
     void finish(DirtyList& out, Inspect inspect)
     {
         std::map<Id,Version> next;
+        sample.discarded.clear();
+        sample.examined=unsigned(candidates.size());
+        sample.paired=sample.inspected=sample.unchanged=sample.stable=0;
+        sample.ordinary=sample.ordinaryStable=sample.largeStable=sample.capacity=0;
         size_t retained=0;
         for (const auto& [id,c]:candidates)
         {
             Version current;
             current.root=c.root;
             current.ordinary=c.ordinary;
-
+            sample.ordinary+=c.ordinary;
             const bool paired=certain && (c.forced || c.ordinary) && c.partition && !c.ambiguous;
             const bool valid=paired &&
                 inspect(id,c.root,current.state,current.bounds,c.ordinary) && !current.state.empty();
             const bool trusted=valid && current.state.size()<=maxSnapshot &&
                 current.state.capacity()<=maxRetained-retained;
-
+            sample.capacity+=valid && !trusted;
             const auto prior=previous.find(id);
             const bool unchanged=trusted && prior!=previous.end() && prior->second.root==c.root &&
                 prior->second.ordinary==c.ordinary && prior->second.state==current.state;
+            sample.paired+=paired;
+            sample.inspected+=trusted;
+            sample.unchanged+=unchanged;
             const bool stable=unchanged && identical(prior->second.bounds,current.bounds) &&
                 std::all_of(c.events.begin(),c.events.end(),[&](const auto& e) {
-                    return identical(e,current.bounds);
+                    return identical(e.box,current.bounds);
                 });
-            if (!stable)
+            if (stable)
+            {
+                ++sample.stable;
+                sample.ordinaryStable+=c.ordinary;
+                sample.largeStable+=current.state.size()>65536;
+                sample.discarded.push_back(c.events.front());
+            }
+            else
             {
                 // Both footprints matter when a moving object reveals a wall.
-                if (prior!=previous.end()) out.push(prior->second.bounds,Cause::Edit);
-                for (const auto& e:c.events) out.push(e,Cause::Edit);
-                if (valid) out.push(current.bounds,Cause::Edit);
+                if (prior!=previous.end()) out.push(prior->second.bounds,Cause::Edit,DirtySource::Move);
+                for (const auto& e:c.events) out.push(e.box,e.cause,e.source);
+                if (valid) out.push(current.bounds,Cause::Edit,DirtySource::Partition);
             }
             if (trusted)
             {

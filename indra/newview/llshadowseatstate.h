@@ -11,21 +11,22 @@
 #include "llviewerregion.h"
 #include "llvoavatar.h"
 #include "llvovolume.h"
-#include <cstring>
+#include <bit>
 #include <cstdint>
 #include <type_traits>
 #include <vector>
 
 namespace llshadowmotion
 {
+enum class Check { Owner, Membership, Rigid, Special, Geometry, Material, Stream, Size, Count };
 
 // Display boundary only. The journal compares the bridge extent separately.
 // No lifetime is extended across frames. The incoming pointer is identity only.
 inline bool snapshot(const LLUUID& id, const LLViewerObject* expected,
                      std::vector<std::uint8_t>& state, llprojectorpool::Aabb& extent,
-                     bool ordinary)
+                     bool ordinary, Check& check)
 {
-
+    check=Check::Owner;
     state.clear();
     if (!on_main_thread() || !expected || id.isNull()) return false;
     auto* root = gObjectList.findObject(id);
@@ -44,12 +45,7 @@ inline bool snapshot(const LLUUID& id, const LLViewerObject* expected,
         !outer->getSpatialPartition() || outer->getSpatialPartition()!=root->getRegion()->getSpatialPartition(
             LLViewerRegion::PARTITION_BRIDGE)) return false;
 
-    const auto finite = [](float x) {
-        std::uint32_t bits;
-        static_assert(sizeof(bits) == sizeof(x));
-        std::memcpy(&bits, &x, sizeof(bits));
-        return (bits & 0x7f800000u) != 0x7f800000u;
-    };
+    const auto finite = [](float x) { return (std::bit_cast<std::uint32_t>(x)&0x7f800000u)!=0x7f800000u; };
     for (unsigned i=0; i<3; ++i)
         if (!finite(extent.lo[i]) || !finite(extent.hi[i]) || extent.lo[i]>=extent.hi[i]) return false;
 
@@ -58,7 +54,7 @@ inline bool snapshot(const LLUUID& id, const LLViewerObject* expected,
     std::vector<std::uint8_t> bytes;
     bytes.reserve(2048);
     const auto put = [&](const auto& value) {
-        static_assert(std::is_trivially_copyable_v<std::remove_reference_t<decltype(value)>>);
+        static_assert(std::is_trivially_copyable_v<std::remove_cvref_t<decltype(value)>>);
         const auto* first = reinterpret_cast<const std::uint8_t*>(&value);
         bytes.insert(bytes.end(),first,first+sizeof(value));
     };
@@ -73,7 +69,7 @@ inline bool snapshot(const LLUUID& id, const LLViewerObject* expected,
     bool occupied = false;
     unsigned visited = 0;
     const auto inspect = [&](auto&& self, LLViewerObject* obj, LLViewerObject* parent) -> bool {
-
+        check=Check::Membership;
         if (++visited>512 || !obj || obj->isDead() || obj->isOrphaned() || obj->getParent()!=parent ||
             obj->getRegion()!=root->getRegion() || gObjectList.findObject(obj->getID())!=obj) return false;
         auto* d = obj->mDrawable.get();
@@ -89,7 +85,7 @@ inline bool snapshot(const LLUUID& id, const LLViewerObject* expected,
         }
         // A rigid linkset has one root and direct prim children. A sitter
         // may be parented to either. Reject independently animated children.
-
+        check=Check::Rigid;
         if ((parent && parent!=root) || !d->isActive() || d->isNew() || d->isAnimating() ||
             d->isState(LLDrawable::LIGHT | LLDrawable::RIGGED | LLDrawable::ANIMATED_CHILD |
                        LLDrawable::REBUILD_ALL | LLDrawable::REBUILD_RIGGED | LLDrawable::FOR_UNLOAD |
@@ -100,7 +96,7 @@ inline bool snapshot(const LLUUID& id, const LLViewerObject* expected,
         if (!group || group->isDead() || !group->getOctreeNode() || group->getSpatialPartition()!=bridge ||
             !group->hasElement(d) || d->getEntry()->getDrawable()!=d) return false;
         members.push_back(d->getEntry());
-
+        check=Check::Special;
         auto* v = d->getVOVolume();
         if (!v || v->isSelected() || v->isAttachment() || v->getAvatar() || v->isAnimatedObject() ||
             v->flagUsePhysics() || (v->mPoolFlags & (LLViewerObject::POOL_MOVER | LLViewerObject::POOL_PHYSICAL)) ||
@@ -110,7 +106,7 @@ inline bool snapshot(const LLUUID& id, const LLViewerObject* expected,
             v->mTextureAnimp || v->mTexAnimMode || v->mGLTFAsset || v->isVolumeGlobal() ||
             v->getVolumeChanged() || v->isReflectionProbe() || !v->mTEImages ||
             !v->getPosition().isFinite() || !v->getRotation().isFinite() || !v->getScale().isFinite()) return false;
-
+        check=Check::Geometry;
         auto* geometry = v->getVolume();
         const U8 faces = v->getNumTEs();
         if (!geometry || !faces || geometry->getNumVolumeFaces()!=faces || d->getNumFaces()!=faces ||
@@ -122,7 +118,7 @@ inline bool snapshot(const LLUUID& id, const LLViewerObject* expected,
         put(geometry->getParams().getSculptID().mData); put(faces);
         for (U8 i=0; i<faces; ++i)
         {
-
+            check=Check::Geometry;
             auto* face = d->getFace(i);
             const auto* te = v->getTE(i);
             if (!face || face->getDrawable()!=d || face->getViewerObject()!=obj || face->getTEOffset()!=i ||
@@ -141,7 +137,7 @@ inline bool snapshot(const LLUUID& id, const LLViewerObject* expected,
             put(pbr);
             if (ordinary)
             {
-
+                check=Check::Material;
                 // Unforced moves have no seat provenance. Only admit complete
                 // untextured depth casters, with resident, in-range streams.
                 const auto* image=v->getTEImage(i);
@@ -149,7 +145,7 @@ inline bool snapshot(const LLUUID& id, const LLViewerObject* expected,
                 if (te->getColor().mV[3]!=1.f ||
                     (pbr ? pbr->mAlphaMode!=LLGLTFMaterial::ALPHA_MODE_OPAQUE :
                      material || !gl || gl->getComponents()!=3 || !gl->isGLTextureCreated())) return false;
-
+                check=Check::Stream;
                 const auto* vb=face->getVertexBuffer();
                 if (!vb || !vb->hasDataType(LLVertexBuffer::TYPE_VERTEX) ||
                     face->getIndicesStart()<0 || size_t(face->getGeomIndex())+face->getGeomCount()>vb->getNumVerts() ||
@@ -167,7 +163,7 @@ inline bool snapshot(const LLUUID& id, const LLViewerObject* expected,
                 put(pbr->mBaseColor.mV); put(pbr->mAlphaMode); put(pbr->mAlphaCutoff); put(pbr->mDoubleSided);
             }
         }
-
+        check=Check::Size;
         if (bytes.size()>Journal<LLUUID>::maxSnapshot) return false;
         put(obj->getChildren().size());
         bool seated = false;
@@ -176,7 +172,7 @@ inline bool snapshot(const LLUUID& id, const LLViewerObject* expected,
             if (!self(self,child.get(),obj)) return false;
             seated |= child->isAvatar();
         }
-
+        check=Check::Membership;
         return seated==obj->isSeat();
     };
     if (!inspect(inspect,root,nullptr) || occupied==ordinary) return false;

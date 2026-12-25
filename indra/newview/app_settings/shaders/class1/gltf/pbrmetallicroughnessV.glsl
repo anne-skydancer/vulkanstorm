@@ -25,16 +25,6 @@
 
 // GLTF pbrMetallicRoughness implementation
 
-invariant gl_Position;
-
-// <Vulkanstorm> match ST_IN in pbrmetallicroughnessF.glsl for strict GLSL 4.00/4.20 linkers
-#ifdef ALPHA_BLEND
-#define ST_OUT centroid out
-#else
-#define ST_OUT out
-#endif
-// </Vulkanstorm>
-
 uniform mat4 modelview_matrix;
 uniform mat4 projection_matrix;
 
@@ -129,20 +119,20 @@ void unpackTextureTransforms()
 in vec3 position;
 in vec4 diffuse_color;
 in vec2 texcoord0;
-ST_OUT vec2 base_color_uv;
-ST_OUT vec2 emissive_uv;
-ST_OUT vec4 vertex_color;
-ST_OUT vec3 vary_position;
+out vec2 base_color_uv;
+out vec2 emissive_uv;
+out vec4 vertex_color;
+out vec3 vary_position;
 
 #ifndef UNLIT
 in vec3 normal;
 in vec4 tangent;
-ST_OUT vec2 normal_uv;
-ST_OUT vec2 metallic_roughness_uv;
-ST_OUT vec2 occlusion_uv;
-ST_OUT vec3 vary_tangent;
+out vec2 normal_uv;
+out vec2 metallic_roughness_uv;
+out vec2 occlusion_uv;
+out vec3 vary_tangent;
 flat out float vary_sign;
-ST_OUT vec3 vary_normal;
+out vec3 vary_normal;
 #endif
 
 vec2 gltf_texture_transform(vec2 texcoord, vec4[2] p)
@@ -200,7 +190,7 @@ vec3 gltf_tangent_space_transform(vec4 vertex_tangent, vec3 vertex_normal, vec4[
 #endif
 
 #ifdef ALPHA_BLEND
-ST_OUT vec3 vary_fragcoord;
+out vec3 vary_fragcoord;
 #endif
 
 #ifdef HAS_SKIN

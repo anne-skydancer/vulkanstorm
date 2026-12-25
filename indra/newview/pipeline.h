@@ -38,14 +38,12 @@
 #include "llgl.h"
 #include "lldrawable.h"
 #include "llrendertarget.h"
-#include "llframetargets.h"
-#include "llscenepublication.h"
 #include "llprojectorshadows.h" // <Vulkanstorm/> projector shadow pool
-#include "llalphameasure.h"
-#include "llstochasticmotion.h"
+#include "llslangcluster.h" // <Vulkanstorm/> Stage 3.1 Slang clustered local lighting
 #include "llstochastichistory.h"
 #include "llreflectionmapmanager.h"
 #include "llcloudshadowmap.h" // <Vulkanstorm/>
+#include "llatmosphereluts.h" // <Vulkanstorm/> stage AT2-1
 #include "llvolumetricclouds.h" // <Vulkanstorm/>
 #include "llheroprobemanager.h"
 
@@ -97,8 +95,6 @@ extern LLTrace::BlockTimerStatHandle FTM_CLIENT_COPY;
 extern LLTrace::BlockTimerStatHandle FTM_RENDER_UI_HUD;
 extern LLTrace::BlockTimerStatHandle FTM_RENDER_UI_3D;
 extern LLTrace::BlockTimerStatHandle FTM_RENDER_UI_2D;
-
-namespace vkstorm::teleport { struct WorldViewCut; }
 
 class LLPipeline
 {
@@ -281,8 +277,8 @@ public:
     void processPartitionQ();
     void updateGeom(F32 max_dtime);
     void updateGL();
-    llscene::Publication mScenePublication;
-    void prepareScene(F32 max_dtime);
+    void rebuildPriorityGroups();
+    void rebuildGroups();
     void clearRebuildGroups();
     void clearRebuildDrawables();
 
@@ -301,7 +297,7 @@ public:
     void renderObjects(U32 type, bool texture = true, bool batch_texture = false, bool rigged = false);
     void renderGLTFObjects(U32 type, bool texture = true, bool rigged = false);
 
-    void renderAlphaObjects(bool rigged = false);
+    void renderAlphaObjects(bool rigged = false, bool has_trans = false);
     void renderFocusPoint(); // <FS:Beq/> FIRE-32023 Add focus point rendering
     void renderMaskedObjects(U32 type, bool texture = true, bool batch_texture = false, bool rigged = false);
     void renderFullbrightMaskedObjects(U32 type, bool texture = true, bool batch_texture = false, bool rigged = false);
@@ -329,13 +325,18 @@ public:
     // <Vulkanstorm> stage L2: the cloud transmittance map (llcloudshadowmap.h)
     void bindCloudShadow(LLGLSLShader& shader) { mCloudShadowMap.bind(shader); }
     LLCloudShadowMap mCloudShadowMap;
+    // stage AT2-1 (llatmosphereluts.h): the physical atmosphere's and the EEP filter's tables. updateAtmosphere() once per main frame
+    // right after Env Update; ensureAtmosphereTables() from every view before it could need them (renderDeferredLighting)
+    void updateAtmosphere() { mAtmosphereLUTs.update(); }
+    void ensureAtmosphereTables() { mAtmosphereLUTs.ensureTables(); }
+    LLAtmosphereLUTs mAtmosphereLUTs;
     // stage L7: the volumetric clouds (llvolumetricclouds.h), drawn over the lit sky in the main view and the photos;
     // the sky's pool and the cloud shadow map ask it whether it draws this frame
     LLVolumetricClouds mVolumetricClouds;
     // </Vulkanstorm>
     void bindDeferredShaderFast(LLGLSLShader& shader);
     void bindDeferredShader(LLGLSLShader& shader, LLRenderTarget* light_target = nullptr, LLRenderTarget* depth_target = nullptr);
-    void setupSpotLight(LLGLSLShader& shader, LLDrawable* drawablep, lllamp::Light* entry = nullptr);
+    void setupSpotLight(LLGLSLShader& shader, LLDrawable* drawablep);
 
     void unbindDeferredShader(LLGLSLShader& shader);
 
@@ -378,7 +379,7 @@ public:
 
     void renderHighlight(const LLViewerObject* obj, F32 fade);
 
-    void renderShadow(const glm::mat4& view, const glm::mat4& proj, LLCamera& camera, LLCullResult& result, bool depth_clamp);
+    void renderShadow(const glm::mat4& view, const glm::mat4& proj, LLCamera& camera, LLCullResult& result, bool depth_clamp, bool has_trans = false);
     void renderSelectedFaces(const LLColor4& color);
     void renderHighlights();
     bool renderVignette(LLRenderTarget* src, LLRenderTarget* dst);
@@ -406,7 +407,6 @@ public:
     void disableLights();
 
     void shiftObjects(const LLVector3 &offset);
-    void onWorldViewCut(const vkstorm::teleport::WorldViewCut& cut);
 
     void setLight(LLDrawable *drawablep, bool is_light);
 
@@ -784,12 +784,15 @@ public:
     static bool             sDoFEnabled;// <FS:Beq/> FIRE-32023 focus point render 
     static LLTrace::EventStatHandle<S64> sStatBatchSize;
 
-    class RenderTargetPack : public llframe::Targets
+    class RenderTargetPack
     {
     public:
         U32                     width = 0;
         U32                     height = 0;
 
+        //screen texture
+        LLRenderTarget          screen;
+        LLRenderTarget          deferredScreen;
         LLRenderTarget          deferredLight;
 
         //sun shadow map
@@ -841,8 +844,6 @@ public:
     // (mAlphaSTCurrent, the averaged accumulation the blend reads; the composite reads the history, mAlphaSTAux, the extra pair and the mask, not it) and its
     // grain, total alpha and depths (mAlphaSTAux)
     LLStochasticHistory mAlphaSTHistory{ GL_RGBA16F, 1.f / 8.f, GL_RG16F };
-    llmeasure::Pass mAlphaMeasure;
-    LLStochasticMotion mAlphaSTMotion;
     U32 mAlphaSTCurrent = 0;
     U32 mAlphaSTAux = 0;
     U32 mAlphaSTMask = 0;          // R8: 1 where anything transparent was drawn (the measuring pass third target)
@@ -924,6 +925,7 @@ public:
     // <Vulkanstorm> the Stochastic method's projector shadows: one tile per projector in a shared atlas, instead of the
     // two slots above (which then stay empty). Main render thread only.
     LLProjectorShadows      mProjectorShadows;
+    LLClusteredLighting     mClusteredLighting; // Stage 3.1: Slang->GLSL 460 clustered deferred point lights
     // </Vulkanstorm>
 
     LLVector4               mSunClipPlanes;
@@ -1021,7 +1023,7 @@ protected:
     LLDrawable::drawable_list_t     mBuildQ1; // priority
     LLSpatialGroup::sg_vector_t     mGroupQ1; //priority
 
-    LLSpatialGroup::sg_vector_t     mGroupSaveQ1; // held across all views until the next publication
+    LLSpatialGroup::sg_vector_t     mGroupSaveQ1; // a place to save mGroupQ1 until it is safe to unref
 
     LLSpatialGroup::sg_vector_t     mMeshDirtyGroup; //groups that need rebuildMesh called
     U32 mMeshDirtyQueryObject;

@@ -23,6 +23,17 @@ FORBIDDEN = re.compile(
     r"VKSTORM_STOCH_COMPUTE_RESOLVE|VKS_GL_STATS|VKS_GL(?:STAT|CMP)\w*|LLGLSubmit\w+|RenderGLSubmit\w+|llglsubmitstats\w*|ProjectorShadowStats\w*|llprojectorshadowstatsapi\w*|DirectionalShadowReadout\w*|lldirectionalshadowreadout\w*)\b"
 )
 
+# The resident code carries no recorder, no measuring code and no variant switches (doc: AGENTS.md "DO NOT FORK").
+RESIDENT = re.compile(
+    r"render_extract|"
+    r"\bVKSTORM_(?:EXTRACT|SCHEDULE|GEOMETRY|AVATAR_PROBE|WHOLE|TEST_RIGGED_UPLOAD|TEST_WEARER)\w*|"
+    r"getExecutableFilename\(\)\s*==|vulkanstorm-(?:proxy|grid|resident|demand|composite)|\bStallScope\b|"
+    r"\b(?:ShadowWorkV1|VirtualCoverageV1|FixedGuardV1|WidePoseSampleV1|StaticMotionV1|CasterReuseV1|"
+    r"ShadowDemandV1|ProxyCasterV1|ProxyReceiverV1|GridPlaneV1|ResidentPagesV1)\b|"
+    r"experiments/"
+)
+SOURCE_SUFFIXES = {".cpp", ".h", ".mm", ".cmake", ".inl", ".glsl", ".vert", ".frag", ".slang"}
+
 
 def main():
     failures = []
@@ -31,13 +42,13 @@ def main():
     ).decode("utf-8").split("\0")
     for name in sorted(filter(None, tracked)):
         path = ROOT / name
-        if path.suffix not in {".cpp", ".h", ".mm", ".cmake"} and path.name not in {"settings.xml", "CMakeLists.txt"}:
+        if path.suffix not in SOURCE_SUFFIXES and path.name not in {"settings.xml", "CMakeLists.txt"}:
             continue
         if not path.is_file():
             continue
         relative = path.relative_to(ROOT)
         for number, line in enumerate(path.read_text(encoding="utf-8", errors="replace").splitlines(), 1):
-            match = FORBIDDEN.search(line)
+            match = FORBIDDEN.search(line) or RESIDENT.search(line)
             if match:
                 failures.append(f"{relative}:{number}: development hook {match.group()}")
     if failures:

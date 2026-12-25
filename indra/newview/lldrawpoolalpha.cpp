@@ -48,14 +48,11 @@
 #include "llviewerregion.h"
 #include "lldrawpoolwater.h"
 #include "llspatialpartition.h"
-#include "llgeometrydraw.h"
-#include "llsurfacebindings.h"
 #include "llglcommonfunc.h"
 #include "llvoavatar.h"
 #include "gltfscenemanager.h"
 
 #include "llenvironment.h"
-#include <cstring>
 
 bool LLDrawPoolAlpha::sShowDebugAlpha = false;
 bool LLDrawPoolAlpha::sShowDebugAlphaRigged = false;
@@ -65,9 +62,8 @@ bool LLDrawPoolAlpha::sShowDebugAlphaRigged = false;
 // <Vulkanstorm> stochastic transparency: whether a blended legacy material's alpha-only variant
 // can glare, the condition materialF.glsl tests (env_intensity and the glossiness in
 // specular_color.a, the uniforms renderAlpha gives it from the draw): its alpha is then
-// max(diffuse alpha, glare) x vertex alpha and it works the glare out, with the same inputs as the
-// shaded pass, so that the coverage it gives agrees with the accumulated alpha. A fullbright draw
-// never glares: materialF.glsl multiplies the glare by 1 - emissive, and its brightness is 1
+// max(diffuse alpha, glare) x vertex alpha and it shades in full, with the same inputs as the
+// shaded pass, so that the coverage it gives agrees with the accumulated alpha
 static bool alphaOnlyCanGlare(const LLDrawInfo& draw)
 {
     return !draw.mFullbright && (draw.mEnvIntensity > 0.f || draw.mSpecColor.mV[VALPHA] > 0.f);
@@ -161,7 +157,6 @@ static void prepare_alpha_shader(LLGLSLShader* shader, bool deferredEnvironment,
 }
 
 extern bool gCubeSnapshot;
-extern bool gSnapshot;
 
 void LLDrawPoolAlpha::renderPostDeferred(S32 pass)
 {
@@ -208,9 +203,12 @@ void LLDrawPoolAlpha::renderPostDeferred(S32 pass)
     prepare_alpha_shader(simple_shader, true, water_sign); //prime simple shader (loads shadow relevant uniforms)
 
     LLGLSLShader* materialShader = gDeferredMaterialProgram;
-    for (int i = 0; i < LLMaterial::SHADER_COUNT*2; ++i)
+    for (int i = 0; i < LLMaterial::SHADER_COUNT; ++i)
     {
-        prepare_alpha_shader(&materialShader[i], true, water_sign);
+        if ((i & 0x3) == LLMaterial::DIFFUSE_ALPHA_MODE_BLEND)
+        {
+            prepare_alpha_shader(&materialShader[i], true, water_sign);
+        }
     }
 
     pbr_shader =
@@ -464,10 +462,11 @@ void LLDrawPoolAlpha::renderOITResidual()
     {
         LLGLDepthTest rigged_depth(GL_TRUE, GL_TRUE);
         gGL.setColorMask(false, false);
+        setStochasticUniforms(3, MINIMUM_ALPHA);
         renderAlpha(getVertexDataMask() | LLVertexBuffer::MAP_TEXTURE_INDEX |
                         LLVertexBuffer::MAP_TANGENT | LLVertexBuffer::MAP_TEXCOORD1 |
                         LLVertexBuffer::MAP_TEXCOORD2,
-                    true, true, ALPHA_OIT_NONE);
+                    true, true, ALPHA_ST_DEPTH_ONLY);
         // <Vulkanstorm> and the GLTF scene's rigged blended assets, as the stock path draws them with
         // the rigged faces (same minimum alpha as the faces' shaders)
         drawGLTFSceneDepth(true, MINIMUM_ALPHA);
@@ -480,9 +479,10 @@ void LLDrawPoolAlpha::renderOITResidual()
 }
 
 // The per-pass uniforms of every alpha-only variant this pool binds (alphaStochasticF.glsl).
-void LLDrawPoolAlpha::setStochasticUniforms(S32 mode)
+void LLDrawPoolAlpha::setStochasticUniforms(S32 mode, F32 min_alpha)
 {
     static const LLStaticHashedString sMode("st_mode");
+    static const LLStaticHashedString sMinAlpha("st_min_alpha");
     static const LLStaticHashedString sSamplesHW("st_samples_hw");
     static const LLStaticHashedString sSamples("st_samples");
     static const LLStaticHashedString sFrame("st_frame");
@@ -501,13 +501,12 @@ void LLDrawPoolAlpha::setStochasticUniforms(S32 mode)
         {
             if (program && program->mProgramObject)
             {
-                if (mode == 1 && gPipeline.mAlphaSTMotion.collecting())
-                {
-                    program = gPipeline.mAlphaSTMotion.opacity(program);
-                    prepare_alpha_shader(program, true, LLPipeline::sUnderWaterRender ? -1.f : 1.f);
-                }
                 program->bind();
                 program->uniform1i(sMode, mode);
+                if (mode == 3)
+                {
+                    program->uniform1f(sMinAlpha, min_alpha);
+                }
                 program->uniform1i(sSamplesHW, samples_hw);
                 program->uniform1i(sSamples, samples);
                 program->uniform1i(sFrame, frame);
@@ -605,15 +604,10 @@ bool LLDrawPoolAlpha::renderStochastic()
 
         {
             LL_PROFILE_GPU_ZONE("alpha stochastic total alpha");
-            // External GLTF scenes have no published previous node/skin
-            // transforms. Keep their entire view on the original passes.
-            gPipeline.mAlphaSTMotion.begin(gPipeline.mAlphaSTHistory,
-                !gSnapshot && LL::GLTFSceneManager::instance().mObjects.empty());
             setStochasticUniforms(1);
             gPipeline.setAlphaStochasticBuffer(LLPipeline::ALPHA_ST_BUFFER_TRANS);
             forwardRender(true, ALPHA_ST_ALPHA);
             forwardRender(false, ALPHA_ST_ALPHA);
-            gPipeline.mAlphaSTMotion.endOpacity();
         }
 
         {
@@ -791,7 +785,7 @@ bool LLDrawPoolAlpha::TexSetup(LLDrawInfo* draw, bool use_material)
     else
     {
         // <Vulkanstorm> an alpha-only variant reads only the diffuse map unless the material can
-        // glare (materialF.glsl). In that case its own normal map
+        // glare (materialF.glsl): then it shades in full for its alpha, and its own normal map
         // (the glossiness in its alpha) and specular map (the environment intensity in its
         // alpha) must be bound, or it reads whatever another face left on those units
         const bool alpha_only_no_glare = mAlphaOnlyPass && !alphaOnlyCanGlare(*draw);
@@ -964,107 +958,6 @@ void LLDrawPoolAlpha::renderRiggedPbrEmissives(std::vector<LLDrawInfo*>& emissiv
     }
 }
 
-// A run borrows the first draw's bindings. Animated transforms, custom
-// blends and glow require work between draws even with the same images.
-static bool batchableAlpha(const LLDrawInfo& draw)
-{
-    return !draw.mTextureMatrix && !draw.mNormalMapMatrix && !draw.mSpecularMapMatrix &&
-        !draw.mHasGlow && draw.mVertexBuffer &&
-        !draw.mVertexBuffer->hasDataType(LLVertexBuffer::TYPE_EMISSIVE) &&
-        draw.mBlendFuncSrc == LLRender::BF_SOURCE_ALPHA &&
-        draw.mBlendFuncDst == LLRender::BF_ONE_MINUS_SOURCE_ALPHA;
-}
-
-// Check the effective images after TexSetup. Missing images can trigger
-// uploads or default binds. Leave those, and sparse lists without a proof
-// of which slots are referenced, on the per-draw path.
-static bool alphaTexturesReady(const LLDrawInfo& draw, const LLGLSLShader& shader, bool alpha_only)
-{
-    const auto bound = [](const LLViewerTexture* texture, U32 unit)
-    {
-        const auto* image = texture ? texture->getGLTexture() : nullptr;
-        if (!image || !image->getTexName() || unit >= LL_NUM_TEXTURE_LAYERS) return false;
-        auto* slot = gGL.getTexUnit(unit);
-        return slot->getCurrType() == LLTexUnit::TT_TEXTURE && slot->getCurrTexture() == image->getTexName();
-    };
-    if (!draw.mGLTFMaterial && !draw.mMaterial)
-    {
-        const auto count = draw.mTextureList.size();
-        if (count <= 1) return bound(draw.mTexture.get(), 0);
-        const S32 channels = shader.mFeatures.mIndexedTextureChannels;
-        if (channels <= 0 || count > U32(channels)) return false;
-        const U32 used = draw.mFaceTextureUnits;
-        if (count > LL_NUM_TEXTURE_LAYERS || count > 32 || (count < 32 && (used >> count))) return false;
-        for (U32 i = 0; i < count; ++i)
-        {
-            if (!draw.mTextureList[i] && used && !(used & (1u << i))) continue;
-            if (!bound(draw.mTextureList[i].get(), i)) return false;
-        }
-        return true;
-    }
-
-    if (draw.mTextureList.size() > 1) return false;
-    const auto mapped = [&](U32 role, const LLViewerTexture* image)
-    {
-        if (role >= shader.mTexture.size()) return false;
-        const S32 channel = shader.getTextureChannel(role);
-        // A linked alpha-only variant may omit maps it cannot sample.
-        return channel < 0 ? role != LLShaderMgr::DIFFUSE_MAP : bound(image, U32(channel));
-    };
-    if (draw.mGLTFMaterial)
-    {
-        const auto& material = *draw.mGLTFMaterial;
-        if (material.mAlphaMode != LLGLTFMaterial::ALPHA_MODE_BLEND) return false;
-        auto* media = draw.mTexture.get();
-        auto* base = media ? media : material.mBaseColorTexture.get();
-        auto* emission = media ? media : material.mEmissiveTexture.get();
-        auto* normal = material.mNormalTexture.get();
-        auto* packed = material.mMetallicRoughnessTexture.get();
-        auto* white = LLViewerFetchedTexture::sWhiteImagep.get();
-        // A streaming normal can cross the fallback threshold in Bindings::pbr.
-        if (normal && normal->getDiscardLevel() > 4) return false;
-        return mapped(LLShaderMgr::DIFFUSE_MAP, base ? base : white) &&
-            mapped(LLShaderMgr::BUMP_MAP, normal ? normal : LLViewerFetchedTexture::sFlatNormalImagep.get()) &&
-            mapped(LLShaderMgr::SPECULAR_MAP, packed ? packed : white) &&
-            mapped(LLShaderMgr::EMISSIVE_MAP, emission ? emission : white);
-    }
-
-    if (!mapped(LLShaderMgr::DIFFUSE_MAP, draw.mTexture.get())) return false;
-    if (alpha_only && !alphaOnlyCanGlare(draw)) return true;
-    return mapped(LLShaderMgr::BUMP_MAP, draw.mNormalMap.get()) &&
-        mapped(LLShaderMgr::SPECULAR_MAP, draw.mSpecularMap.get());
-}
-
-static void setCoverageSeed(LLGLSLShader& shader, U32 seed)
-{
-    // The viewer's general uniform cache stores floats. Two different
-    // 32-bit coverage seeds can round to the same float above 2^24.
-    const GLint location = shader.getUniformLocation(LLShaderMgr::ALPHA_ST_SEED);
-    if (location < 0) return;
-    shader.mValue.erase(location);
-    glUniform1i(location, static_cast<GLint>(seed));
-}
-
-static bool sameAlphaBindings(const LLDrawInfo& head, const LLDrawInfo& item, bool depth)
-{
-    // The shared walker checks model matrix, page, index type and exact
-    // avatar/skin identity. The same glTF object also fixes sidedness,
-    // texture transforms and factors for this uninterrupted run.
-    if (!batchableAlpha(item) || head.mFullbright != item.mFullbright ||
-        head.mShaderMask != item.mShaderMask || head.mStochasticRank != item.mStochasticRank ||
-        (depth && head.mStochasticSeed != item.mStochasticSeed) ||
-        head.mGLTFMaterial != item.mGLTFMaterial || head.mMaterial != item.mMaterial ||
-        head.mTexture != item.mTexture || head.mFaceTextureUnits != item.mFaceTextureUnits ||
-        head.mTextureList != item.mTextureList ||
-        head.mNormalMap != item.mNormalMap || head.mSpecularMap != item.mSpecularMap)
-    {
-        return false;
-    }
-    return !head.mMaterial || (head.mEnvIntensity == item.mEnvIntensity &&
-        head.mAlphaMaskCutoff == item.mAlphaMaskCutoff && head.mDiffuseAlphaMode == item.mDiffuseAlphaMode &&
-        std::memcmp(head.mSpecColor.mV, item.mSpecColor.mV, sizeof(head.mSpecColor.mV)) == 0);
-}
-
 // <FS> void LLDrawPoolAlpha::renderAlpha(U32 mask, bool depth_only, bool rigged)
 void LLDrawPoolAlpha::renderAlpha(U32 mask, bool depth_only, bool rigged, EAlphaOITPhase oit_phase)
 // </FS>
@@ -1085,10 +978,6 @@ void LLDrawPoolAlpha::renderAlpha(U32 mask, bool depth_only, bool rigged, EAlpha
     // total alpha and the stochastic depth share one)
     const bool st_phase = oit_phase == ALPHA_ST_ALPHA || oit_phase == ALPHA_ST_DEPTH || oit_phase == ALPHA_ST_ACCUM;
     const F32 st_units = oit_phase == ALPHA_ST_ACCUM ? LLStochasticLayerRank::UNITS_ACCUM : LLStochasticLayerRank::UNITS_DEPTH;
-    const bool device_alpha = llgeometry::active() && !depth_only && (st_phase || oit_phase == ALPHA_OIT_NONE) &&
-        getType() == LLDrawPool::POOL_ALPHA_POST_WATER && gPipeline.mRT == &gPipeline.mMainRT &&
-        !gSnapshot && !gCubeSnapshot && !LLPipeline::sRenderingHUDs && !LLPipeline::sImpostorRender &&
-        !LLPipeline::sReflectionRender && !LLPipeline::sShadowRender;
     // </Vulkanstorm>
 
     LLEnvironment& env = LLEnvironment::instance();
@@ -1169,8 +1058,6 @@ void LLDrawPoolAlpha::renderAlpha(U32 mask, bool depth_only, bool rigged, EAlpha
 
             LLSpatialGroup::drawmap_elem_t& draw_info = rigged ? group->mDrawMap[LLRenderPass::PASS_ALPHA_RIGGED] : group->mDrawMap[LLRenderPass::PASS_ALPHA];
 
-            // End each binding scope before the group's interleaved glow draws.
-            llsurface::Bindings surfaces;
             for (LLSpatialGroup::drawmap_elem_t::iterator k = draw_info.begin(); k != draw_info.end(); ++k)
             {
                 LLDrawInfo& params = **k;
@@ -1188,8 +1075,8 @@ void LLDrawPoolAlpha::renderAlpha(U32 mask, bool depth_only, bool rigged, EAlpha
 
                 const bool stochastic_pass = oit_phase == ALPHA_ST_ALPHA || oit_phase == ALPHA_ST_DEPTH ||
                                              oit_phase == ALPHA_ST_ACCUM; // <Vulkanstorm/>
-                const bool alpha_only_pass = oit_phase == ALPHA_ST_ALPHA || oit_phase == ALPHA_ST_DEPTH; // <Vulkanstorm/>
-                const bool motion = oit_phase == ALPHA_ST_ALPHA && gPipeline.mAlphaSTMotion.collecting();
+                const bool alpha_only_pass = oit_phase == ALPHA_ST_ALPHA || oit_phase == ALPHA_ST_DEPTH ||
+                                             oit_phase == ALPHA_ST_DEPTH_ONLY; // <Vulkanstorm/>
                 if (stochastic_pass && residual_draw)
                 {
                     continue;
@@ -1203,18 +1090,7 @@ void LLDrawPoolAlpha::renderAlpha(U32 mask, bool depth_only, bool rigged, EAlpha
                 }
                 // </FS>
 
-                if (!llgeometry::validRange(llgeometry::indexed(params)))
-                {
-                    continue;
-                }
-
                 LL_PROFILE_ZONE_NAMED_CATEGORY_DRAWPOOL("ra - push batch");
-
-                const bool use_device = device_alpha && !residual_draw;
-                if (device_alpha && residual_draw)
-                {
-                    surfaces.invalidate();
-                }
 
                 LLRenderPass::applyModelMatrix(params);
 
@@ -1231,10 +1107,9 @@ void LLDrawPoolAlpha::renderAlpha(U32 mask, bool depth_only, bool rigged, EAlpha
                         target_shader = target_shader->mRiggedVariant;
                     }
                     // <Vulkanstorm> stochastic transparency's alpha-only passes
-                    if ((oit_phase == ALPHA_ST_ALPHA || oit_phase == ALPHA_ST_DEPTH) && target_shader->mStochasticVariant)
+                    if (alpha_only_pass && target_shader->mStochasticVariant)
                     {
                         target_shader = target_shader->mStochasticVariant;
-                        if (motion) target_shader = gPipeline.mAlphaSTMotion.opacity(target_shader);
                     }
                     // </Vulkanstorm>
 
@@ -1263,14 +1138,7 @@ void LLDrawPoolAlpha::renderAlpha(U32 mask, bool depth_only, bool rigged, EAlpha
                         // </Vulkanstorm>
                     }
 
-                    if (use_device)
-                    {
-                        surfaces.pbr(*current_shader, *params.mGLTFMaterial, params.mTexture);
-                    }
-                    else
-                    {
-                        params.mGLTFMaterial->bind(params.mTexture);
-                    }
+                    params.mGLTFMaterial->bind(params.mTexture);
                 }
                 else
                 {
@@ -1321,10 +1189,9 @@ void LLDrawPoolAlpha::renderAlpha(U32 mask, bool depth_only, bool rigged, EAlpha
                         target_shader = target_shader->mRiggedVariant;
                     }
                     // <Vulkanstorm> stochastic transparency's alpha-only passes
-                    if ((oit_phase == ALPHA_ST_ALPHA || oit_phase == ALPHA_ST_DEPTH) && target_shader->mStochasticVariant)
+                    if (alpha_only_pass && target_shader->mStochasticVariant)
                     {
                         target_shader = target_shader->mStochasticVariant;
-                        if (motion) target_shader = gPipeline.mAlphaSTMotion.opacity(target_shader);
                     }
                     // </Vulkanstorm>
 
@@ -1375,8 +1242,9 @@ void LLDrawPoolAlpha::renderAlpha(U32 mask, bool depth_only, bool rigged, EAlpha
                         brightness = params.mFullbright ? 1.f : 0.f;
                     }
 
-                    // <Vulkanstorm> The glare calculation still needs the light function
-                    // and probes that the plain bind skipped.
+                    // <Vulkanstorm> an alpha-only variant of a material that can glare shades in
+                    // full for its alpha: it needs the light function, shadow maps and probes
+                    // that its plain bind skipped
                     if (alpha_only_pass && mat && current_shader && !mAlphaOnlyLightBound && alphaOnlyCanGlare(params))
                     {
                         gPipeline.bindDeferredShaderFast(*current_shader);
@@ -1396,17 +1264,7 @@ void LLDrawPoolAlpha::renderAlpha(U32 mask, bool depth_only, bool rigged, EAlpha
                     }
                 }
 
-                if (params.mAvatar && use_device)
-                {
-                    // A following custom blend may reuse this same program.
-                    // The viewer must republish its palette on re-entry.
-                    lastAvatar = nullptr;
-                    if (!surfaces.skin(*current_shader, params.mAvatar, params.mSkinInfo))
-                    {
-                        continue;
-                    }
-                }
-                else if (params.mAvatar && !uploadMatrixPalette(params.mAvatar, params.mSkinInfo, lastAvatar, lastMeshId, lastAvatarShader, skipLastSkin))
+                if (params.mAvatar && !uploadMatrixPalette(params.mAvatar, params.mSkinInfo, lastAvatar, lastMeshId, lastAvatarShader, skipLastSkin))
                 {
                     continue;
                 }
@@ -1423,7 +1281,7 @@ void LLDrawPoolAlpha::renderAlpha(U32 mask, bool depth_only, bool rigged, EAlpha
                         setStochasticOffset(st_units, params.mStochasticRank);
                         if (oit_phase == ALPHA_ST_DEPTH && current_shader)
                         {
-                            setCoverageSeed(*current_shader, params.mStochasticSeed);
+                            current_shader->uniform1i(LLShaderMgr::ALPHA_ST_SEED, (S32)params.mStochasticSeed);
                         }
                     }
                     else
@@ -1439,30 +1297,8 @@ void LLDrawPoolAlpha::renderAlpha(U32 mask, bool depth_only, bool rigged, EAlpha
                         reset_minimum_alpha = true;
                     }
 
-                    // Keep the original primitive numbering per command.
-                    // Depth can share the uniform only for identical 32-bit seeds.
-                    if (use_device && current_shader && k + 1 != draw_info.end() &&
-                        params.mVertexBuffer->volume() && batchableAlpha(params) &&
-                        alphaTexturesReady(params, *current_shader, alpha_only_pass))
-                    {
-                        k += llgeometry::drawAdjacent<32, true>(k, draw_info.end(),
-                            [depth = oit_phase == ALPHA_ST_DEPTH](const LLDrawInfo& a, const LLDrawInfo& b)
-                            { return sameAlphaBindings(a, b, depth); },
-                            [&](U32 count)
-                            {
-                                if (motion) gPipeline.mAlphaSTMotion.submit(*current_shader, &*k, count, true);
-                            }) - 1;
-                    }
-                    else
-                    {
-                        if (motion && current_shader)
-                        {
-                            const bool verified = use_device && batchableAlpha(params) &&
-                                alphaTexturesReady(params, *current_shader, true);
-                            gPipeline.mAlphaSTMotion.submit(*current_shader, &*k, 1, verified);
-                        }
-                        llgeometry::drawIndexed(params, use_device);
-                    }
+                    params.mVertexBuffer->setBuffer();
+                    params.mVertexBuffer->drawRange(LLRender::TRIANGLES, params.mStart, params.mEnd, params.mCount, params.mOffset);
                     stop_glerror();
 
                     if (reset_minimum_alpha)
@@ -1510,7 +1346,6 @@ void LLDrawPoolAlpha::renderAlpha(U32 mask, bool depth_only, bool rigged, EAlpha
                 }
             }
 
-            surfaces.invalidate();
             // render emissive faces into alpha channel for bloom effects
             // <Vulkanstorm> the alpha-only passes emit no glow; the accumulation accumulates it
             const bool st_glow = oit_phase == ALPHA_ST_ACCUM &&

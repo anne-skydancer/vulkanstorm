@@ -36,10 +36,20 @@ out vec3 trans_center;
 
 void main()
 {
-    //transform vertex
-    vec3 p = position*size+center;
-    vec4 pos = modelview_projection_matrix * vec4(p.xyz, 1.0);
-    vary_fragcoord = pos;
-    trans_center = (modelview_matrix*vec4(center.xyz, 1.0)).xyz;
-    gl_Position = pos;
+    trans_center = (modelview_matrix * vec4(center.xyz, 1.0)).xyz;
+    if (size < 0.0)
+    {
+        // Fullscreen triangle for shadowed point lights whose bounding box contains the camera
+        vec4 pos = vec4(position.xy, 0.0, 1.0);
+        vary_fragcoord = pos;
+        gl_Position = pos;
+    }
+    else
+    {
+        //transform vertex
+        vec3 p = position*size+center;
+        vec4 pos = modelview_projection_matrix * vec4(p.xyz, 1.0);
+        vary_fragcoord = pos;
+        gl_Position = pos;
+    }
 }

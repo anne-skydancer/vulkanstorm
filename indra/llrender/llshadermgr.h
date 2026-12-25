@@ -36,8 +36,6 @@
 // programs with the STOCHASTIC_SHADOW_SUN permutation (the deferred sun programs, which have the
 // depth buffer behind them) take the build that reads it, the others the one that does not
 #define STOCHASTIC_SHADOW_UTIL "deferred/shadowStochasticUtil.glsl"
-#define PROXY_LAMP_UTIL "deferred/proxyLampF.glsl"
-#define PACKET_LAMP_UTIL "deferred/packetLampF.glsl"
 #define STOCHASTIC_SHADOW_COMMON_KEY "deferred/shadowUtil.glsl#SHADOW_COMMON_NO_DEPTH"
 #define STOCHASTIC_SHADOW_COMMON_DEPTH_KEY "deferred/shadowUtil.glsl#SHADOW_COMMON"
 // <Vulkanstorm> the stochastic engine's shared fragment objects (LLStochasticEngine)
@@ -249,6 +247,7 @@ public:
 
         AVATAR_MATRIX,                      //  "matrixPalette"
         AVATAR_TRANSLATION,                 //  "translationPalette"
+        SKIN_PALETTE_OFFSET,                //  "skin_palette_offset" <Vulkanstorm/> Stage 2a SSBO offset in vec4s
 
         // <FS:CR> Import Vignette from Exodus
         RENDER_VIGNETTE,                    //  "vignette"
@@ -419,6 +418,7 @@ public:
         // </Vulkanstorm>
         // <Vulkanstorm> the projector shadow pool (llprojectorshadows.cpp, deferred/shadowStochasticUtil.glsl)
         PROJ_SHADOW_ATLAS,                  //  "proj_shadow_atlas"
+        PROJ_SHADOW_TRANS_ATLAS,            //  "proj_shadow_trans_atlas"
         PROJ_SHADOW_MATRIX,                 //  "proj_shadow_matrix"
         PROJ_SHADOW_TILE,                   //  "proj_shadow_tile"
         PROJ_SHADOW_LIGHT_SIZE,             //  "proj_shadow_light_size"
@@ -436,6 +436,16 @@ public:
         CLOUD_VOL_TRACE,                    //  "cloud_vol_trace"
         CLOUD_VOL_TDEPTH,                   //  "cloud_vol_tdepth"
         CLOUD_VOL_HISTORY,                  //  "cloud_vol_history"
+        // AT2-2: atmosphere tables read in the lighting pass (softenLightF.glsl)
+        AT_TRANS_LUT,                       //  "at_trans_lut"
+        AT_FILTER_A,                        //  "at_filter_a"
+        AT_FILTER_B,                        //  "at_filter_b"
+        AT_CAST_LIGHT,                      //  "at_cast_light"
+        AT_VIEW_TO_WORLD,                   //  "at_view_to_world"
+        // </Vulkanstorm>
+        // <Vulkanstorm> tinted translucent shadows (stained glass & sheer fabrics)
+        SHADOW_TRANS_MAP0,                  //  "shadowTransMap0"
+        SHADOW_TRANS_MAP1,                  //  "shadowTransMap1"
         // </Vulkanstorm>
         END_RESERVED_UNIFORMS
     } eGLSLReservedUniforms;
@@ -451,10 +461,7 @@ public:
     void dumpShaderSource(U32 shader_code_count, const GLchar* const* shader_code_text);
     bool    linkProgramObject(GLuint obj, bool suppress_errors = false);
     bool    validateProgramObject(GLuint obj);
-    enum class ObjectUse { SharedHelper, ProgramStage };
-    GLuint loadShaderFile(const std::string& filename, S32 & shader_level, GLenum type,
-                          std::map<std::string, std::string>* defines = nullptr, S32 texture_index_channels = -1,
-                          ObjectUse use = ObjectUse::SharedHelper);
+    GLuint loadShaderFile(const std::string& filename, S32 & shader_level, GLenum type, std::map<std::string, std::string>* defines = NULL, S32 texture_index_channels = -1);
 
     // Implemented in the application to actually point to the shader directory.
     virtual std::string getShaderDirPrefix(void) = 0; // Pure Virtual
@@ -473,7 +480,6 @@ public:
     // Map of shader names to compiled
     std::map<std::string, GLuint> mVertexShaderObjects;
     std::map<std::string, GLuint> mFragmentShaderObjects;
-    bool mProbeDebugClass3 = false;
 
     // <Vulkanstorm> delete the GL objects the two maps still hold (main GL thread), then clear them
     void deleteShaderObjects();

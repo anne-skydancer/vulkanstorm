@@ -27,12 +27,6 @@
 #include "linden_common.h"
 
 #include "llrendertarget.h"
-#include "llframetargets.h"
-#include "llgeometrydevice.h"
-#include "llwindowframebuffer.h"
-#if LL_HAS_GL46_DEVICE
-#include "llframegl.h"
-#endif
 #include "llrender.h"
 #include "llgl.h"
 
@@ -78,89 +72,6 @@ LLRenderTarget::LLRenderTarget() :
 LLRenderTarget::~LLRenderTarget()
 {
     release();
-}
-
-void llframe::Targets::releaseDeferred()
-{
-    // Drop the reader's attachment before the owner retires the shared depth.
-    screen.release();
-    deferredScreen.release();
-}
-
-bool llframe::Targets::allocateDeferred(U32 width, U32 height, bool hdr, bool emissive, bool main_view)
-{
-    const U32 norm = hdr ? GL_RGBA16 : GL_RGB10_A2;
-    llassert(!screen.isBoundInStack() && !deferredScreen.isBoundInStack());
-#if LL_HAS_GL46_DEVICE
-    // Allocation may precede the first display scope. Do not enter the
-    // device from a texture worker or while restoring a different context.
-    if (main_view && llgeometry::available() && gl46::supported() && width && height &&
-        width <= U32(gGLManager.mGLMaxTextureSize) && height <= U32(gGLManager.mGLMaxTextureSize))
-    {
-        const GLenum formats[] = { GL_RGBA8, GL_RGBA8, norm, GLenum(hdr ? GL_RGB16F : GL_RGB8) };
-        const U32 count = emissive ? 4 : 3;
-        if (deferredScreen.getWidth() == width && deferredScreen.getHeight() == height &&
-            deferredScreen.getNumTextures() == count && deferredScreen.getDepth() &&
-            deferredScreen.mInternalFormat[2] == norm && screen.mUseDepth &&
-            screen.getWidth() == width && screen.getHeight() == height && screen.isComplete())
-            return true;
-
-        // Reserve storage before taking ownership of either framebuffer.
-        // Neither view may own half a pair if host allocation fails.
-        deferredScreen.mTex.reserve(count);
-        deferredScreen.mInternalFormat.reserve(count);
-        screen.mTex.reserve(1);
-        screen.mInternalFormat.reserve(1);
-        releaseDeferred();
-        gl46::Pending pair;
-        if (pair.create(width, height, formats, count))
-        {
-            // Both framebuffer checks passed. Publish into the same target
-            // stack, accounting and deferred deletion path used by readers.
-            auto publish = [&](LLRenderTarget& rt, U32 fbo, U32 depth,
-                               const U32* names, const U32* internal, U32 n)
-            {
-                rt.mTex.assign(names, names + n);
-                rt.mInternalFormat.assign(internal, internal + n);
-                rt.mFBO = fbo;
-                rt.mDepth = depth;
-                rt.mUseDepth = true;
-                rt.mResX = width;
-                rt.mResY = height;
-                rt.mUsage = LLTexUnit::TT_TEXTURE;
-                rt.mGenerateMipMaps = LLTexUnit::TMG_NONE;
-                rt.mMipLevels = 1;
-            };
-            const U32 lit = pair.litColor(), lighting_format = GL_RGBA16F;
-            publish(deferredScreen, pair.geometry(), pair.depth(), pair.colors(), formats, count);
-            publish(screen, pair.lighting(), 0, &lit, &lighting_format, 1);
-            pair.published();
-            LLRenderTarget::sBytesAllocated += (count + 2) * width * height * 4;
-            using LLImageGLMemory::alloc_named_tex_image;
-            alloc_named_tex_image(deferredScreen.getDepth(), width, height, GL_DEPTH_COMPONENT24, 1);
-            alloc_named_tex_image(lit, width, height, lighting_format, 1);
-            for (U32 i = 0; i < count; ++i)
-                alloc_named_tex_image(deferredScreen.getTexture(i), width, height, formats[i], 1);
-            LL_INFOS("RenderInit") << "Deferred frame targets " << width << "x" << height
-                                    << ", " << count << " colors and shared depth" << LL_ENDL;
-            return true;
-        }
-        LL_WARNS("RenderInit") << "Immutable frame targets unavailable, retrying viewer allocation" << LL_ENDL;
-    }
-#else
-    (void)main_view;
-#endif
-
-    // Probes, mirrors and fallback devices keep their existing storage.
-    if (!deferredScreen.allocate(width, height, GL_RGBA, true)) return false;
-    if (deferredScreen.getNumTextures() == 1 &&
-        (!deferredScreen.addColorAttachment(GL_RGBA) ||
-         !deferredScreen.addColorAttachment(norm) ||
-         (emissive && !deferredScreen.addColorAttachment(hdr ? GL_RGB16F : GL_RGB))))
-        return false;
-    if (!screen.allocate(width, height, GL_RGBA16F)) return false;
-    deferredScreen.shareDepthBuffer(screen);
-    return true;
 }
 
 void LLRenderTarget::resize(U32 resx, U32 resy)
@@ -487,8 +398,8 @@ void LLRenderTarget::release()
     {
         if (mFBO == sCurFBO)
         {
-            sCurFBO = llrender::windowFramebuffer;
-            glBindFramebuffer(GL_FRAMEBUFFER, sCurFBO);
+            sCurFBO = 0;
+            glBindFramebuffer(GL_FRAMEBUFFER, 0);
         }
 
         glDeleteFramebuffers(1, (GLuint *) &mFBO);
@@ -615,13 +526,13 @@ void LLRenderTarget::flush()
     else
     {
         sBoundTarget = nullptr;
-        sCurFBO = llrender::windowFramebuffer;
-        glBindFramebuffer(GL_FRAMEBUFFER, sCurFBO);
+        glBindFramebuffer(GL_FRAMEBUFFER, 0);
+        sCurFBO = 0;
         glViewport(gGLViewport[0], gGLViewport[1], gGLViewport[2], gGLViewport[3]);
         sCurResX = gGLViewport[2];
         sCurResY = gGLViewport[3];
-        glReadBuffer(sCurFBO ? GL_COLOR_ATTACHMENT0 : GL_BACK);
-        glDrawBuffer(sCurFBO ? GL_COLOR_ATTACHMENT0 : GL_BACK);
+        glReadBuffer(GL_BACK);
+        glDrawBuffer(GL_BACK);
     }
 }
 

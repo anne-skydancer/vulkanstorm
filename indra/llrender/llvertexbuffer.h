@@ -55,7 +55,6 @@
 // base class
 class LLPrivateMemoryPool;
 class LLVertexBuffer;
-namespace llmesh { struct Volume; }
 
 class LLVertexBufferData
 {
@@ -189,9 +188,6 @@ public:
 
     // allocate buffer
     bool    allocateBuffer(U32 nverts, U32 nindices);
-    // Fresh volume groups only. Other clients retain independent storage.
-    bool    allocateVolume(U32 nverts, U32 nindices);
-    const llmesh::Volume* volume() const { return mVolume; }
 
     // map for data access (see also getFooStrider below)
     U8*     mapVertexBuffer(AttributeType type, U32 index, S32 count = -1);
@@ -268,14 +264,6 @@ public:
     bool hasDataType(AttributeType type) const { return ((1 << type) & getTypeMask()); }
     U32 getSize() const                     { return mSize; }
     U32 getIndicesSize() const              { return mIndicesSize; }
-    // Non-owning description for an immediate indexed draw after setBuffer().
-    // Allocation size alone does not determine the current element format.
-    struct ElementSource { U32 vertices, indices, type, stride; };
-    ElementSource elementSource() const { return {mGLBuffer, mGLIndices, mIndicesType, mIndicesStride}; }
-    // Display owner only, after setBuffer. Identifies the published GPU
-    // bytes, including direct writes which bypass the mapped CPU copy.
-    U64 publishedRevision() const;
-    static U32 boundVertexArray();
     U8* getMappedData() const               { return mMappedData; }
     U8* getMappedIndices() const            { return mMappedIndexData; }
     U32 getOffset(AttributeType type) const { return mOffsets[type]; }
@@ -290,6 +278,21 @@ public:
     // since the last call to syncMatrices, this is much faster than drawRange
     void drawRangeFast(U32 mode, U32 start, U32 end, U32 count, U32 indices_offset) const;
 
+    // <Vulkanstorm> OpenGL 4.6 Multi-Draw Indirect (MDI) batching for untextured/shadow passes
+    struct DrawElementsIndirectCommand
+    {
+        U32 count;
+        U32 instanceCount;
+        U32 firstIndex;
+        U32 baseVertex;
+        U32 baseInstance;
+    };
+    static_assert(sizeof(DrawElementsIndirectCommand) == 20, "DrawElementsIndirectCommand must match GL spec (20 bytes)");
+
+    static bool supportsMultiDrawIndirect();
+    void multiDrawElementsIndirect(U32 mode, const DrawElementsIndirectCommand* cmds, U32 draw_count) const;
+    // </Vulkanstorm>
+
     //for debugging, validate data in given range is valid
     bool validateRange(U32 start, U32 end, U32 count, U32 offset) const;
 
@@ -302,7 +305,6 @@ public:
 protected:
     U32     mGLBuffer = 0;      // GL VBO handle
     U32     mGLIndices = 0;     // GL IBO handle
-    llmesh::Volume* mVolume = nullptr;
     U32     mNumVerts = 0;      // Number of vertices allocated
     U32     mNumIndices = 0;    // Number of indices allocated
     U32     mIndicesType = GL_UNSIGNED_SHORT; // type of indices in index buffer
@@ -343,7 +345,6 @@ private:
     // add to set of mapped buffers
     void _mapBuffer();
     bool mMapped = false;
-    mutable U64 mPublishedRevision = 0;
 
 public:
 

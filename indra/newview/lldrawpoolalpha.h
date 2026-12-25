@@ -60,6 +60,7 @@ public:
         ALPHA_ST_ALPHA,     // total alpha (alpha-only variants)
         ALPHA_ST_DEPTH,     // stochastic depth (alpha-only variants, coverage masks)
         ALPHA_ST_ACCUM,     // accumulation (the ordinary programs) and the faces' glow
+        ALPHA_ST_DEPTH_ONLY,// rigged depth restore (alpha-only variants, st_mode = 3)
     };
     // </FS>
 
@@ -91,7 +92,7 @@ public:
     // blended faces and the composite; false when the targets are missing (the faces are not drawn
     // until the allocation is retried; there is no other method)
     bool renderStochastic();
-    void setStochasticUniforms(S32 mode);
+    void setStochasticUniforms(S32 mode, F32 min_alpha = 0.f);
     void bindStochasticMasks(LLGLSLShader* shader);
     // the rigged depth and the residual draws (particles, custom blending) after the composite
     void renderOITResidual();

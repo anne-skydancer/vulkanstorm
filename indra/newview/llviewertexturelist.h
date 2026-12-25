@@ -33,7 +33,6 @@
 #include "llviewertexture.h"
 #include "llui.h"
 #include <list>
-#include <memory>
 #include <unordered_set>
 #include "lluiimage.h"
 
@@ -91,7 +90,6 @@ class LLViewerTextureList
     friend class LLTextureView;
     friend class LLViewerTextureManager;
     friend class LLLocalBitmap;
-    friend class LLViewerFetchedTexture;
 
 public:
     static bool createUploadFile(LLPointer<LLImageRaw> raw_image,
@@ -157,12 +155,7 @@ private:
     F32  updateImagesCreateTextures(F32 max_time);
     F32  updateImagesFetchTextures(F32 max_time);
     void updateImagesUpdateStats();
-    F32  updateImagesLoadingFastCache(F32 max_time, bool stage_reads = false);
-    bool submitUpload(LLViewerFetchedTexture* image);
-    bool uploadBacklog() const;
-    bool publishUpload();
-    void updateLoadedCallbacks(F32 max_time);
-    void eraseCallback(LLViewerFetchedTexture* image);
+    F32  updateImagesLoadingFastCache(F32 max_time);
 
     void addImage(LLViewerFetchedTexture *image, ETexListType tex_type);
     void deleteImage(LLViewerFetchedTexture *image);
@@ -243,9 +236,6 @@ public:
     static U32 sNumFastCacheReads;
 
 private:
-    struct Streaming;
-    std::unique_ptr<Streaming> mStreaming;
-    LLPointer<LLViewerFetchedTexture> mNextCallback;
     typedef std::map< LLTextureKey, LLPointer<LLViewerFetchedTexture> > uuid_map_t;
     uuid_map_t mUUIDMap;
     LLTextureKey mLastUpdateKey;

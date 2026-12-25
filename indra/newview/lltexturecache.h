@@ -180,7 +180,7 @@ private:
     void removeEntry(S32 idx, Entry& entry, std::string& filename);
     void removeCachedTexture(const LLUUID& id) ;
     S32 getHeaderCacheEntry(const LLUUID& id, Entry& entry);
-    S32 reserveHeaderCacheEntry(const LLUUID& id, Entry& entry);
+    S32 setHeaderCacheEntry(const LLUUID& id, Entry& entry, S32 imagesize, S32 datasize);
     void writeUpdatedEntries() ;
     void updatedHeaderEntriesFile() ;
     void lockHeaders() { mHeaderMutex.lock(); }
@@ -188,8 +188,7 @@ private:
 
     void openFastCache(bool first_time = false);
     void closeFastCache(bool forced = false);
-    LLPointer<LLImageRaw> readFastCacheSlot(const LLUUID& id, S32& discardlevel);
-    bool writeToFastCache(S32 cache_id, LLPointer<LLImageRaw> raw, S32 discardlevel);
+    bool writeToFastCache(LLUUID image_id, S32 cache_id, LLPointer<LLImageRaw> raw, S32 discardlevel);
 
 private:
     // Internal
@@ -216,7 +215,7 @@ private:
     typedef std::vector<std::pair<LLPointer<Responder>, bool> > responder_list_t;
     responder_list_t mCompletedList;
 
-    LLAtomicBool mReadOnly;
+    bool mReadOnly;
 
     std::string mCacheParentDirName;
 
@@ -231,7 +230,7 @@ private:
     id_map_t mHeaderIDMap;
 
     LLAPRFile*   mFastCachep;
-    LLTimer mFastCacheTimer;
+    LLFrameTimer mFastCacheTimer;
     U8*          mFastCachePadBuffer;
 
     // BODIES (TEXTURES minus headers)

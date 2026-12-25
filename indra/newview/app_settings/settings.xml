@@ -11554,13 +11554,13 @@ Change of this parameter will affect the layout of buttons in notification toast
     <key>RenderCloudscapeAltocumulusCover</key>
     <map>
       <key>Comment</key>
-      <string>Debug: the mean cover of a generated band of altocumulus cells (3 to 3.6 km) over a low cloud layer; 0, the default, draws none. No EEP lever drives it (Detail D, its first lever, defaults to its maximum in EEP); which lever, or new EEP keys, is the owner&apos;s decision.</string>
+      <string>Debug: the mean cover of a generated band of altocumulus cells (3 to 3.6 km) over a low cloud layer; 0 draws none.</string>
       <key>Persist</key>
       <integer>1</integer>
       <key>Type</key>
       <string>F32</string>
       <key>Value</key>
-      <real>0.0</real>
+      <real>0.15</real>
     </map>
     <key>RenderCloudscapeCirrusBase</key>
     <map>
@@ -11571,7 +11571,7 @@ Change of this parameter will affect the layout of buttons in notification toast
       <key>Type</key>
       <string>F32</string>
       <key>Value</key>
-      <real>0.0</real>
+      <real>0.22</real>
     </map>
     <key>RenderCloudscapeCirrusVariance</key>
     <map>
@@ -11593,7 +11593,7 @@ Change of this parameter will affect the layout of buttons in notification toast
       <key>Type</key>
       <string>F32</string>
       <key>Value</key>
-      <real>0.3</real>
+      <real>0.35</real>
     </map>
     <key>RenderCloudscapePatchVariance</key>
     <map>
@@ -11615,18 +11615,18 @@ Change of this parameter will affect the layout of buttons in notification toast
       <key>Type</key>
       <string>F32</string>
       <key>Value</key>
-      <real>0.3</real>
+      <real>0.45</real>
     </map>
     <key>RenderCloudscapeLifetime</key>
     <map>
       <key>Comment</key>
-      <string>Debug: a cloud cell&apos;s life in seconds (fair-weather cumulus live 10 to 30 minutes); the growth stops with the cloud scroll.</string>
+      <string>Debug: a cloud cell&apos;s life in seconds; the growth stops with the cloud scroll.</string>
       <key>Persist</key>
       <integer>1</integer>
       <key>Type</key>
       <string>F32</string>
       <key>Value</key>
-      <real>1200.0</real>
+      <real>240.0</real>
     </map>
     <key>RenderCloudscapeShearHeight</key>
     <map>
@@ -11637,7 +11637,7 @@ Change of this parameter will affect the layout of buttons in notification toast
       <key>Type</key>
       <string>F32</string>
       <key>Value</key>
-      <real>4.0</real>
+      <real>20.0</real>
     </map>
     <key>RenderLightHandoverSwing</key>
     <map>
@@ -11704,6 +11704,17 @@ Change of this parameter will affect the layout of buttons in notification toast
       <string>Boolean</string>
       <key>Value</key>
       <integer>1</integer>
+    </map>
+    <key>RenderAtmosphereSkyViewSteps</key>
+    <map>
+      <key>Comment</key>
+      <string>Debug: steps of the march that fills the physical sky-view table (stage AT2-1; 4 to 512). 64 is within 0.5 % of a converged march (llatmosphericscatter_test.cpp, test 10b). A structural setting for a slow GPU, not a quality tier.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>S32</string>
+      <key>Value</key>
+      <integer>64</integer>
     </map>
     <key>RenderDesaturateIrradiance</key>
     <map>

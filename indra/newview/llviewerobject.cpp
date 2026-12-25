@@ -145,7 +145,7 @@ F64Seconds  LLViewerObject::sPhaseOutUpdateInterpolationTime(2.0);  // For motio
 F64Seconds  LLViewerObject::sMaxRegionCrossingInterpolationTime(1.0);// For motion interpolation: don't interpolate over this time on region crossing
 
 std::map<std::string, U32> LLViewerObject::sObjectDataMap;
-std::unordered_map<LLUUID, std::unordered_set<LLViewerObject*>> LLViewerObject::sPendingUpdatesByOwner;
+std::unordered_map<LLUUID, std::vector<LLViewerObject*>> LLViewerObject::sPendingUpdatesByOwner;
 
 // The maximum size of an object extra parameters binary (packed) block
 #define MAX_OBJECT_PARAMS_SIZE 1024
@@ -274,7 +274,6 @@ LLViewerObject::LLViewerObject(const LLUUID &id, const LLPCode pcode, LLViewerRe
     mLocalID(0),
     mTotalCRC(0),
     mListIndex(-1),
-    mMapListIndex(-1),
     mTEImages(NULL),
     mTENormalMaps(NULL),
     mTESpecularMaps(NULL),
@@ -8279,9 +8278,7 @@ bool LLViewerObject::isReachable()
 
 void LLViewerObject::markObjectsForUpdate(const LLUUID& owner_id)
 {
-    auto& owner_set = sPendingUpdatesByOwner[owner_id];
-    owner_set.clear();
-    owner_set.reserve(static_cast<std::size_t>(std::max(0, gObjectList.getNumObjects())));
+    sPendingUpdatesByOwner.erase(owner_id);
     for (S32 i = 0; i < gObjectList.getNumObjects(); ++i)
     {
         LLViewerObject* obj = gObjectList.getObject(i);
@@ -8289,46 +8286,29 @@ void LLViewerObject::markObjectsForUpdate(const LLUUID& owner_id)
         {
             continue;
         }
-        obj->mInPendingOwnerUpdate = true;
-        owner_set.insert(obj);
-    }
-    if (owner_set.empty())
-    {
-        sPendingUpdatesByOwner.erase(owner_id);
+        sPendingUpdatesByOwner[owner_id].push_back(obj);
     }
 }
 
 void LLViewerObject::removeObjectFromPendingUpdate(LLViewerObject* obj)
 {
-    if (!obj || !obj->mInPendingOwnerUpdate)
+    for (auto& [owner_id, objects] : sPendingUpdatesByOwner)
     {
-        return;
-    }
-    obj->mInPendingOwnerUpdate = false;
-    for (auto it = sPendingUpdatesByOwner.begin(); it != sPendingUpdatesByOwner.end(); )
-    {
-        it->second.erase(obj);
-        if (it->second.empty())
-        {
-            it = sPendingUpdatesByOwner.erase(it);
-        }
-        else
-        {
-            ++it;
-        }
+        objects.erase(std::remove(objects.begin(), objects.end(), obj), objects.end());
     }
 }
 
 bool LLViewerObject::isObjectInPendingUpdate(const LLUUID& owner_id, LLViewerObject* obj)
 {
-    if (!obj || !obj->mInPendingOwnerUpdate)
+    if (!obj)
     {
         return false;
     }
     auto it = sPendingUpdatesByOwner.find(owner_id);
     if (it != sPendingUpdatesByOwner.end())
     {
-        return it->second.contains(obj);
+        const auto& objects = it->second;
+        return std::find(objects.begin(), objects.end(), obj) != objects.end();
     }
     return false;
 }

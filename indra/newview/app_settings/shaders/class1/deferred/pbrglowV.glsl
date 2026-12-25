@@ -24,14 +24,10 @@
  */
 
 
-invariant gl_Position;
-
 uniform mat4 modelview_matrix;
 uniform mat4 projection_matrix;
 #ifdef HAS_SKIN
 mat4 getObjectSkinnedTransform();
-#else
-uniform mat4 modelview_projection_matrix;
 #endif
 
 uniform mat4 texture_matrix0;
@@ -44,10 +40,10 @@ in vec4 emissive;
 
 in vec2 texcoord0;
 
-centroid out vec2 base_color_texcoord;
-centroid out vec2 emissive_texcoord;
+out vec2 base_color_texcoord;
+out vec2 emissive_texcoord;
 
-centroid out vec4 vertex_emissive;
+out vec4 vertex_emissive;
 
 vec2 texture_transform(vec2 vertex_texcoord, vec4[2] khr_gltf_transform, mat4 sl_animation_transform);
 
@@ -63,7 +59,8 @@ void main()
     gl_Position = projection_matrix*vec4(pos,1.0);
 #else
     //transform vertex
-    gl_Position = projection_matrix * (modelview_matrix * vec4(position.xyz, 1.0));
+    vec4 eye = modelview_matrix * vec4(position.xyz, 1.0);
+    gl_Position = projection_matrix * eye;
 #endif
 
     base_color_texcoord = texture_transform(texcoord0, texture_base_color_transform, texture_matrix0);

@@ -32,12 +32,9 @@
 #define TERRAIN_PAINT_TYPE_PBR_PAINTMAP 1
 
 uniform mat3 normal_matrix;
-invariant gl_Position;
-
 uniform mat4 texture_matrix0;
 uniform mat4 modelview_matrix;
 uniform mat4 projection_matrix;
-uniform mat4 modelview_projection_matrix;
 #if TERRAIN_PAINT_TYPE == TERRAIN_PAINT_TYPE_PBR_PAINTMAP
 uniform float region_scale;
 #endif
@@ -84,8 +81,9 @@ vec4 terrain_tangent_space_transform(vec4 vertex_tangent, vec3 vertex_normal, ve
 void main()
 {
     //transform vertex
-    gl_Position = projection_matrix * (modelview_matrix * vec4(position.xyz, 1.0));
-    vary_position = (modelview_matrix*vec4(position.xyz, 1.0)).xyz;
+    vec4 eye = modelview_matrix * vec4(position.xyz, 1.0);
+    vary_position = eye.xyz;
+    gl_Position = projection_matrix * eye;
 
     vec3 n = normal_matrix * normal;
 #if TERRAIN_PLANAR_TEXTURE_SAMPLE_COUNT == 3

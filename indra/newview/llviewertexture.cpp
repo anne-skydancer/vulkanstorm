@@ -54,7 +54,6 @@
 #include "pipeline.h"
 #include "llappviewer.h"
 #include "llface.h"
-#include "llshadowdirtyfeed.h"
 #include "llviewercamera.h"
 #include "lltextureentry.h"
 #include "lltexturemanagerbridge.h"
@@ -522,15 +521,14 @@ void LLViewerTexture::updateClass()
     static LLCachedControl<U32> max_vram_budget(gSavedSettings, "RenderMaxVRAMBudget", 0);
     static LLCachedControl<bool> max_vram_budget_enabled(gSavedSettings, "FSLimitTextureVRAMUsage"); // <FS:Ansariel> Expose max texture VRAM setting
 
-    const auto texture_bytes = LLImageGL::getTextureBytes();
-    F64 texture_bytes_alloc = texture_bytes.estimated / 1024.0 / 512.0;
+    F64 texture_bytes_alloc = LLImageGL::getTextureBytesAllocated() / 1024.0 / 512.0;
     F64 vertex_bytes_alloc = LLVertexBuffer::getBytesAllocated() / 1024.0 / 512.0;
 
     // get an estimate of how much video memory we're using
     // NOTE: our metrics miss about half the vram we use, so this biases high but turns out to typically be within 5% of the real number
     // <Vulkanstorm> the stochastic engine's render targets are counted at their real size (1 MiB
     // is 1 MB, not the 2 of the estimate above), so that streaming makes room for them
-    const F64 exact_bytes_alloc = texture_bytes.exact / 1024.0 / 1024.0;
+    const F64 exact_bytes_alloc = LLImageGL::getTextureBytesAllocatedExact() / 1024.0 / 1024.0;
     F32 used = (F32)ll_round(texture_bytes_alloc + vertex_bytes_alloc + exact_bytes_alloc);
     // </Vulkanstorm>
 
@@ -1374,29 +1372,19 @@ void LLViewerFetchedTexture::loadFromFastCache()
     {
         return; //no need to access the fast cache.
     }
-    LLTimer fastCacheTimer;
-    S32 discard = INVALID_DISCARD_LEVEL;
-    auto raw = LLAppViewer::getTextureCache()->readFromFastCache(getID(), discard);
-    acceptFastCache(raw, discard, fastCacheTimer.getElapsedTimeF32());
-}
-
-void LLViewerFetchedTexture::acceptFastCache(LLImageRaw* raw, S32 discard, F32 read_time)
-{
-    // The inspector can load directly while a batch is pending.
-    if (!mInFastCacheList) return;
     mInFastCacheList = false;
-    if (mNeedsCreateTexture || isMissingAsset() || !isInImageList()) return;
+
     add(LLTextureFetch::sCacheAttempt, 1.0);
-    if (mRawImage.notNull()) --sRawCount;
-    mRawImage = raw;
-    mRawDiscardLevel = discard;
+
+    LLTimer fastCacheTimer;
+    mRawImage = LLAppViewer::getTextureCache()->readFromFastCache(getID(), mRawDiscardLevel);
     if(mRawImage.notNull())
     {
-        ++sRawCount;
+        F32 cachReadTime = fastCacheTimer.getElapsedTimeF32();
 
         add(LLTextureFetch::sCacheHit, 1.0);
         record(LLTextureFetch::sCacheHitRate, LLUnits::Ratio::fromValue(1));
-        sample(LLTextureFetch::sCacheReadLatency, read_time);
+        sample(LLTextureFetch::sCacheReadLatency, cachReadTime);
 
         mFullWidth = mRawImage->getWidth() << mRawDiscardLevel;
         mFullHeight = mRawImage->getHeight() << mRawDiscardLevel;
@@ -1528,14 +1516,33 @@ void LLViewerFetchedTexture::destroyTexture()
 void LLViewerFetchedTexture::addToCreateTexture()
 {
     LL_PROFILE_ZONE_SCOPED_CATEGORY_TEXTURE;
-    // Keep the published format in step with the installed name. A worker
-    // may still be preparing a different mip or component count.
-    const bool force_update = getComponents() != mRawImage->getComponents();
+    bool force_update = false;
+    if (getComponents() != mRawImage->getComponents())
+    {
+        // We've changed the number of components, so we need to move any
+        // objects using this pool to a different pool.
+        mComponents = mRawImage->getComponents();
+        mGLTexturep->setComponents(mComponents);
+        force_update = true;
+
+        for (U32 j = 0; j < LLRender::NUM_TEXTURE_CHANNELS; ++j)
+        {
+            llassert(mNumFaces[j] <= mFaceList[j].size());
+
+            for(U32 i = 0; i < mNumFaces[j]; i++)
+            {
+                mFaceList[j][i]->dirtyTexture();
+            }
+        }
+
+        mSavedRawDiscardLevel = -1;
+        mSavedRawImage = NULL;
+    }
+
     if(isForSculptOnly())
     {
         //just update some variables, not to create a real GL texture.
-        if (createGLTexture(mRawDiscardLevel, mRawImage, 0, false) && force_update)
-            notifyTextureChange(true);
+        createGLTexture(mRawDiscardLevel, mRawImage, 0, false);
         mNeedsCreateTexture = false;
         destroyRawImage();
     }
@@ -1710,9 +1717,7 @@ bool LLViewerFetchedTexture::createTexture(S32 usename/*= 0*/)
         return false;
     }
 
-    const S8 previous = getComponents();
     bool res = mGLTexturep->createGLTexture(mRawDiscardLevel, mRawImage, usename, true, mBoostLevel);
-    if (res) notifyTextureChange(previous != getComponents());
 
     return res;
 }
@@ -1750,49 +1755,83 @@ void LLViewerFetchedTexture::postCreateTexture()
     mNeedsCreateTexture = false;
 }
 
-void LLViewerFetchedTexture::notifyTextureChange(bool changed_format)
-{
-    if (changed_format)
-    {
-        mComponents = getComponents();
-        mSavedRawDiscardLevel = -1;
-        mSavedRawImage = nullptr;
-    }
-    else if (!LLShadowDirtyFeed::tracking() ||
-             (getComponents() != 4 && getComponents() != 2 && getPrimaryFormat() != GL_ALPHA))
-    {
-        return;
-    }
-
-    for (U32 j = 0; j < LLRender::NUM_TEXTURE_CHANNELS; ++j)
-    {
-        // A refinement can change coverage without changing format. Reuse
-        // the caster feed, avoiding a volume rebuild for a new alpha mip.
-        if (!changed_format && j != LLRender::DIFFUSE_MAP && j != LLRender::BASECOLOR_MAP) continue;
-        llassert(mNumFaces[j] <= mFaceList[j].size());
-        for (U32 i = 0; i < mNumFaces[j]; ++i)
-        {
-            LLFace* face = mFaceList[j][i];
-            if (changed_format) face->dirtyTexture();
-            else LLShadowDirtyFeed::noteTextured(face->getDrawable());
-        }
-    }
-}
-
 void LLViewerFetchedTexture::scheduleCreateTexture()
 {
     LL_PROFILE_ZONE_SCOPED_CATEGORY_TEXTURE;
-    if (mNeedsCreateTexture) return;
-    mNeedsCreateTexture = true;
-    if (!preCreateTexture()) return;
-    mNeedsCreateTexture = true;
 
-    auto mainq = LLImageGLThread::sEnabledTextures ? mMainQueue.lock() : nullptr;
-    if (mainq && gTextureList.submitUpload(this)) return;
-    if (!mCreatePending)
+    if (!mNeedsCreateTexture)
     {
-        mCreatePending = true;
-        gTextureList.mCreateTextureList.push(this);
+        mNeedsCreateTexture = true;
+        if (preCreateTexture())
+        {
+#if LL_IMAGEGL_THREAD_CHECK
+            //grab a copy of the raw image data to make sure it isn't modified pending texture creation
+            U8* data = mRawImage->getData();
+            U8* data_copy = nullptr;
+            S32 size = mRawImage->getDataSize();
+            if (data != nullptr && size > 0)
+            {
+                data_copy = new U8[size];
+                memcpy(data_copy, data, size);
+            }
+#endif
+            mNeedsCreateTexture = true;
+            auto mainq = LLImageGLThread::sEnabledTextures ? mMainQueue.lock() : nullptr;
+            if (mainq)
+            {
+                ref();
+                mainq->postTo(
+                    mImageQueue,
+                    // work to be done on LLImageGL worker thread
+#if LL_IMAGEGL_THREAD_CHECK
+                    [this, data, data_copy, size]()
+                    {
+                        mGLTexturep->mActiveThread = LLThread::currentID();
+                        //verify data is unmodified
+                        llassert(data == mRawImage->getData());
+                        llassert(mRawImage->getDataSize() == size);
+                        llassert(memcmp(data, data_copy, size) == 0);
+#else
+                    [this]()
+                    {
+#endif
+                        //actually create the texture on a background thread
+                        createTexture();
+
+#if LL_IMAGEGL_THREAD_CHECK
+                        //verify data is unmodified
+                        llassert(data == mRawImage->getData());
+                        llassert(mRawImage->getDataSize() == size);
+                        llassert(memcmp(data, data_copy, size) == 0);
+#endif
+                    },
+                    // callback to be run on main thread
+#if LL_IMAGEGL_THREAD_CHECK
+                        [this, data, data_copy, size]()
+                    {
+                        mGLTexturep->mActiveThread = LLThread::currentID();
+                        llassert(data == mRawImage->getData());
+                        llassert(mRawImage->getDataSize() == size);
+                        llassert(memcmp(data, data_copy, size) == 0);
+                        delete[] data_copy;
+#else
+                        [this]()
+                        {
+#endif
+                        //finalize on main thread
+                        postCreateTexture();
+                        unref();
+                    });
+            }
+            else
+            {
+                if (!mCreatePending)
+                {
+                    mCreatePending = true;
+                    gTextureList.mCreateTextureList.push(this);
+                }
+            }
+        }
     }
 }
 
@@ -2572,7 +2611,7 @@ void LLViewerFetchedTexture::clearCallbackEntryList()
         iter = mLoadedCallbackList.erase(iter);
         delete entryp;
     }
-    gTextureList.eraseCallback(this);
+    gTextureList.mCallbackList.erase(this);
 
     mLoadedCallbackDesiredDiscardLevel = S8_MAX;
     if(needsToSaveRawImage())
@@ -2620,7 +2659,7 @@ void LLViewerFetchedTexture::deleteCallbackEntry(const LLLoadedCallbackEntry::so
     if (mLoadedCallbackList.empty())
     {
         // If we have no callbacks, take us off of the image callback list.
-        gTextureList.eraseCallback(this);
+        gTextureList.mCallbackList.erase(this);
 
         if(needsToSaveRawImage())
         {
@@ -2755,7 +2794,7 @@ bool LLViewerFetchedTexture::doLoadedCallbacks()
         mLoadedCallbackList.clear();
 
         // Remove ourself from the global list of textures with callbacks
-        gTextureList.eraseCallback(this);
+        gTextureList.mCallbackList.erase(this);
         return false;
     }
 
@@ -2948,7 +2987,7 @@ bool LLViewerFetchedTexture::doLoadedCallbacks()
     //
     if (mLoadedCallbackList.empty())
     {
-        gTextureList.eraseCallback(this);
+        gTextureList.mCallbackList.erase(this);
     }
     else if(!res && mForceCallbackFetch && sCurrentTime - mLastCallBackActiveTime > MAX_IDLE_WAIT_TIME && !mIsFetching)
     {

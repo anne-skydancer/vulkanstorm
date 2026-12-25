@@ -12,8 +12,7 @@ off), as the viewer sets them for the method.
 Checks (stage M1, the estimator):
   * lit pixels read exactly 1 and the umbra of boxes at 1 m to 3.5 m exactly 0 at 1080p and 1440p;
   * the converged 10-90 % width of the penumbra of thin boxes at known heights against a disc light's
-    (cascades 0 and 1, and the atlas projector receiver), within one map texel plus one pixel;
-  * projector umbra, edge placement, fade to fully lit beyond reach, and independence from sun seeds;
+    (cascades 0 and 1, and a projector), within one map texel plus one pixel;
   * the Stochastic util links on its own, with and without the depth buffer behind the program
     (SHADOW_COMMON_NO_DEPTH, the build the forward programs take);
   * a lit slanted plane under a low sun (25, 15 degrees) reads exactly 1 everywhere: no self-shadowing.
@@ -51,9 +50,9 @@ COMMON_DEFINES = ['SHADOW_COMMON_ONLY', 'SHADOW_COMMON'] + S2_DEFINES
 bindsampler_ = bindsampler
 
 
-def stoch_program(spot, depth=True, consts=None, *, fragment=None):
-    """Use the shipped sun pass except for the combined penumbra probe."""
-    sun = fragment if fragment is not None else (root / SUN_F).read_text()
+def stoch_program(spot, depth=True, consts=None):
+    """The deferred sun light pass with the Stochastic shadow util (the viewer's STOCHASTIC_SHADOW_SUN programs)."""
+    sun = (root / SUN_F).read_text()
     defines = ['SUN_SHADOW'] + (['SPOT_SHADOW'] if spot else [])
     consts = consts or S2_DEFINES
     common = ['SHADOW_COMMON_ONLY', 'SHADOW_COMMON'] + consts + ([] if depth else ['SHADOW_COMMON_NO_DEPTH'])
@@ -231,7 +230,6 @@ for (W, H) in RESOLUTIONS:
     if (W, H) == RESOLUTIONS[0]:
         rs = Resolve(sc); bind_stoch(prog, sc, LIGHT_SIZE, 1); draw(4, 0, 3)
         raw = read_rgba(sc.lfbo, W, H)
-        check(np.all(raw[:, :, 2:] == 1), 'the shipped sun pass leaves both projector slots fully lit', 'stochastic: ')
         lit = [sc.project(p) for p in ((-10.0, 0.0, -8.0), (8.0, 0.0, -25.0))]
         umbra = []
         for lo, hi in TIMING_BOXES[:2]:
@@ -374,24 +372,6 @@ check(same, f'compute and fragment resolve: the history is bit identical over 24
 frag.release(); comp.release(); fn('glDeleteProgram', None, U)(prog); sc.release()
 
 # --- penumbra: converged width and temporal noise, through the real resolve ---------------------------------
-# The shipped sun pass writes 1 to both unused projector slots. Only this
-# probe writes the direct spotlight receiver's visibility into blue so we
-# can read it alongside the sun without changing any timed shader.
-PEN_MAIN = '''
-in vec2 vary_fragcoord;
-layout(location = 0) out vec4 result;
-vec4 getPosition(vec2 uv);
-vec4 getNorm(vec2 uv);
-float sampleDirectionalShadow(vec3 pos, vec3 norm, vec2 uv);
-float sampleProjectorShadow(vec3 pos, vec3 norm, vec2 uv);
-void main()
-{
-    vec3 pos = getPosition(vary_fragcoord).xyz;
-    vec3 norm = getNorm(vary_fragcoord).xyz;
-    result = vec4(sampleDirectionalShadow(pos, norm, vary_fragcoord), 1.0,
-                  sampleProjectorShadow(pos, norm, vary_fragcoord), 1.0);
-}
-'''
 PEN_L = 0.1; PEN_SPOT_SIZE = 0.15; T = 0.05
 PEN_CASES = [('cascade 0', (-1.5, -0.3), (-3.0, -1.5), 1.0), ('cascade 0', (0.3, 1.5), (-3.0, -1.5), 2.0),
              ('cascade 1', (-1.5, -0.3), (-14.0, -12.0), 1.5), ('cascade 1', (0.3, 1.5), (-14.0, -12.0), 3.0),
@@ -401,16 +381,7 @@ pen_boxes = [((x[0], h, z[0]), (x[1], h + T, z[1])) for _, x, z, h in PEN_CASES]
 W, H = RESOLUTIONS[0]
 sc = Scene(W, H, pen_boxes, [0.0, 10.0, 6.0], [0.0, 0.0, -10.0], [0.0, 1.0, 0.0],
            [(SPOT_EYE, [SPOT_EYE[0], 0.0, SPOT_EYE[2]]), ([30.0, 8.0, 30.0], [30.0, 0.0, 30.0])], (16.0, 40.0, 80.0, 150.0))
-prog = stoch_program(True, fragment=PEN_MAIN)
-# Scene.bind puts the first spotlight's depth texture on unit 6. Treat
-# its full extent as a one-tile atlas, using that producer's exact pose.
-use(prog)
-u1i(loc(prog, b'proj_shadow_atlas'), 6)
-set_mat(prog, 'proj_shadow_matrix', [sc.shadow_matrix[4]])
-u3f(loc(prog, b'proj_shadow_origin'), *mvec(sc.view, SPOT_EYE + [1.0])[:3])
-u4f(loc(prog, b'proj_shadow_tile'), 0, 0, sc.spot_res, 1.0 / sc.spot_res)
-u4f(loc(prog, b'proj_shadow_grid'), 1, 1, 0, 0)
-u2f(loc(prog, b'proj_shadow_light_size'), PEN_SPOT_SIZE, PEN_SPOT_SIZE)
+prog = stoch_program(True)
 print(f'\npenumbra scene {W}x{H}, L = {PEN_L}: cascade texels (cm) ' + ', '.join(f'{100*t:.2f}' for t in cascade_texels(sc)))
 rs = Resolve(sc)
 N_FR = 256
@@ -428,18 +399,7 @@ for f in range(1, N_FR + 1):
 mean /= N_FR
 ema_std = np.sqrt(np.maximum(s2 / n_tail - (s1 / n_tail) ** 2, 0))
 raw_std = np.sqrt(np.maximum(raw_s2 / n_tail - (raw_s1 / n_tail) ** 2, 0))
-# Resolve.run leaves the history program, framebuffer and samplers bound.
-bind_stoch(prog, sc, PEN_L, 0)
-draw(4, 0, 3)
-fixed = read_rgba(sc.lfbo, W, H)[:, :, [0, 2]].astype(np.float64)
-check(np.array_equal(fixed[:, :, 1], mean[:, :, 1]),
-      'projector visibility is independent of the sun sampling seed', 'penumbra: ')
-u1f(loc(prog, b'spot_shadow_reach'), 2.0)
-draw(4, 0, 3)
-out_of_reach = read_rgba(sc.lfbo, W, H)[:, :, 2]
-check(np.all(out_of_reach == 1) and np.any(fixed[:, :, 1] == 0),
-      'projector has umbra in reach and is fully lit beyond reach', 'penumbra: ')
-assert geterror() == 0
+u1i(loc(prog, b'shadow_st_frame'), 0); draw(4, 0, 3); fixed = read_rgba(sc.lfbo, W, H)[:, :, [0, 2]].astype(np.float64)
 sc.unbind()
 for name, xr, zr, h in PEN_CASES:
     ch = 1 if name == 'spot' else 0
@@ -463,9 +423,6 @@ for name, xr, zr, h in PEN_CASES:
     xm = sum(xs_mid) / len(xs_mid); pa, pb = sc.project((xm, 0.0, edge)), sc.project((xm, 0.0, edge + 0.2))
     pixel = 0.2 / math.hypot(pb[0] - pa[0], pb[1] - pa[1])
     measured = hi90 - lo10; expected = DISC_10_90 * w; tol = texel + pixel
-    if name == 'spot':
-        check(measured > 0 and abs((lo10 + hi90) * 0.5 - edge) <= tol,
-              f'spot, h {h}: nonzero transition centred within {100*tol:.1f} cm of the projected edge', 'penumbra: ')
     # the converged width is about 0.85 of a disc light's (the quadratic node spacing); a bound of 25 % under or over
     relative = abs(measured / expected - 1.0) <= 0.25 if name != 'spot' else True
     check(prof[0] < 0.02 and prof[-1] > 0.98 and abs(measured - expected) <= tol and relative,

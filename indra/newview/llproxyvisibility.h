@@ -9,7 +9,7 @@ struct BodyVisibility
 {
     using Mesh=LLAvatarAppearanceDefines::EMeshIndex;
     using Bake=LLAvatarAppearanceDefines::ETextureIndex;
-    unsigned visible=0, transparent=0, unverified=0;
+    unsigned visible=0;
 
     static constexpr unsigned bit(Mesh id) { return 1u<<id; }
     bool has(Mesh id) const { return (visible&bit(id))!=0; }
@@ -28,21 +28,15 @@ struct BodyVisibility
             // Inspect the selected joint's actual binding, including hair's
             // unbaked fallback. An unavailable LOD or unknown image retains
             // the old eligibility until its replacement has been published.
-            bool known=false;
             for (auto* mesh:group->mMeshParts)
             {
                 if (!mesh || !mesh->getValid()) continue;
                 if (mesh->getMeshID()!=int(id)) break;
                 if (!mesh->isMeshVisible()) return;
                 if (!avatar.mIsDummy && mesh->hasFullyTransparentTexture())
-                {
-                    body.transparent|=bit(id);
                     return;
-                }
-                known=!avatar.mIsDummy && mesh->hasKnownAlphaCoverage();
                 break;
             }
-            if (!known) body.unverified|=bit(id);
             body.visible|=bit(id);
         };
         add(MESH_ID_HEAD,TEX_HEAD_BAKED);
@@ -56,15 +50,10 @@ struct BodyVisibility
         return body;
     }
 
-    llcomposite::person::Sections sections() const
+    person::Sections sections() const
     {
         using namespace LLAvatarAppearanceDefines;
         return {has(MESH_ID_HEAD),has(MESH_ID_UPPER_BODY),has(MESH_ID_LOWER_BODY)};
-    }
-    unsigned anatomy() const
-    {
-        using namespace LLAvatarAppearanceDefines;
-        return visible & (bit(MESH_ID_HEAD)|bit(MESH_ID_UPPER_BODY)|bit(MESH_ID_LOWER_BODY));
     }
     bool whole() const
     {
@@ -73,31 +62,54 @@ struct BodyVisibility
     }
 };
 
-// Return the minimum sampled alpha. Zero means the material ignores alpha,
-// values above one mean even a white texture fails. Use the same lower
-// bound as the Stochastic blend caster in pipeline.cpp.
-template<class Entry>
-float wornRule(const Entry& te,bool blended,bool masked=false)
+// The attachment point enumerates the root for the current wearer.
+// Child prim state can be zero. Confirm membership in this very linkset
+// so a detach or reparent cannot make two wearers submit the same mesh.
+template<class Object>
+bool wornLampPart(const Object* object,const Object* attachment)
 {
-    constexpr float blendFloor=.05f;
-    if (!te.isGLTFRenderMaterialReady()) return 0.f;
-    float factor=te.getColor().mV[3];
-    float threshold=masked ? .598f : blended ? blendFloor : 0.f;
-    if (const auto* mat=te.getGLTFRenderMaterial())
-    {
-        if (mat->mAlphaMode==LLGLTFMaterial::ALPHA_MODE_OPAQUE) return 0.f;
-        factor=mat->mBaseColor.mV[3];
-        threshold=mat->mAlphaMode==LLGLTFMaterial::ALPHA_MODE_MASK ? mat->mAlphaCutoff : blendFloor;
-    }
-    else if (const auto legacy=te.getMaterialParams())
-    {
-        const auto mode=legacy->getDiffuseAlphaMode();
-        if (mode==LLMaterial::DIFFUSE_ALPHA_MODE_NONE || mode==LLMaterial::DIFFUSE_ALPHA_MODE_EMISSIVE)
-            return 0.f;
-        threshold=mode==LLMaterial::DIFFUSE_ALPHA_MODE_MASK ? legacy->getAlphaMaskCutoff()/255.f : blendFloor;
-    }
-    if (!(threshold>0.f && threshold<=1.f)) return 0.f;
-    return factor>0.f ? threshold/factor : 2.f;
+    return object && attachment && !object->isDead() && !attachment->isDead() &&
+        object->getRootEdit()==attachment && attachment->isAttachment() &&
+        !attachment->isHUDAttachment() && !attachment->isAnimatedObject() &&
+        !object->isHUDAttachment() && !object->isAnimatedObject();
+}
+
+// The lengths of a rigged mesh's three axes in the bind pose. m is the bind
+// shape times the first joint's inverse bind matrix, row vectors. The inverse
+// carries the units of the creator's tool, and one over the joint's scale: a
+// collision volume's is far from 1, and would make an earring outrank a body.
+inline std::array<float,3> bindAxes(const float* m,const float* jointScale)
+{
+    std::array<float,3> axes;
+    for (int k=0;k<3;++k)
+        axes[k]=std::hypot(m[4*k]*jointScale[0],m[4*k+1]*jointScale[1],m[4*k+2]*jointScale[2]);
+    return axes;
+}
+
+// How large a worn mesh is in the bind pose, from its box and its axes. The
+// pose does not change it.
+inline float wornSize(const std::array<float,3>& box,const std::array<float,3>& axes)
+{
+    const float x=box[0]*axes[0], y=box[1]*axes[1], z=box[2]*axes[2];
+    const float size=x*y+y*z+z*x;
+    return size>0.f && size<1.e12f ? size : 0.f;
+}
+
+// The next frame on which a wearer's pieces are listed again: every
+// planFrames, on a frame of its own, so a crowd's lists are spread out.
+constexpr unsigned planFrames=32;
+inline unsigned nextPlan(unsigned frame,unsigned wearer)
+{
+    return frame+planFrames-(frame+wearer)%planFrames;
+}
+
+// Largest first, equal sizes in the order of attachment.
+template<class Piece>
+void largestFirst(std::vector<Piece>& pieces)
+{
+    std::sort(pieces.begin(),pieces.end(),[](const Piece& a,const Piece& b) {
+        return a.size!=b.size ? a.size>b.size : a.order<b.order;
+    });
 }
 
 // Constant coverage only. In glTF, opaque materials ignore alpha, and
@@ -106,8 +118,7 @@ float wornRule(const Entry& te,bool blended,bool masked=false)
 template<class Entry>
 bool faceVisible(const Entry& te)
 {
-    // A copied face may be waiting for its private override. Match the
-    // shadow dirty feed and keep it eligible until the override resolves.
+    // a face whose material is not settled yet stays a caster
     if (!te.isGLTFRenderMaterialReady()) return true;
     if (const auto* mat=te.getGLTFRenderMaterial())
     {

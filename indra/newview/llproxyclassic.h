@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
-#include "llproxyshape.h"
-#include "llproxyskin.h"
+#include "llproxybodysource.h"
 #include "llmeshoptimizer.h"
 
 #include <algorithm>
@@ -92,17 +91,17 @@ class Classic
             mesh->getNumVertices()>reference->getNumVertices()) return false;
         const auto* weights=mesh->hasWeights() ? mesh->getWeights() : nullptr;
         if (mesh->hasWeights() && !weights) return false;
-        std::vector<pose::Matrix> matrices;
-        if (!pose::palette(joint,*mesh,matrices) || matrices.empty() ||
+        llproxymesh::MeshPart part;
+        if (!llproxymesh::body_source::palette(joint,*mesh,part) || part.palette.empty() ||
             !recipe.select(*mesh) || positions.size()>std::numeric_limits<Index>::max()-recipe.source.size())
             return false;
         const auto transform=[&](U32 j) -> const float* {
-            return j<matrices.size() ? matrices[j].data() : nullptr;
+            return j<part.palette.size() ? part.palette[j].data() : nullptr;
         };
         const Index first=Index(positions.size());
         for (const U16 i:recipe.source)
         {
-            pose::Vertex input;
+            llproxymesh::Vertex input;
             if (weights)
             {
                 // Classic packed weights interpolate two consecutive joints.
@@ -111,7 +110,7 @@ class Classic
                 const U32 a=U32(w);
                 const float t=w-float(a);
                 const U32 b=t>0 && a+1<LL_CHARACTER_MAX_JOINTS_PER_MESH ? a+1 : a;
-                if (b>=matrices.size()) return false;
+                if (b>=part.palette.size()) return false;
                 input.joints={a,b,0,0};
                 input.weights={1.f-t,t,0,0};
             }

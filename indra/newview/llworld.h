@@ -41,14 +41,6 @@
 #include "llviewerpartsim.h"
 #include "llviewertexture.h"
 #include "llvowater.h"
-#include "teleport/teleport_handoff.h"
-#include "teleport/teleport_retire.h"
-
-#include <cstdint>
-#include <deque>
-#include <memory>
-#include <string_view>
-#include <vector>
 
 class LLViewerRegion;
 class LLVector3d;
@@ -86,18 +78,14 @@ public:
         // safe to call if already present, does the "right thing" if
         // hosts are same, or if hosts are different, etc...
     void            removeRegion(const LLHost &host);
-    void            drainRetiringRegions(F64 max_time_seconds);
-    void            flushRetiringRegionsOverlapping(U64 region_handle, const LLHost& host, U32 width_x, U32 width_y);
 
     void    disconnectRegions(); // Send quit messages to all child regions
 
     LLViewerRegion*         getRegion(const LLHost &host);
-    LLViewerRegion*         getRegionFromInstanceId(std::uint64_t instance_id) const;
     LLViewerRegion*         getRegionFromPosGlobal(const LLVector3d &pos);
     LLViewerRegion*         getRegionFromPosAgent(const LLVector3 &pos);
     LLViewerRegion*         getRegionFromHandle(const U64 &handle);
     LLViewerRegion*         getRegionFromID(const LLUUID& region_id);
-    void                    storePendingSeedCapability(const LLUUID& agent_id, const LLHost& sim_host, std::string_view seed_url);
     bool                    positionRegionValidGlobal(const LLVector3d& pos);           // true if position is in valid region
     LLVector3d              clipToVisibleRegions(const LLVector3d &start_pos, const LLVector3d &end_pos);
 
@@ -268,27 +256,6 @@ private:
     region_list_t   mCulledRegionList;
 
     region_remove_signal_t mRegionRemovedSignal;
-    vkstorm::teleport::PendingSeedCapCache mPendingSeedCaps;
-
-    struct RetiringRegionEntry
-    {
-        std::unique_ptr<LLViewerRegion>        region{};
-        std::vector<LLPointer<LLViewerObject>> pending_objects{};
-        vkstorm::teleport::RetireStage         stage = vkstorm::teleport::RetireStage::WaitingForAgentHandoff;
-        bool                                   needs_water_refresh = false;
-        bool                                   vocache_saved       = false;
-    };
-
-    void removeRegionInternal(const LLHost& host, bool replacing_active_target);
-    void advanceRetiringRegion(
-        RetiringRegionEntry& entry,
-        const LLTimer&       timer,
-        F64                  max_time_seconds,
-        bool                 sync_cache,
-        bool                 shutdown_teardown);
-
-    std::deque<RetiringRegionEntry> mRetiringRegions;
-    bool                            mResettingClass = false;
 
     // Number of points on edge
 // <FS:CR> Aurora Sim

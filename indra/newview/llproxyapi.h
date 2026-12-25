@@ -3,11 +3,7 @@
 
 namespace llproxy
 {
-    // Display-thread shader admission is separate from atlas and caster allocation.
-    bool shadersReady();
-    bool packetsReady();
-    bool transmissionReady();
-    void setLampLens(const float* plane);
+    // Display-thread-only opt-in for the isolated direct-launch binary.
     bool enabled();
     void restore();
 }

@@ -701,13 +701,7 @@ F32 LLSpatialPartition::calcDistance(LLSpatialGroup* group, LLCamera& camera)
                     //NOTE: If there is a trivial way to detect that alpha sorting here would not change the render order,
                     //not setting this node to dirty would be a very good thing
                     group->setState(LLSpatialGroup::ALPHA_DIRTY);
-                    // A volume's face depths belong to the visible world
-                    // view. Leave this pending across occlusion instead of
-                    // sorting it in the next pre-cull geometry publication.
-                    if (mPartitionType != LLViewerRegion::PARTITION_VOLUME)
-                    {
-                        gPipeline.markRebuild(group);
-                    }
+                    gPipeline.markRebuild(group);
                 }
             }
         }
@@ -988,7 +982,7 @@ LLSpatialGroup *LLSpatialPartition::put(LLDrawable *drawablep, bool was_visible)
 
     // <Vulkanstorm> the projector shadow pool: the drawable is in the octree with its new extents (a real insertion: the octree's
     // own rebalancing goes through handleInsertion/handleRemoval and is not a change of the scene)
-    LLShadowDirtyFeed::noteDrawable(drawablep, llprojectorpool::Cause::AddRemove);
+    LLShadowDirtyFeed::noteDrawable(drawablep, llprojectorpool::Cause::AddRemove, LLShadowDirtyFeed::Source::Partition);
     // </Vulkanstorm>
 
     return group;
@@ -997,7 +991,7 @@ LLSpatialGroup *LLSpatialPartition::put(LLDrawable *drawablep, bool was_visible)
 bool LLSpatialPartition::remove(LLDrawable *drawablep, LLSpatialGroup *curp)
 {
     LL_PROFILE_ZONE_SCOPED;
-    LLShadowDirtyFeed::noteDrawable(drawablep, llprojectorpool::Cause::AddRemove); // <Vulkanstorm/> the projector shadow pool: the extents it leaves
+    LLShadowDirtyFeed::noteDrawable(drawablep, llprojectorpool::Cause::AddRemove, LLShadowDirtyFeed::Source::Partition); // <Vulkanstorm/> the projector shadow pool: the extents it leaves
     if (!curp->removeObject(drawablep))
     {
         OCT_ERRS << "Failed to remove drawable from octree!" << LL_ENDL;

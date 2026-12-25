@@ -24,10 +24,8 @@
  */
 
 uniform mat3 normal_matrix;
-invariant gl_Position;
-
 uniform mat4 texture_matrix0;
-uniform mat4 modelview_projection_matrix;
+uniform mat4 projection_matrix;
 
 in vec3 position;
 in vec4 diffuse_color;
@@ -43,7 +41,6 @@ out vec3 vary_position;
 void passTextureIndex();
 
 uniform mat4 modelview_matrix;
-uniform mat4 projection_matrix;
 
 #ifdef HAS_SKIN
 mat4 getObjectSkinnedTransform();
@@ -60,8 +57,9 @@ void main()
     gl_Position = projection_matrix * pos;
     vary_normal = normalize((mat*vec4(normal.xyz+position.xyz,1.0)).xyz-pos.xyz);
 #else
-    vary_position = (modelview_matrix * vec4(position.xyz, 1.0)).xyz;
-    gl_Position = projection_matrix * (modelview_matrix * vec4(position.xyz, 1.0));
+    vec4 eye = modelview_matrix * vec4(position.xyz, 1.0);
+    vary_position = eye.xyz;
+    gl_Position = projection_matrix * eye;
     vary_normal = normalize(normal_matrix * normal);
 #endif
 

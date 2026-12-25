@@ -89,7 +89,6 @@
 #include <boost/iostreams/device/array.hpp>
 #include <boost/iostreams/stream.hpp>
 
-#include <optional>
 #include <random>
 // </FS:Beq pp Rye>
 
@@ -243,11 +242,11 @@
 //     sCacheBytesWritten              "
 //     sCacheReads                     "
 //     sCacheWrites                    "
-//     mLoadingMeshes, mDeliveries     none            rw.main.none
+//     mLoadingMeshes                  mMeshMutex [4]  rw.main.none, rw.any.mMeshMutex
 //     mSkinMap                        none            rw.main.none
 //     mDecompositionMap               none            rw.main.none
 //     mPendingRequests                mMeshMutex [4]  rw.main.mMeshMutex
-//     mLoadingSkins                   mMeshMutex      rw.main.mMeshMutex, rw.repo.mMeshMutex (header prefetch)
+//     mLoadingSkins                   mMeshMutex [4]  rw.main.mMeshMutex
 //     mPendingSkinRequests            mMeshMutex [4]  rw.main.mMeshMutex
 //     mLoadingDecompositions          mMeshMutex [4]  rw.main.mMeshMutex
 //     mPendingDecompositionRequests   mMeshMutex [4]  rw.main.mMeshMutex
@@ -267,15 +266,15 @@
 //     sRequestWaterLevel       atomic        wo.repo, ro.any (relaxed; statistics only)
 //     mMeshHeader              mHeaderMutex  rw.repo.mHeaderMutex, ro.main.mHeaderMutex, ro.main.none [0]
 //     mSkinRequests            mMutex        rw.repo.mMutex, ro.repo.none [5]
-//     mSkinInfoQ, mSkinUnavailableQ mLoadedMutex rw.any.mLoadedMutex
+//     mSkinInfoQ               mMutex        rw.repo.mMutex, rw.main.mMutex [5] (was:  [0])
 //     mDecompositionRequests   mMutex        rw.repo.mMutex, ro.repo.none [5]
 //     mPhysicsShapeRequests    mMutex        rw.repo.mMutex, ro.repo.none [5]
-//     mDecompositionQ          mLoadedMutex  rw.any.mLoadedMutex
-//     mPhysicsQ                mLoadedMutex  rw.any.mLoadedMutex
+//     mDecompositionQ          mMutex        rw.repo.mLoadedMutex, rw.main.mLoadedMutex [5] (was:  [0])
+//     mPhysicsQ                mMutex        rw.repo.mLoadedMutex, rw.main.mLoadedMutex [5] (was:  [0])
 //     mHeaderReqQ              mMutex        ro.repo.none [5], rw.repo.mMutex, rw.any.mMutex
 //     mLODReqQ                 mMutex        ro.repo.none [5], rw.repo.mMutex, rw.any.mMutex
-//     mUnavailableQ            mLoadedMutex  rw.any.mLoadedMutex
-//     mLoadedQ                 mLoadedMutex  rw.any.mLoadedMutex
+//     mUnavailableQ            mMutex        rw.repo.none [0], ro.main.none [5], rw.main.mLoadedMutex
+//     mLoadedQ                 mMutex        rw.repo.mLoadedMutex, ro.main.none [5], rw.main.mLoadedMutex
 //     mPendingLOD              mMutex        rw.repo.mPendingMutex, rw.any.mPendingMutex
 //     mHeaderFailures          mPendingMutex rw.repo.mPendingMutex, rw.any.mPendingMutex [6]
 //     mPhysicsHeaderWait       mPendingMutex rw.repo.mPendingMutex [6]
@@ -647,28 +646,20 @@ F32 calculate_score(LLVOVolume* object)
     return drawable->getRadius() / llmax(drawable->mDistanceWRTCamera, 1.f);
 }
 
-llmeshdelivery::Serial PendingRequestBase::demand() const
+void PendingRequestBase::updateScore()
 {
-    return mTrackedData->mVolumes.demand();
-}
-
-bool PendingRequestBase::updateScore(std::size_t& remaining)
-{
-    if (!mScoreCursor) mScore = 0;
-    if (mTrackedData && !mTrackedData->mVolumes.visitPending(mScoreCursor, remaining,
-        [this](const LLHandle<LLVOVolume>& handle)
-        {
-            LLVOVolume* volume = handle.get();
-            if (volume && !volume->isDead() && volume->getVolume() && volume->getMeshID() == mId)
-            {
-                mScore = llmax(mScore, calculate_score(volume));
-            }
-        }))
+    mScore = 0;
+    if (mTrackedData)
     {
-        return false;
+        for (LLVOVolume* volume : mTrackedData->mVolumes)
+        {
+            F32 cur_score = calculate_score(volume);
+            if (cur_score > 0)
+            {
+                mScore = llmax(mScore, cur_score);
+            }
+        }
     }
-    mScoreCursor = 0;
-    return true;
 }
 
 LLViewerFetchedTexture* LLMeshUploadThread::FindViewerTexture(const LLImportMaterial& material)
@@ -1459,9 +1450,9 @@ void LLMeshRepoThread::cleanup()
 }
 
 // Mutex:  LLMeshRepoThread::mMutex must be held on entry
-void LLMeshRepoThread::loadMeshSkinInfo(const LLUUID& mesh_id, llmeshdelivery::Serial demand)
+void LLMeshRepoThread::loadMeshSkinInfo(const LLUUID& mesh_id)
 {
-    mSkinRequests.emplace_back(mesh_id, demand);
+    mSkinRequests.push_back(UUIDBasedRequest(mesh_id));
 }
 
 // Mutex:  LLMeshRepoThread::mMutex must be held on entry
@@ -1476,27 +1467,26 @@ void LLMeshRepoThread::loadMeshPhysicsShape(const LLUUID& mesh_id)
     mPhysicsShapeRequests.insert(UUIDBasedRequest(mesh_id));
 }
 
-void LLMeshRepoThread::lockAndLoadMeshLOD(const LLVolumeParams& mesh_params, S32 lod, llmeshdelivery::Serial demand)
+void LLMeshRepoThread::lockAndLoadMeshLOD(const LLVolumeParams& mesh_params, S32 lod)
 {
     if (!LLAppViewer::isExiting())
     {
-        loadMeshLOD(mesh_params, lod, demand);
+        loadMeshLOD(mesh_params, lod);
     }
 }
 
-void LLMeshRepoThread::loadMeshLOD(const LLVolumeParams& mesh_params, S32 lod, llmeshdelivery::Serial demand)
+void LLMeshRepoThread::loadMeshLOD(const LLVolumeParams& mesh_params, S32 lod)
 { //could be called from any thread
     const LLUUID& mesh_id = mesh_params.getSculptID();
-    loadMeshLOD(mesh_id, mesh_params, lod, demand);
+    loadMeshLOD(mesh_id, mesh_params, lod);
 }
 
-void LLMeshRepoThread::loadMeshLOD(const LLUUID& mesh_id, const LLVolumeParams& mesh_params, S32 lod,
-                                   llmeshdelivery::Serial demand)
+void LLMeshRepoThread::loadMeshLOD(const LLUUID& mesh_id, const LLVolumeParams& mesh_params, S32 lod)
 {
     if (hasHeader(mesh_id))
     { //if we have the header, request LOD byte range
 
-        LODRequest req(mesh_params, lod, demand);
+        LODRequest req(mesh_params, lod);
         {
             LLMutexLock lock(mMutex);
             mLODReqQ.push(req);
@@ -1513,8 +1503,7 @@ void LLMeshRepoThread::loadMeshLOD(const LLUUID& mesh_id, const LLVolumeParams& 
             //append this lod request to existing header request
             if (lod < LLModel::NUM_LODS && lod >= 0)
             {
-                // A late cancellation retry cannot displace a newer registration.
-                pending->second[lod] = std::max(pending->second[lod], demand);
+                pending->second[lod]++;
             }
             else
             {
@@ -1536,7 +1525,7 @@ void LLMeshRepoThread::loadMeshLOD(const LLUUID& mesh_id, const LLVolumeParams& 
             //if no header request is pending, fetch header
             auto& array = mPendingLOD[mesh_id];
             std::fill(array.begin(), array.end(), 0);
-            array[lod] = demand;
+            array[lod]++;
 
             LLMutexLock queue_lock(mMutex);
             mHeaderReqQ.push(HeaderRequest(mesh_params));
@@ -1759,7 +1748,7 @@ bool LLMeshRepoThread::fetchMeshSkinInfo(const LLUUID& mesh_id, const RequestSta
                         LLAppViewer::instance()->outOfMemorySoftQuit();
                     } // else ignore failures for anomalously large data
                     LLMutexLock locker(mLoadedMutex);
-                    mSkinUnavailableQ.emplace_back(mesh_id, stats);
+                    mSkinUnavailableQ.emplace_back(mesh_id);
                     return true;
                 }
                 LLMeshRepository::sCacheBytesRead += size;
@@ -1778,7 +1767,7 @@ bool LLMeshRepoThread::fetchMeshSkinInfo(const LLUUID& mesh_id, const RequestSta
                 {
                     //attempt to parse
                     bool posted = mMeshThreadPool->getQueue().post(
-                        [mesh_id, buffer, size, demand = stats.mDemand]
+                        [mesh_id, buffer, size]
                         ()
                     {
                         if (gMeshRepo.mThread->isShuttingDown())
@@ -1824,7 +1813,7 @@ bool LLMeshRepoThread::fetchMeshSkinInfo(const LLUUID& mesh_id, const RequestSta
 
                             {
                                 LLMutexLock lock(gMeshRepo.mThread->mMutex);
-                                UUIDBasedRequest req(mesh_id, demand);
+                                UUIDBasedRequest req(mesh_id);
                                 gMeshRepo.mThread->mSkinRequests.push_back(req);
                             }
                         }
@@ -1883,7 +1872,7 @@ bool LLMeshRepoThread::fetchMeshSkinInfo(const LLUUID& mesh_id, const RequestSta
         else
         {
             LLMutexLock locker(mLoadedMutex);
-            mSkinUnavailableQ.emplace_back(mesh_id, stats);
+            mSkinUnavailableQ.emplace_back(mesh_id);
         }
     }
     else
@@ -1891,7 +1880,7 @@ bool LLMeshRepoThread::fetchMeshSkinInfo(const LLUUID& mesh_id, const RequestSta
         // the header says there is no data for this mesh: release the volumes waiting for the skin
         mHeaderMutex->unlock();
         LLMutexLock locker(mLoadedMutex);
-        mSkinUnavailableQ.emplace_back(mesh_id, stats);
+        mSkinUnavailableQ.emplace_back(mesh_id);
     }
 
     //early out was not hit, effectively fetched
@@ -2314,7 +2303,7 @@ bool LLMeshRepoThread::fetchMeshLOD(const LLVolumeParams& mesh_params, S32 lod, 
                     } // else ignore failures for anomalously large data
 
                     LLMutexLock lock(mLoadedMutex);
-                    mUnavailableQ.emplace_back(mesh_params, lod, stats);
+                    mUnavailableQ.push_back(LODRequest(mesh_params, lod));
                     return true;
                 }
                 LLMeshRepository::sCacheBytesRead += size;
@@ -2334,7 +2323,7 @@ bool LLMeshRepoThread::fetchMeshLOD(const LLVolumeParams& mesh_params, S32 lod, 
                     //attempt to parse
                     const LLVolumeParams params(mesh_params);
                     bool posted = mMeshThreadPool->getQueue().post(
-                        [params, mesh_id, lod, buffer, size, demand = stats.mDemand]
+                        [params, mesh_id, lod, buffer, size]
                         ()
                     {
                         if (gMeshRepo.mThread->isShuttingDown())
@@ -2342,7 +2331,7 @@ bool LLMeshRepoThread::fetchMeshLOD(const LLVolumeParams& mesh_params, S32 lod, 
                             delete[] buffer;
                             return;
                         }
-                        if (gMeshRepo.mThread->lodReceived(params, lod, buffer, size, demand) == MESH_OK)
+                        if (gMeshRepo.mThread->lodReceived(params, lod, buffer, size) == MESH_OK)
                         {
                             LL_DEBUGS(LOG_MESH) << "Mesh/Cache: Mesh body for ID " << mesh_id << " - was retrieved from the cache." << LL_ENDL;
                         }
@@ -2384,7 +2373,7 @@ bool LLMeshRepoThread::fetchMeshLOD(const LLVolumeParams& mesh_params, S32 lod, 
 
                             {
                                 LLMutexLock lock(gMeshRepo.mThread->mMutex);
-                                LODRequest req(params, lod, demand);
+                                LODRequest req(params, lod);
                                 gMeshRepo.mThread->mLODReqQ.push(req);
                                 LLMeshRepository::sLODProcessing++;
                             }
@@ -2397,7 +2386,7 @@ bool LLMeshRepoThread::fetchMeshLOD(const LLVolumeParams& mesh_params, S32 lod, 
                         // now lambda owns buffer
                         return true;
                     }
-                    else if (lodReceived(mesh_params, lod, buffer, size, stats.mDemand) == MESH_OK)
+                    else if (lodReceived(mesh_params, lod, buffer, size) == MESH_OK)
                     {
                         delete[] buffer;
                         LL_DEBUGS(LOG_MESH) << "Mesh/Cache: Mesh body for ID " << mesh_id << " - was retrieved from the cache." << LL_ENDL;
@@ -2453,7 +2442,7 @@ bool LLMeshRepoThread::fetchMeshLOD(const LLVolumeParams& mesh_params, S32 lod, 
         else
         {
             LLMutexLock lock(mLoadedMutex);
-            mUnavailableQ.emplace_back(mesh_params, lod, stats);
+            mUnavailableQ.push_back(LODRequest(mesh_params, lod));
         }
     }
     else
@@ -2461,7 +2450,7 @@ bool LLMeshRepoThread::fetchMeshLOD(const LLVolumeParams& mesh_params, S32 lod, 
         // the header says there is no data for this mesh (404): nothing to fetch, release the waiting volumes
         mHeaderMutex->unlock();
         LLMutexLock lock(mLoadedMutex);
-        mUnavailableQ.emplace_back(mesh_params, lod, stats);
+        mUnavailableQ.push_back(LODRequest(mesh_params, lod));
     }
 
     return retval;
@@ -2567,13 +2556,12 @@ EMeshProcessingResult LLMeshRepoThread::headerReceived(const LLVolumeParams& mes
         // immediately request SkinInfo since we'll need it before we can render any LoD if it is present
         if (skin_offset >= 0 && skin_size > 0)
         {
-            llmeshdelivery::Serial skin_demand = 0;
             {
                 LLMutexLock lock(gMeshRepo.mMeshMutex);
-                auto entry = gMeshRepo.mLoadingSkins.try_emplace(mesh_id);
-                if (entry.second)
+
+                if (gMeshRepo.mLoadingSkins.find(mesh_id) == gMeshRepo.mLoadingSkins.end())
                 {
-                    skin_demand = entry.first->second.mVolumes.prefetch(gMeshRepo.mNextWaiter);
+                    gMeshRepo.mLoadingSkins[mesh_id]; // add an empty vector to indicate to main thread that we are loading skin info
                 }
             }
 
@@ -2583,16 +2571,14 @@ EMeshProcessingResult LLMeshRepoThread::headerReceived(const LLVolumeParams& mes
             {
                 request_skin = !skinInfoReceived(mesh_id, data + offset, skin_size);
             }
-            // A speculative duplicate can supply a good skin. With no
-            // demand of its own its failure cannot cancel a wearer's ask.
             if (request_skin)
             {
                 LLMutexLock lock(mMutex);
-                mSkinRequests.emplace_back(mesh_id, skin_demand);
+                mSkinRequests.push_back(UUIDBasedRequest(mesh_id));
             }
         }
 
-        pending_lod_map::mapped_type pending_lods{};
+        std::array<S32, LLModel::NUM_LODS> pending_lods;
         bool has_pending_lods = false;
         {
             LLMutexLock lock(mPendingMutex); // make sure only one thread access mPendingLOD at the same time.
@@ -2617,6 +2603,19 @@ EMeshProcessingResult LLMeshRepoThread::headerReceived(const LLVolumeParams& mes
             bool has_missing_lods = false;
             for (S32 i = 0; i < pending_lods.size(); ++i)
             {
+                if (pending_lods[i] > 1)
+                {
+                    // mLoadingMeshes should be protecting from dupplciates, but looks
+                    // like this is possible if object rezzes, unregisterMesh, then
+                    // rezzes again before first request completes.
+                    // mLoadingMeshes might need to change a bit to not rerequest if
+                    // mesh is already pending.
+                    //
+                    // Todo: Improve mLoadingMeshes and once done turn this into an assert.
+                    // Low priority since such situation should be relatively rare
+                    LL_INFOS(LOG_MESH) << "Multiple dupplicate requests for mesd ID:  " << mesh_id << " LOD: " << i
+                        << LL_ENDL;
+                }
                 if (pending_lods[i] > 0 && lod_size[i] > 0)
                 {
                     // try to load from data we just received
@@ -2625,12 +2624,12 @@ EMeshProcessingResult LLMeshRepoThread::headerReceived(const LLVolumeParams& mes
                     if (offset + lod_size[i] <= data_size)
                     {
                         // initial request is 4096 bytes, it's big enough to fit this lod
-                        request_lod = lodReceived(mesh_params, i, data + offset, lod_size[i], pending_lods[i]) != MESH_OK;
+                        request_lod = lodReceived(mesh_params, i, data + offset, lod_size[i]) != MESH_OK;
                     }
                     if (request_lod)
                     {
                         LLMutexLock lock(mMutex);
-                        LODRequest req(mesh_params, i, pending_lods[i]);
+                        LODRequest req(mesh_params, i);
                         mLODReqQ.push(req);
                         LLMeshRepository::sLODProcessing++;
                     }
@@ -2651,7 +2650,7 @@ EMeshProcessingResult LLMeshRepoThread::headerReceived(const LLVolumeParams& mes
                 {
                     if (missing_lods[i])
                     {
-                        mUnavailableQ.emplace_back(mesh_params, i, pending_lods[i]);
+                        mUnavailableQ.push_back(LODRequest(mesh_params, i));
                     }
                 }
             }
@@ -2661,8 +2660,7 @@ EMeshProcessingResult LLMeshRepoThread::headerReceived(const LLVolumeParams& mes
     return MESH_OK;
 }
 
-EMeshProcessingResult LLMeshRepoThread::lodReceived(const LLVolumeParams& mesh_params, S32 lod, U8* data, S32 data_size,
-                                                   llmeshdelivery::Serial demand)
+EMeshProcessingResult LLMeshRepoThread::lodReceived(const LLVolumeParams& mesh_params, S32 lod, U8* data, S32 data_size)
 {
     if (data == NULL || data_size == 0)
     {
@@ -2708,21 +2706,10 @@ EMeshProcessingResult LLMeshRepoThread::lodReceived(const LLVolumeParams& mesh_p
             }
             // </Vulkanstorm>
 
-            LoadedMesh mesh(volume, mesh_params, lod, demand);
-            // Count decoded face streams on the worker, before publishing.
-            // This budgets the copy into the shared volume, not HTTP bytes.
-            for (S32 i = 0; i < num_faces; ++i)
-            {
-                const LLVolumeFace& face = volume->getVolumeFace(i);
-                const std::size_t stride = sizeof(LLVector4a) * (2 + (face.mWeights != nullptr) + (face.mTangents != nullptr))
-                                         + sizeof(LLVector2);
-                mesh.mBytes += sizeof(LLVolumeFace) + stride * face.mNumVertices
-                               + sizeof(U16) * face.mNumIndices;
-            }
+            LoadedMesh mesh(volume, mesh_params, lod);
             {
                 LLMutexLock lock(mLoadedMutex);
                 mLoadedQ.push_back(mesh);
-                mQueuedMeshBytes.fetch_add(mesh.mBytes, std::memory_order_relaxed);
                 // LLPointer is not thread safe, since we added this pointer into
                 // threaded list, make sure counter gets decreased inside mutex lock
                 // and won't affect mLoadedQ processing
@@ -3664,144 +3651,175 @@ void LLMeshUploadThread::onCompleted(LLCore::HttpHandle handle, LLCore::HttpResp
 
 void LLMeshRepoThread::notifyLoadedMeshes()
 {
-    if (!mMutex) return;
-    LL_PROFILE_ZONE_SCOPED;
-    llmeshdelivery::Budget budget;
-    LLTimer timer;
-    bool update_metrics = false;
+    bool update_metrics(false);
 
-    // Each queue is producer-owned until pop. Do not inspect even empty()
-    // without the result mutex. A failed try-lock consumes no retry.
-    enum Lane : unsigned { Loaded, Unavailable, Skin, MissingSkin, Decomposition, Physics, LaneCount };
-    while (budget.assets && (budget.assets == llmeshdelivery::Budget::assetsPerFrame ||
-                             timer.getElapsedTimeF32() < 0.001f))
+    if (!mMutex)
     {
-        std::optional<LoadedMesh> mesh;
-        std::optional<LODRequest> missing;
-        std::optional<LLPointer<LLMeshSkinInfo>> skin;
-        std::optional<UUIDBasedRequest> missing_skin;
-        std::optional<LLModel::Decomposition*> decomp;
-        unsigned lane = LaneCount;
+        return;
+    }
+
+    LL_PROFILE_ZONE_SCOPED;
+
+    if (!mLoadedQ.empty())
+    {
+        std::deque<LoadedMesh> loaded_queue;
+
+        mLoadedMutex->lock();
+        if (!mLoadedQ.empty())
+        {
+            loaded_queue.swap(mLoadedQ);
+            mLoadedMutex->unlock();
+
+            LL_PROFILE_ZONE_NAMED("notify loaded meshes");
+
+            update_metrics = true;
+
+            // Process the elements free of the lock
+            for (const auto& mesh : loaded_queue)
+            {
+                if (mesh.mVolume->getNumVolumeFaces() > 0)
+                {
+                    gMeshRepo.notifyMeshLoaded(mesh.mMeshParams, mesh.mVolume, mesh.mLOD);
+                }
+                else
+                {
+                    gMeshRepo.notifyMeshUnavailable(mesh.mMeshParams, mesh.mLOD, LLVolumeLODGroup::getVolumeDetailFromScale(mesh.mVolume->getDetail()));
+                }
+            }
+        }
+        else
+        {
+            mLoadedMutex->unlock();
+        }
+    }
+
+    if (!mUnavailableQ.empty())
+    {
+        std::deque<LODRequest> unavil_queue;
+
+        mLoadedMutex->lock();
+        if (!mUnavailableQ.empty())
+        {
+            unavil_queue.swap(mUnavailableQ);
+            mLoadedMutex->unlock();
+
+            LL_PROFILE_ZONE_NAMED("notify unavail meshes");
+
+            update_metrics = true;
+
+            // Process the elements free of the lock
+            for (const auto& req : unavil_queue)
+            {
+                gMeshRepo.notifyMeshUnavailable(req.mMeshParams, req.mLOD, req.mLOD);
+            }
+        }
+        else
+        {
+            mLoadedMutex->unlock();
+        }
+    }
+
+    if (!mSkinInfoQ.empty() || !mSkinUnavailableQ.empty() || !mDecompositionQ.empty() || !mPhysicsQ.empty())
+    {
+        if (mLoadedMutex->trylock())
+        {
+            LL_PROFILE_ZONE_NAMED("notify misc meshes");
+            std::deque<LLPointer<LLMeshSkinInfo>> skin_info_q;
+            std::deque<UUIDBasedRequest> skin_info_unavail_q;
+            std::list<LLModel::Decomposition*> decomp_q;
+            std::list<LLModel::Decomposition*> physics_q;
+
+            if (! mSkinInfoQ.empty())
+            {
+                skin_info_q.swap(mSkinInfoQ);
+            }
+
+            if (! mSkinUnavailableQ.empty())
+            {
+                skin_info_unavail_q.swap(mSkinUnavailableQ);
+            }
+
+            if (! mDecompositionQ.empty())
+            {
+                decomp_q.swap(mDecompositionQ);
+            }
+
+            if (!mPhysicsQ.empty())
+            {
+                physics_q.swap(mPhysicsQ);
+            }
+
+            mLoadedMutex->unlock();
+
+            // Process the elements free of the lock
+            while (! skin_info_q.empty())
+            {
+                gMeshRepo.notifySkinInfoReceived(skin_info_q.front());
+                skin_info_q.pop_front();
+            }
+            while (! skin_info_unavail_q.empty())
+            {
+                gMeshRepo.notifySkinInfoUnavailable(skin_info_unavail_q.front().mId);
+                skin_info_unavail_q.pop_front();
+            }
+
+            while (! decomp_q.empty())
+            {
+                gMeshRepo.notifyDecompositionReceived(decomp_q.front(), false);
+                decomp_q.pop_front();
+            }
+
+            while (!physics_q.empty())
+            {
+                gMeshRepo.notifyDecompositionReceived(physics_q.front(), true);
+                physics_q.pop_front();
+            }
+        }
+    }
+
+    // Thread: main, with LLMeshRepository::mMeshMutex held by the caller.  The asks that ended without data and
+    // whose wait is over are forgotten, so that the next ask for them starts a new request.  A busy
+    // mLoadedMutex only postpones the pass to the next frame.
+    {
+        std::vector<FailedAsk> due;
         {
             LLMutexTrylock lock(mLoadedMutex);
-            if (!lock.isLocked()) break;
-            mMeshBatch.begin(mLoadedQ.size(), mUnavailableQ.size());
-            mSkinBatch.begin(mSkinInfoQ.size(), mSkinUnavailableQ.size());
-            // Keep the first item that would exceed this frame's bytes at
-            // the front for next time, including an indivisible large LOD.
-            for (unsigned i = 0; i < LaneCount; ++i)
+            if (lock.isLocked() && !mFailedAskQ.empty())
             {
-                bool full = false;
-                const auto take = [&](auto& queue, auto& result, std::size_t cost)
+                const F64 now = LLTimer::getTotalSeconds();
+                for (auto it = mFailedAskQ.begin(); it != mFailedAskQ.end();)
                 {
-                    if (!budget.admit(cost))
+                    if (it->mAskAgainAt <= now)
                     {
-                        full = true;
-                        return;
+                        due.push_back(*it);
+                        it = mFailedAskQ.erase(it);
                     }
-                    result.emplace(std::move(queue.front()));
-                    queue.pop_front();
-                    lane = mNextCompletion;
-                };
-                switch (mNextCompletion)
-                {
-                case Loaded:
-                    if (mMeshBatch.ready)
+                    else
                     {
-                        take(mLoadedQ, mesh, mLoadedQ.front().mBytes);
-                        if (mesh)
-                        {
-                            --mMeshBatch.ready;
-                            mQueuedMeshBytes.fetch_sub(mesh->mBytes, std::memory_order_relaxed);
-                        }
+                        ++it;
                     }
-                    break;
-                case Unavailable:
-                    if (!mMeshBatch.ready && mMeshBatch.missing)
-                    {
-                        take(mUnavailableQ, missing, 0);
-                        if (missing) --mMeshBatch.missing;
-                    }
-                    break;
-                case Skin:
-                    if (mSkinBatch.ready)
-                    {
-                        take(mSkinInfoQ, skin, mSkinInfoQ.front()->sizeBytes());
-                        if (skin) --mSkinBatch.ready;
-                    }
-                    break;
-                case MissingSkin:
-                    if (!mSkinBatch.ready && mSkinBatch.missing)
-                    {
-                        take(mSkinUnavailableQ, missing_skin, 0);
-                        if (missing_skin) --mSkinBatch.missing;
-                    }
-                    break;
-                case Decomposition:
-                    if (!mDecompositionQ.empty()) take(mDecompositionQ, decomp, mDecompositionQ.front()->sizeBytes());
-                    break;
-                case Physics:
-                    if (!mPhysicsQ.empty()) take(mPhysicsQ, decomp, mPhysicsQ.front()->sizeBytes());
-                    break;
                 }
-                if (full) break;
-                mNextCompletion = (mNextCompletion + 1) % LaneCount;
-                if (lane != LaneCount) break;
             }
-            if (lane == LaneCount) break;
         }
-
-        // Copy into the shared volume once. Per-instance notification is
-        // a separate pass and never runs under this thread's queue locks.
-        switch (lane)
+        for (const FailedAsk& ask : due)
         {
-        case Loaded:
-        {
-            LL_PROFILE_ZONE_NAMED("notify loaded meshes");
-            update_metrics = true;
-            if (mesh->mVolume->getNumVolumeFaces() > 0)
-                gMeshRepo.notifyMeshLoaded(mesh->mMeshParams, mesh->mVolume, mesh->mLOD);
-            else
-                gMeshRepo.notifyMeshUnavailable(mesh->mMeshParams, mesh->mLOD,
-                    LLVolumeLODGroup::getVolumeDetailFromScale(mesh->mVolume->getDetail()), mesh->mDemand);
-            break;
-        }
-        case Unavailable:
-            update_metrics = true;
-            gMeshRepo.notifyMeshUnavailable(missing->mMeshParams, missing->mLOD, missing->mLOD, missing->mDemand);
-            break;
-        case Skin:
-            gMeshRepo.notifySkinInfoReceived(*skin);
-            break;
-        case MissingSkin:
-            gMeshRepo.notifySkinInfoUnavailable(missing_skin->mId, missing_skin->mDemand);
-            break;
-        case Decomposition:
-        case Physics:
-            gMeshRepo.notifyDecompositionReceived(*decomp, lane == Physics);
-            break;
-        }
-    }
-
-    // Only the main thread clears failed loading marks, after the jittered
-    // delay. Rotate a bounded prefix instead of rescanning the entire queue.
-    {
-        LLMutexTrylock lock(mLoadedMutex);
-        if (lock.isLocked() && !mFailedAskQ.empty())
-        {
-            const F64 now = LLTimer::getTotalSeconds();
-            auto count = std::min(mFailedAskQ.size(), llmeshdelivery::Budget::assetsPerFrame);
-            while (count--)
+            if (ask.mPhysics)
             {
-                const FailedAsk ask = mFailedAskQ.front();
-                mFailedAskQ.pop_front();
-                if (ask.mAskAgainAt > now) mFailedAskQ.push_back(ask);
-                else if (ask.mPhysics) gMeshRepo.mLoadingPhysicsShapes.erase(ask.mId);
-                else gMeshRepo.mLoadingDecompositions.erase(ask.mId);
+                gMeshRepo.mLoadingPhysicsShapes.erase(ask.mId);
+            }
+            else
+            {
+                gMeshRepo.mLoadingDecompositions.erase(ask.mId);
             }
         }
     }
-    if (update_metrics) LLMeshRepository::metricsProgress(0);
+
+    if (update_metrics)
+    {
+        // Ping time-to-load metrics for mesh download operations.
+        LLMeshRepository::metricsProgress(0);
+    }
+
 }
 
 S32 LLMeshRepoThread::getActualMeshLOD(const LLVolumeParams& mesh_params, S32 lod)
@@ -4149,7 +4167,7 @@ LLMeshLODHandler::~LLMeshLODHandler()
         if (! mProcessed)
         {
             LL_WARNS(LOG_MESH) << "Mesh LOD fetch canceled unexpectedly, retrying." << LL_ENDL;
-            gMeshRepo.mThread->lockAndLoadMeshLOD(mMeshParams, mLOD, mStats.mDemand);
+            gMeshRepo.mThread->lockAndLoadMeshLOD(mMeshParams, mLOD);
         }
         LLMeshRepoThread::decActiveLODRequests();
     }
@@ -4178,11 +4196,11 @@ void LLMeshLODHandler::processFailure(LLCore::HttpStatus status)
                        << LL_ENDL;
 
     LLMutexLock lock(gMeshRepo.mThread->mLoadedMutex);
-    gMeshRepo.mThread->mUnavailableQ.emplace_back(mMeshParams, mLOD, mStats);
+    gMeshRepo.mThread->mUnavailableQ.push_back(LLMeshRepoThread::LODRequest(mMeshParams, mLOD));
 }
 void LLMeshLODHandler::processLod(U8* data, S32 data_size)
 {
-    EMeshProcessingResult result = gMeshRepo.mThread->lodReceived(mMeshParams, mLOD, data, data_size, mStats.mDemand);
+    EMeshProcessingResult result = gMeshRepo.mThread->lodReceived(mMeshParams, mLOD, data, data_size);
     if (result == MESH_OK)
     {
         // good fetch from sim, write to cache
@@ -4232,7 +4250,7 @@ void LLMeshLODHandler::processLod(U8* data, S32 data_size)
             << " Not retrying."
             << LL_ENDL;
         LLMutexLock lock(gMeshRepo.mThread->mLoadedMutex);
-        gMeshRepo.mThread->mUnavailableQ.emplace_back(mMeshParams, mLOD, mStats);
+        gMeshRepo.mThread->mUnavailableQ.push_back(LLMeshRepoThread::LODRequest(mMeshParams, mLOD));
     }
 }
 
@@ -4278,7 +4296,7 @@ void LLMeshLODHandler::processData(LLCore::BufferArray * /* body */, S32 /* body
                            << " Data size: " << data_size
                            << LL_ENDL;
         LLMutexLock lock(gMeshRepo.mThread->mLoadedMutex);
-        gMeshRepo.mThread->mUnavailableQ.emplace_back(mMeshParams, mLOD, mStats);
+        gMeshRepo.mThread->mUnavailableQ.push_back(LLMeshRepoThread::LODRequest(mMeshParams, mLOD));
     }
 }
 
@@ -4311,7 +4329,7 @@ void LLMeshSkinInfoHandler::processFailure(LLCore::HttpStatus status)
                        << " (" << status.toTerseString() << ").  Not retrying."
                        << LL_ENDL;
     LLMutexLock lock(gMeshRepo.mThread->mLoadedMutex);
-    gMeshRepo.mThread->mSkinUnavailableQ.emplace_back(mMeshID, mStats);
+    gMeshRepo.mThread->mSkinUnavailableQ.emplace_back(mMeshID);
 }
 
 void LLMeshSkinInfoHandler::processSkin(U8* data, S32 data_size)
@@ -4363,7 +4381,7 @@ void LLMeshSkinInfoHandler::processSkin(U8* data, S32 data_size)
             << ", Unknown reason.  Not retrying."
             << LL_ENDL;
         LLMutexLock lock(gMeshRepo.mThread->mLoadedMutex);
-        gMeshRepo.mThread->mSkinUnavailableQ.emplace_back(mMeshID, mStats);
+        gMeshRepo.mThread->mSkinUnavailableQ.emplace_back(mMeshID);
     }
 }
 
@@ -4407,7 +4425,7 @@ void LLMeshSkinInfoHandler::processData(LLCore::BufferArray * /* body */, S32 /*
                            << ", Unknown reason.  Not retrying."
                            << LL_ENDL;
         LLMutexLock lock(gMeshRepo.mThread->mLoadedMutex);
-        gMeshRepo.mThread->mSkinUnavailableQ.emplace_back(mMeshID, mStats);
+        gMeshRepo.mThread->mSkinUnavailableQ.emplace_back(mMeshID);
     }
 }
 
@@ -4677,8 +4695,8 @@ void LLMeshRepository::unregisterMesh(LLVOVolume* vobj, const LLVolumeParams& me
     auto param_iter = lod.find(mesh_params.getSculptID());
     if (param_iter != lod.end())
     {
-        param_iter->second.mVolumes.erase(vobj->meshHandle());
-        if (!param_iter->second.mVolumes.pending()) param_iter->second.untrack();
+        param_iter->second.mVolumes.erase(vobj);
+        llassert(!param_iter->second.mVolumes.contains(vobj));
         if (param_iter->second.mVolumes.empty())
         {
             lod.erase(param_iter);
@@ -4696,8 +4714,8 @@ void LLMeshRepository::unregisterSkinInfo(const LLUUID& mesh_id, LLVOVolume* vob
     auto skin_pair_iter = mLoadingSkins.find(mesh_id);
     if (skin_pair_iter != mLoadingSkins.end())
     {
-        skin_pair_iter->second.mVolumes.erase(vobj->meshHandle());
-        if (!skin_pair_iter->second.mVolumes.pending()) skin_pair_iter->second.untrack();
+        skin_pair_iter->second.mVolumes.erase(vobj);
+        llassert(!skin_pair_iter->second.mVolumes.contains(vobj));
         if (skin_pair_iter->second.mVolumes.empty())
         {
             mLoadingSkins.erase(skin_pair_iter);
@@ -4718,10 +4736,10 @@ void LLMeshRepository::unregisterAllMeshes()
     // expensive to iterate over in LLVOVolume::~LLVOVolume.
     // This is unnecessary during shutdown, so we ignore the referenced objects in the
     // least expensive way which is still safe: by clearing these containers.
-    // Drop outstanding callbacks and skin references at the same boundary.
-    // Do not recycle waiter numbers if the repository is used again.
+    // Clear now and not in LLMeshRepository::shutdown because
+    // LLMeshRepository::notifyLoadedMeshes could (depending on invocation
+    // order) reference a pointer to an object after it has been deleted.
     LLMutexLock lock(mMeshMutex);
-    mDeliveries.clear();
     for (auto& lod : mLoadingMeshes)
     {
         lod.clear();
@@ -4745,18 +4763,21 @@ S32 LLMeshRepository::loadMesh(LLVOVolume* vobj, const LLVolumeParams& mesh_para
         LLMutexLock lock(mMeshMutex);
         //add volume to list of loading meshes
         const auto& mesh_id = mesh_params.getSculptID();
-        auto& data = mLoadingMeshes[new_lod][mesh_id];
-        const bool start = !data.mVolumes.pending();
-        if (data.mVolumes.add(vobj->registerMeshHandle(), mNextWaiter))
-        {
-            if (start)
-            {
-                auto request = std::make_shared<PendingRequestLOD>(mesh_params, new_lod);
-                mPendingRequests.emplace_back(request);
-                data.track(request);
-                LLMeshRepository::sLODPending++;
+        mesh_load_map::iterator iter = mLoadingMeshes[new_lod].find(mesh_id);
+        if (iter != mLoadingMeshes[new_lod].end())
+        { //request pending for this mesh, append volume id to list
+            auto it = iter->second.mVolumes.find(vobj);
+            if (it == iter->second.mVolumes.end()) {
+                iter->second.addVolume(vobj);
             }
-            else data.dirty();
+        }
+        else
+        {
+            //first request for this mesh
+            std::shared_ptr<PendingRequestBase> request = std::make_shared<PendingRequestLOD>(mesh_params, new_lod);
+            mPendingRequests.emplace_back(request);
+            mLoadingMeshes[new_lod][mesh_id].initData(vobj, request);
+            LLMeshRepository::sLODPending++;
         }
     }
 
@@ -5000,14 +5021,6 @@ void LLMeshRepository::notifyLoadedMeshes()
         //LL_INFOS() << "Skin info cache elements:" << mSkinMap.size() << " Memory: " << U64Kilobytes(skinbytes) << LL_ENDL;
     }
 
-    // Completion is independent of request dispatch. A busy header or
-    // request queue must not hold up the prior frame's ready instances.
-    {
-        LLMutexTrylock lock(mMeshMutex);
-        if (lock.isLocked()) mThread->notifyLoadedMeshes();
-    }
-    deliverMeshInstances();
-
     // For major operations, attempt to get the required locks
     // without blocking and punt if they're not available.  The
     // longest run of holdoffs is kept in sMaxLockHoldoffs just
@@ -5084,31 +5097,38 @@ void LLMeshRepository::notifyLoadedMeshes()
         // the queues of requests the repo thread has not started yet (mMutex is held here)
         active_count += (S32)(mThread->mLODReqQ.size() + mThread->mHeaderReqQ.size() + mThread->mSkinRequests.size());
         const S32 request_high_water = LLMeshRepoThread::sRequestHighWater.load(std::memory_order_relaxed);
-        // Slow admission backpressures dispatch, never the retry counters.
-        // Work already in flight is allowed to complete.
-        if (active_count < request_high_water &&
-            mThread->mQueuedMeshBytes.load(std::memory_order_relaxed) < 2 * llmeshdelivery::Budget::bytesPerFrame)
+        if (active_count < request_high_water)
         {
-            LLTimer timer;
-            std::size_t push_count = 0;
-            auto cancelled = [](const PendingRequestBase& request)
-            {
-                if (request.getRequestType() == MESH_REQUEST_LOD) --LLMeshRepository::sLODPending;
-            };
+            S32 push_count = request_high_water - active_count;
 
+            if (mPendingRequests.size() > push_count)
             {
                 LL_PROFILE_ZONE_NAMED("Mesh score update");
-                push_count = llmeshdelivery::prioritize(mPendingRequests, request_high_water - active_count,
-                    PendingRequestBase::CompareScoreGreater(), [&timer]() { return timer.getElapsedTimeF32() >= 0.00075f; },
-                    cancelled);
+                // More requests than the high-water limit allows so
+                // sort and forward the most important.
+
+                // update "score" for pending requests
+                for (std::shared_ptr<PendingRequestBase>& req_p : mPendingRequests)
+                {
+                    req_p->checkScore();
+                }
+
+                //sort by "score"
+                std::partial_sort(mPendingRequests.begin(), mPendingRequests.begin() + push_count,
+                                  mPendingRequests.end(), PendingRequestBase::CompareScoreGreater());
             }
-            for (std::size_t n = 0; n < push_count; ++n)
+            while (!mPendingRequests.empty() && push_count > 0)
             {
-                auto req_p = std::move(mPendingRequests.front());
-                mPendingRequests.pop_front();
+                std::shared_ptr<PendingRequestBase>& req_p = mPendingRequests.front();
                 if (!req_p->hasTrackedData())
                 {
-                    cancelled(*req_p);
+                    // Nothing waits for it any more (its waiting volumes were all unregistered): do not forward it
+                    // and do not spend a slot on it.
+                    if (req_p->getRequestType() == MESH_REQUEST_LOD)
+                    {
+                        LLMeshRepository::sLODPending--;
+                    }
+                    mPendingRequests.erase(mPendingRequests.begin());
                     continue;
                 }
                 switch (req_p->getRequestType())
@@ -5116,14 +5136,14 @@ void LLMeshRepository::notifyLoadedMeshes()
                 case MESH_REQUEST_LOD:
                     {
                         PendingRequestLOD* lod = (PendingRequestLOD*)req_p.get();
-                        mThread->loadMeshLOD(lod->mMeshParams, lod->mLOD, lod->demand());
+                        mThread->loadMeshLOD(lod->mMeshParams, lod->mLOD);
                         LLMeshRepository::sLODPending--;
                         break;
                     }
                 case MESH_REQUEST_SKIN:
                     {
                         PendingRequestUUID* skin = (PendingRequestUUID*)req_p.get();
-                        mThread->loadMeshSkinInfo(skin->getId(), skin->demand());
+                        mThread->loadMeshSkinInfo(skin->getId());
                         break;
                     }
 
@@ -5131,23 +5151,26 @@ void LLMeshRepository::notifyLoadedMeshes()
                     LL_ERRS() << "Unknown request type in LLMeshRepository::notifyLoadedMeshes" << LL_ENDL;
                     break;
                 }
+                mPendingRequests.erase(mPendingRequests.begin());
+                push_count--;
             }
         }
 
         //send decomposition requests
-        for (std::size_t n = 0; n < llmeshdelivery::Budget::assetsPerFrame && !mPendingDecompositionRequests.empty(); ++n)
+        while (!mPendingDecompositionRequests.empty())
         {
             mThread->loadMeshDecomposition(mPendingDecompositionRequests.front());
             mPendingDecompositionRequests.pop();
         }
 
         //send physics shapes decomposition requests
-        for (std::size_t n = 0; n < llmeshdelivery::Budget::assetsPerFrame && !mPendingPhysicsShapeRequests.empty(); ++n)
+        while (!mPendingPhysicsShapeRequests.empty())
         {
             mThread->loadMeshPhysicsShape(mPendingPhysicsShapeRequests.front());
             mPendingPhysicsShapeRequests.pop();
         }
 
+        mThread->notifyLoadedMeshes();
     }
 
     mThread->mSignal->signal();
@@ -5162,28 +5185,30 @@ void LLMeshRepository::notifySkinInfoReceived(LLMeshSkinInfo* info)
     skin_load_map::iterator iter = mLoadingSkins.find(info->mMeshID);
     if (iter != mLoadingSkins.end())
     {
-        iter->second.untrack();
-        if (auto range = iter->second.mVolumes.publish())
+        for (LLVOVolume* vobj : iter->second.mVolumes)
         {
-            // Hold the skin past the ten-second cache sweep until every
-            // waiter has either claimed it or been cancelled.
-            mDeliveries.push_back({info->mMeshID, -1, range, true, -1, info, {}});
+            if (vobj)
+            {
+                vobj->notifySkinInfoLoaded(info);
+            }
         }
-        if (iter->second.mVolumes.empty()) mLoadingSkins.erase(iter);
+        mLoadingSkins.erase(iter);
     }
 }
 
-void LLMeshRepository::notifySkinInfoUnavailable(const LLUUID& mesh_id, llmeshdelivery::Serial demand)
+void LLMeshRepository::notifySkinInfoUnavailable(const LLUUID& mesh_id)
 {
     skin_load_map::iterator iter = mLoadingSkins.find(mesh_id);
-    if (iter != mLoadingSkins.end() && iter->second.mVolumes.acceptsFailure(demand))
+    if (iter != mLoadingSkins.end())
     {
-        iter->second.untrack();
-        if (auto range = iter->second.mVolumes.publish())
+        for (LLVOVolume* vobj : iter->second.mVolumes)
         {
-            mDeliveries.push_back({mesh_id, -1, range, false, -1, {}, {}});
+            if (vobj)
+            {
+                vobj->notifySkinInfoUnavailable();
+            }
         }
-        if (iter->second.mVolumes.empty()) mLoadingSkins.erase(iter);
+        mLoadingSkins.erase(iter);
     }
 }
 
@@ -5221,7 +5246,7 @@ void LLMeshRepository::notifyMeshLoaded(const LLVolumeParams& mesh_params, LLVol
     const auto& mesh_id = mesh_params.getSculptID();
     mesh_load_map::iterator obj_iter = mLoadingMeshes[lod].find(mesh_id);
 
-    if (volume && obj_iter != mLoadingMeshes[lod].end() && obj_iter->second.mVolumes.pending())
+    if (volume && obj_iter != mLoadingMeshes[lod].end())
     {
         //make sure target volume is still valid
         if (volume->getNumVolumeFaces() <= 0)
@@ -5246,21 +5271,30 @@ void LLMeshRepository::notifyMeshLoaded(const LLVolumeParams& mesh_params, LLVol
             }
         }
 
-        obj_iter->second.untrack();
-        mDeliveries.push_back({mesh_id, lod, obj_iter->second.mVolumes.publish(), true, lod, {}, {}});
+        //notify waiting LLVOVolume instances that their requested mesh is available
+        for (LLVOVolume* vobj : obj_iter->second.mVolumes)
+        {
+            if (vobj)
+            {
+                vobj->notifyMeshLoaded();
+            }
+        }
+
+        mLoadingMeshes[lod].erase(obj_iter);
 
         LLViewerStatsRecorder::instance().meshLoaded();
     }
 }
 
-void LLMeshRepository::notifyMeshUnavailable(const LLVolumeParams& mesh_params, S32 request_lod, S32 volume_lod,
-                                             llmeshdelivery::Serial demand)
+void LLMeshRepository::notifyMeshUnavailable(const LLVolumeParams& mesh_params, S32 request_lod, S32 volume_lod)
 { //called from main thread
     //get list of objects waiting to be notified this mesh is loaded
     const auto& mesh_id = mesh_params.getSculptID();
     mesh_load_map::iterator obj_iter = mLoadingMeshes[request_lod].find(mesh_id);
-    if (obj_iter != mLoadingMeshes[request_lod].end() && obj_iter->second.mVolumes.acceptsFailure(demand))
+    if (obj_iter != mLoadingMeshes[request_lod].end())
     {
+        F32 detail = LLVolumeLODGroup::getVolumeScaleFromDetail(volume_lod);
+
         LLVolume* sys_volume = LLPrimitive::getVolumeManager()->refVolume(mesh_params, volume_lod);
         if (sys_volume)
         {
@@ -5268,92 +5302,22 @@ void LLMeshRepository::notifyMeshUnavailable(const LLVolumeParams& mesh_params, 
             LLPrimitive::getVolumeManager()->unrefVolume(sys_volume);
         }
 
-        obj_iter->second.untrack();
-        mDeliveries.push_back({mesh_id, request_lod, obj_iter->second.mVolumes.publish(),
-                               false, volume_lod, {}, mesh_params});
-    }
-}
-
-bool LLMeshRepository::awaitingMeshDelivery(const LLVOVolume& volume, S32 lod) const
-{
-    if (mDeliveries.empty() || !volume.getVolume() || lod < 0 || lod >= LLVolumeLODGroup::NUM_LODS)
-        return false;
-    const auto& loads = mLoadingMeshes[lod];
-    const auto entry = loads.find(volume.getMeshID());
-    return entry != loads.end() && entry->second.mVolumes.awaiting(volume.meshHandle());
-}
-
-void LLMeshRepository::deliverMeshInstances()
-{
-    if (mDeliveries.empty()) return;
-    LL_PROFILE_ZONE_NAMED("Mesh instance delivery");
-    LLTimer timer;
-    for (std::size_t n = 0; n < llmeshdelivery::Budget::waitersPerFrame && !mDeliveries.empty(); ++n)
-    {
-        if (n && timer.getElapsedTimeF32() >= 0.001f) break;
-        // Consume one registration per ticket, including stale entries. A
-        // 10,000-instance asset cannot keep the next mesh or skin waiting.
-        Delivery ticket = std::move(mDeliveries.front());
-        mDeliveries.pop_front();
-        LLHandle<LLVOVolume> handle;
+        for (LLVOVolume* vobj : obj_iter->second.mVolumes)
         {
-            // The header worker only touches the skin map. Never hold a
-            // worker lock during a callback. It may immediately re-register.
-            LLMutexTrylock lock(mMeshMutex);
-            if (!lock.isLocked())
+            if (vobj)
             {
-                mDeliveries.push_front(std::move(ticket));
-                break;
-            }
-            auto& loads = ticket.lod < 0 ? mLoadingSkins : mLoadingMeshes[ticket.lod];
-            const auto entry = loads.find(ticket.id);
-            if (entry == loads.end() || !entry->second.mVolumes.take(ticket.waiters, handle)) continue;
-            if (entry->second.mVolumes.empty()) loads.erase(entry);
-        }
+                LLVolume* obj_volume = vobj->getVolume();
 
-        LLVOVolume* object = handle.get();
-        LLVolume* volume = object && !object->isDead() ? object->getVolume() : nullptr;
-        if (volume && volume->getParams().isMeshSculpt() && object->getMeshID() == ticket.id)
-        {
-            if (ticket.lod < 0)
-            {
-                // A late unavailable answer must not remove a usable skin.
-                const auto skin = mSkinMap.find(ticket.id);
-                // A duplicate may have replaced the pinned cache entry and
-                // aged out before a long fan-out finished.
-                auto* current = skin != mSkinMap.end() ? skin->second.get() : ticket.skin.get();
-                if (current)
-                {
-                    if (object->getSkinInfo() != current) object->notifySkinInfoLoaded(current);
-                }
-                else if (!ticket.available && !object->getSkinInfo()) object->notifySkinInfoUnavailable();
-            }
-            else if (!ticket.available)
-            {
-                if (!volume->isMeshAssetLoaded() && volume->getParams() == ticket.params &&
-                    volume->getDetail() == LLVolumeLODGroup::getVolumeScaleFromDetail(ticket.volumeLOD))
-                {
-                    object->setVolume(volume->getParams(), ticket.volumeLOD);
-                }
-            }
-            else
-            {
-                // A drawable may still use the previous LOD while waiting
-                // for this one. Conversely an old answer can be stale for
-                // both its visible detail and its current remapped request.
-                const S32 requested = object->getLOD();
-                // If no detail is usable yet, the first answer can supply
-                // the standard fallback while the requested detail loads.
-                if (!volume->isMeshAssetLoaded() || ticket.lod == requested ||
-                    ticket.lod == LLVolumeLODGroup::getVolumeDetailFromScale(volume->getDetail()) ||
-                    (requested >= 0 && requested < LLVolumeLODGroup::NUM_LODS &&
-                     ticket.lod == getActualMeshLOD(volume->getParams(), requested)))
-                {
-                    object->notifyMeshLoaded();
+                if (obj_volume &&
+                    obj_volume->getDetail() == detail &&
+                    obj_volume->getParams() == mesh_params)
+                { //should force volume to find most appropriate LOD
+                    vobj->setVolume(obj_volume->getParams(), volume_lod);
                 }
             }
         }
-        if (ticket.waiters) mDeliveries.push_back(std::move(ticket));
+
+        mLoadingMeshes[request_lod].erase(obj_iter);
     }
 }
 
@@ -5378,19 +5342,20 @@ const LLMeshSkinInfo* LLMeshRepository::getSkinInfo(const LLUUID& mesh_id, LLVOV
         {
             LLMutexLock lock(mMeshMutex);
             //add volume to list of loading meshes
-            auto entry = mLoadingSkins.try_emplace(mesh_id);
-            auto& data = entry.first->second;
-            // An empty pre-existing entry is the header worker's prefetch.
-            const bool start = entry.second || (!data.mVolumes.empty() && !data.mVolumes.pending());
-            if (data.mVolumes.add(requesting_obj->registerMeshHandle(), mNextWaiter))
-            {
-                if (start)
-                {
-                    auto request = std::make_shared<PendingRequestUUID>(mesh_id, MESH_REQUEST_SKIN);
-                    mPendingRequests.emplace_back(request);
-                    data.track(request);
+            skin_load_map::iterator iter = mLoadingSkins.find(mesh_id);
+            if (iter != mLoadingSkins.end())
+            { //request pending for this mesh, append volume id to list
+                auto it = iter->second.mVolumes.find(requesting_obj);
+                if (it == iter->second.mVolumes.end()) {
+                    iter->second.addVolume(requesting_obj);
                 }
-                else data.dirty();
+            }
+            else
+            {
+                //first request for this mesh
+                std::shared_ptr<PendingRequestBase> request = std::make_shared<PendingRequestUUID>(mesh_id, MESH_REQUEST_SKIN);
+                mLoadingSkins[mesh_id].initData(requesting_obj, request);
+                mPendingRequests.emplace_back(request);
             }
         }
     }
@@ -5618,7 +5583,6 @@ void LLMeshRepoThread::headerFailed(const LLVolumeParams& mesh_params, bool perm
 
     bool reask = false;
     U32 failures = 0;
-    pending_lod_map::mapped_type failed_lods{};
     {
         LLMutexLock lock(mPendingMutex);
         if (permanent)
@@ -5641,12 +5605,7 @@ void LLMeshRepoThread::headerFailed(const LLVolumeParams& mesh_params, bool perm
             }
             if (!physics_only)
             {
-                const auto pending = mPendingLOD.find(mesh_id);
-                if (pending != mPendingLOD.end())
-                {
-                    failed_lods = pending->second;
-                    mPendingLOD.erase(pending);
-                }
+                mPendingLOD.erase(mesh_id);
             }
         }
     }
@@ -5676,22 +5635,13 @@ void LLMeshRepoThread::headerFailed(const LLVolumeParams& mesh_params, bool perm
         return;
     }
 
-    // Capture only the demands released by this header. New registrations
-    // can arrive before the display thread admits these failures.
-    llmeshdelivery::Serial skin_demand = 0;
-    {
-        LLMutexLock lock(gMeshRepo.mMeshMutex);
-        auto entry = gMeshRepo.mLoadingSkins.find(mesh_id);
-        if (entry != gMeshRepo.mLoadingSkins.end()) skin_demand = entry->second.mVolumes.demand();
-    }
-
-    // mPendingMutex and mMeshMutex are released before taking mLoadedMutex.
+    // mPendingMutex is released: it is never held together with mLoadedMutex
     LLMutexLock lock(mLoadedMutex);
     for (int i(0); i < LLVolumeLODGroup::NUM_LODS; ++i)
     {
-        if (failed_lods[i]) mUnavailableQ.emplace_back(mesh_params, i, failed_lods[i]);
+        mUnavailableQ.push_back(LODRequest(mesh_params, i));
     }
-    if (skin_demand) mSkinUnavailableQ.emplace_back(mesh_id, skin_demand);
+    mSkinUnavailableQ.emplace_back(mesh_id);
 }
 
 bool LLMeshRepoThread::requestPhysicsHeader(const LLUUID& mesh_id)

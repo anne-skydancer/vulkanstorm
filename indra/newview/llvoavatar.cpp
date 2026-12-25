@@ -27,7 +27,6 @@
 #include "llviewerprecompiledheaders.h"
 
 #include "llvoavatar.h"
-#include "llavatarpresentation.h"
 #include "llshadowmotion.h"
 
 #include <stdio.h>
@@ -96,7 +95,6 @@
 #include "llviewerwearable.h"
 #include "llvoavatarself.h"
 #include "llvovolume.h"
-#include "llvolumemgr.h"
 #include "llworld.h"
 #include "pipeline.h"
 #include "llviewershadermgr.h"
@@ -8942,113 +8940,99 @@ void LLVOAvatar::cleanupAttachedMesh( LLViewerObject* pVO )
     }
 }
 
-bool LLVOAvatar::hasPendingAttachedMeshes()
+bool check_object_for_mesh_loading(LLViewerObject* objectp)
 {
-    // Main-thread first-appearance scan. The draw bridge is hidden until
-    // this succeeds, so neither visibility nor a rendered VB can be a gate.
-    extern bool gShiftFrame;
-    if (gShiftFrame) return true;
-    if (mIsDummy || isUIAvatar() || isFullyLoaded() || !gMeshRepo.meshRezEnabled()) return false;
-    static llfirstmesh::Budget budget;
-    llfirstmesh::Scan scan;
-    auto visit = [&](LLViewerObject* object)
+    if (!objectp || !objectp->getVolume())
     {
-        if (!object || object->isDead() || !object->isMesh()) return;
-        LLVolume* mesh = object->getVolume();
-        if (!mesh || object->mDrawable.isNull())
+        return false;
+    }
+    LLVolume* volp = objectp->getVolume();
+    const LLUUID& mesh_id = volp->getParams().getSculptID();
+    if (mesh_id.isNull())
+    {
+        // No mesh nor skin info needed
+        return false;
+    }
+
+    if (volp->isMeshAssetUnavaliable())
+    {
+        // Mesh failed to load, do not expect it
+        return false;
+    }
+
+    if (!objectp->mDrawable)
+    {
+        return false;
+    }
+
+    LLVOVolume* pvobj = objectp->mDrawable->getVOVolume();
+    if (pvobj)
+    {
+        if (!pvobj->isMesh())
         {
-            scan.check(-1, -1, false, false);
-            return;
-        }
-        LLVOVolume* volume = object->mDrawable->getVOVolume();
-        const auto& params = mesh->getParams();
-        if (!volume || volume->isNoLOD() || !params.isMeshSculpt() || params.getSculptID().isNull()) return;
-        const int resident = LLVolumeLODGroup::getVolumeDetailFromScale(mesh->getDetail());
-        const bool unavailable = mesh->isMeshAssetUnavaliable();
-        const bool awaiting = gMeshRepo.awaitingMeshDelivery(*volume, resident);
-        // A missing authored level is marked on the shared volume before
-        // each wearer gets its turn to select a fallback.
-        if (unavailable && awaiting)
-        {
-            scan.check(-1, resident, false, false);
-            return;
+            // Not a mesh
+            return false;
         }
 
-        bool geometry = false;
-        if (mesh->isMeshAssetLoaded())
+        if (!volp->isMeshAssetLoaded())
         {
-            for (S32 i = 0; i < mesh->getNumVolumeFaces(); ++i)
+            // Waiting for mesh
+            return true;
+        }
+
+        const LLMeshSkinInfo* skin_data = pvobj->getSkinInfo();
+        if (skin_data)
+        {
+            // Skin info present, done
+            return false;
+        }
+
+        if (pvobj->isSkinInfoUnavaliable())
+        {
+            // Load failed or info not present, don't expect it
+            return false;
+        }
+    }
+
+    // object is not ready
+    return true;
+}
+
+bool LLVOAvatar::hasPendingAttachedMeshes()
+{
+    for (attachment_map_t::iterator iter = mAttachmentPoints.begin();
+         iter != mAttachmentPoints.end();
+         ++iter)
+    {
+        LLViewerJointAttachment* attachment = iter->second;
+        if (attachment)
+        {
+            for (LLViewerJointAttachment::attachedobjs_vec_t::iterator attachment_iter = attachment->mAttachedObjects.begin();
+                 attachment_iter != attachment->mAttachedObjects.end();
+                 ++attachment_iter)
             {
-                const auto& face = mesh->getVolumeFace(i);
-                // A NoGeometry placeholder has one vertex and three indices.
-                if (face.mNumVertices >= 3 && face.mNumIndices >= 3)
+                LLViewerObject* objectp = attachment_iter->get();
+                if (objectp && !objectp->isDead())
                 {
-                    geometry = true;
-                    break;
+                    if (check_object_for_mesh_loading(objectp))
+                    {
+                        return true;
+                    }
+                    LLViewerObject::const_child_list_t& child_list = objectp->getChildren();
+                    for (LLViewerObject::child_list_t::const_iterator iter1 = child_list.begin();
+                         iter1 != child_list.end(); ++iter1)
+                    {
+                        LLViewerObject* objectchild = *iter1;
+                        if (check_object_for_mesh_loading(objectchild))
+                        {
+                            return true;
+                        }
+                    }
                 }
             }
         }
-        const bool skin = volume->getSkinInfo() || volume->isSkinInfoUnavaliable();
-        // Animated objects have their own control avatar and bounds.
-        const int requested = volume->isAnimatedObject() ? volume->getLOD() : volume->firstWornLOD(*this);
-        if (requested < 0 || requested > 3)
-        {
-            if (unavailable) ++scan.failed;
-            else scan.check(-1, resident, geometry, skin);
-            return;
-        }
-        int target = requested;
-        if (!geometry || resident != requested)
-        {
-            if (gMeshRepo.headerGaveUp(params.getSculptID()) ||
-                (target = gMeshRepo.getActualMeshLOD(params, requested)) < 0)
-            {
-                ++scan.failed;
-                return;
-            }
-        }
-        // A failed target cannot produce geometry. A different target
-        // still has to attach, even after its callback has queued the
-        // rebuild of this wearer's unavailable fallback.
-        if (unavailable && resident == target)
-        {
-            ++scan.failed;
-            return;
-        }
-        // Request through the normal rebuild queue, even when a lower
-        // fallback already has faces and skin. Visit the whole outfit.
-        if (scan.promote(volume->getLOD(), requested, budget, gFrameCount))
-        {
-            volume->forceLOD(requested);
-        }
-        // An explicitly empty authored level cannot produce geometry at
-        // this distance. Do not hold an entire outfit for it.
-        if (mesh->isMeshAssetLoaded() && !geometry && resident == target)
-        {
-            ++scan.failed;
-            return;
-        }
-        // A shared face array can be installed before this wearer's own
-        // geometry rebuild and attachment overrides have been requested.
-        scan.check(target, resident, geometry, skin && !awaiting);
-    };
-
-    for (const auto& entry : mAttachmentPoints)
-    {
-        LLViewerJointAttachment* attachment = entry.second;
-        if (!attachment || attachment->getIsHUDAttachment()) continue;
-        for (const auto& attached : attachment->mAttachedObjects)
-        {
-            LLViewerObject* root = attached.get();
-            if (!root || root->isDead()) continue;
-            // Attachment visibility can be explicitly disabled in mouselook.
-            if (isSelf() && root->mDrawable && root->mDrawable->getSpatialBridge() &&
-                !root->mDrawable->getSpatialBridge()->mDrawableType) continue;
-            visit(root);
-            for (LLViewerObject* child : root->getChildren()) visit(child);
-        }
     }
-    return mFirstMesh.pending(scan, LLFrameTimer::getTotalSeconds(), MAX_ATTACHMENT_WAIT_TIME_SEC);
+    return false;
 }
 
 //-----------------------------------------------------------------------------
@@ -11423,6 +11407,8 @@ const LLVOAvatar::MatrixPaletteCache& LLVOAvatar::updateSkinInfoMatrixPalette(co
         LL_PROFILE_ZONE_SCOPED_CATEGORY_AVATAR;
 
         entry.mFrame = gFrameCount;
+        entry.mSSBOEpoch = 0;
+        entry.mSSBOOffset = -1;
 
         //build matrix palette
         U32 count = LLSkinningUtil::getMeshJointCount(skin);
@@ -12348,7 +12334,6 @@ void LLVOAvatar::updateImpostors()
         LLVOAvatar* avatar = (LLVOAvatar*)character;
         if (!avatar->isDead()
             && avatar->isVisible()
-            && avatarPresented(*avatar)
             && avatar->isImpostor()
             && avatar->needsImpostorUpdate())
         {

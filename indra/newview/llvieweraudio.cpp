@@ -48,7 +48,6 @@
 #include "llstreamingaudio.h"
 
 #include "llvoavatarself.h"
-#include "teleport/llteleportcontroller.h"
 #include <cmath>
 
 /////////////////////////////////////////////////////////
@@ -581,8 +580,8 @@ void audio_update_volume(bool force_update)
             gAudiop->setRolloffFactor(AUDIO_LEVEL_UNDERWATER_ROLLOFF);
         }
 
-        bool progress_view_visible = gViewerWindow->getShowProgress() || LLTeleportController::instance().fadesAudio();
-        gAudiop->setMuted(mute_audio || gViewerWindow->getShowProgress());
+        bool progress_view_visible = gViewerWindow->getShowProgress();
+        gAudiop->setMuted(mute_audio || progress_view_visible);
 
         //Play any deferred sounds when unmuted
         if(!gAudiop->getMuted())

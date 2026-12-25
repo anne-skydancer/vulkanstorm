@@ -31,7 +31,6 @@
 #include "llrender.h"
 
 #include "llvoavatar.h"
-#include "llavatarpresentation.h"
 #include "m3math.h"
 #include "llmatrix4a.h"
 
@@ -372,8 +371,7 @@ void LLDrawPoolAvatar::renderShadow(S32 pass)
     }
     LLVOAvatar *avatarp = (LLVOAvatar *)facep->getDrawable()->getVObj().get();
 
-    if (avatarp->isDead() || avatarp->isUIAvatar() || avatarp->mDrawable.isNull() ||
-        !avatarPresented(*avatarp))
+    if (avatarp->isDead() || avatarp->isUIAvatar() || avatarp->mDrawable.isNull())
     {
         return;
     }

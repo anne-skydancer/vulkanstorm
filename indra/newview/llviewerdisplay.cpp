@@ -27,8 +27,6 @@
 #include "llviewerprecompiledheaders.h"
 
 #include "llviewerdisplay.h"
-#include "llgeometrydevice.h"
-#include "llframeplan.h"
 
 #include "fsyspath.h"
 #include "hexdump.h"
@@ -59,11 +57,11 @@
 #include "llparcel.h"
 #include "llperfstats.h"
 #include "llpostprocess.h"
-#include "llprogressview.h"
 #include "llrender.h"
 #include "llscenemonitor.h"
 #include "llsdjson.h"
 #include "llselectmgr.h"
+#include "llskinpalettessbo.h"
 #include "llsky.h"
 #include "llspatialpartition.h"
 #include "llstartup.h"
@@ -105,7 +103,6 @@
 #include "llrendersphere.h"
 #include "lluicolortable.h"
 // </FS:PP>
-#include "teleport/llteleportcontroller.h"
 
 #include <filesystem>
 #include <iomanip>
@@ -163,11 +160,6 @@ void render_disconnected_background();
 void getProfileStatsContext(boost::json::object& stats);
 std::string getProfileStatsFilename();
 
-static bool acquireDisplay()
-{
-    return llgeometry::acquireWindow(gViewerWindow->getWindowWidthRaw(), gViewerWindow->getWindowHeightRaw());
-}
-
 void display_startup()
 {
     if (   !gViewerWindow
@@ -179,7 +171,6 @@ void display_startup()
         return;
     }
 
-    if (!acquireDisplay()) return;
     gPipeline.updateGL();
 
     // Written as branch to appease GCC which doesn't like different
@@ -222,8 +213,8 @@ void display_startup()
 
     LLGLState::checkStates();
 
-    if (gViewerWindow && gViewerWindow->getWindow() && llgeometry::prepareSwap())
-        gViewerWindow->getWindow()->swapBuffers();
+    if (gViewerWindow && gViewerWindow->getWindow())
+    gViewerWindow->getWindow()->swapBuffers();
 
     glClear(GL_DEPTH_BUFFER_BIT);
 }
@@ -309,94 +300,199 @@ void display_stats()
     }
 }
 
-namespace
+static void update_tp_display(bool minimized)
 {
-// Hold the actual target pair across nested probe work. The mutable
-// pipeline selector may point at a different pack inside a draw.
-struct WorldCommands
-{
-    llframe::Targets& targets;
-    bool probe;
+    static LLCachedControl<F32> teleport_arrival_delay(gSavedSettings, "TeleportArrivalDelay");
+    static LLCachedControl<F32> teleport_local_delay(gSavedSettings, "TeleportLocalDelay");
 
-    void begin(bool wireframe)
+    // <FS:PP> Speed optimisation
+    static LLCachedControl<bool> disable_teleport_screens(gSavedSettings, "FSDisableTeleportScreens");
+    static LLCachedControl<bool> reset_camera_on_tp(gSavedSettings, "FSResetCameraOnTP");
+    static LLCachedControl<LLVector3> nacl_ml_fov_values(gSavedSettings, "_NACL_MLFovValues");
+    // </FS:PP>
+
+    S32 attach_count = 0;
+    if (isAgentAvatarValid())
     {
-        gGL.setColorMask(true, true);
-        targets.deferredScreen.bindTarget();
-        if (wireframe)
-            glClearColor(0.5f, 0.5f, 0.5f, 1.f);
-        else
-            glClearColor(1.f, 0.f, 1.f, 1.f);
-        targets.deferredScreen.clear();
-        if (!probe)
-        {
-            gGL.setColorMask(true, false);
-            LLAppViewer::instance()->pingMainloopTimeout("Display:RenderGeom");
-        }
+        attach_count = gAgentAvatarp->getAttachmentCount();
+    }
+    F32 teleport_save_time = TELEPORT_EXPIRY + TELEPORT_EXPIRY_PER_ATTACHMENT * attach_count;
+    F32 teleport_elapsed = gTeleportDisplayTimer.getElapsedTimeF32();
+    F32 teleport_percent = teleport_elapsed * (100.f / teleport_save_time);
+    if (gAgent.getTeleportState() != LLAgent::TELEPORT_START && teleport_percent > 100.f)
+    {
+        // Give up.  Don't keep the UI locked forever.
+        LL_WARNS("Teleport") << "Giving up on teleport. elapsed time " << teleport_elapsed << " exceeds max time " << teleport_save_time << LL_ENDL;
+        gAgent.setTeleportState(LLAgent::TELEPORT_NONE);
+        gAgent.setTeleportMessage(std::string());
     }
 
-    void depth()
+    // Make sure the TP progress panel gets hidden in case the viewer window
+    // is minimized *during* a TP. HB
+    if (minimized)
     {
-        LLViewerCamera::sCurCameraID = LLViewerCamera::CAMERA_WORLD;
-        gGL.setColorMask(false, false);
-        constexpr U32 types[] = { LLRenderPass::PASS_SIMPLE, LLRenderPass::PASS_FULLBRIGHT,
-                                  LLRenderPass::PASS_SHINY };
-        gOcclusionProgram.bind();
-        for (auto type : types)
-            gPipeline.renderObjects(type, LLVertexBuffer::MAP_VERTEX, false);
-        gOcclusionProgram.unbind();
+        gViewerWindow->setShowProgress(false, false);
     }
 
-    void geometry(llframe::View view)
+    const std::string& message = gAgent.getTeleportMessage();
+    switch (gAgent.getTeleportState())
     {
-        LLViewerCamera::sCurCameraID = LLViewerCamera::CAMERA_WORLD;
-        if (view == llframe::View::Probe)
+        case LLAgent::TELEPORT_PENDING:
         {
-            gPipeline.renderGeomDeferred(*LLViewerCamera::getInstance());
-            return;
-        }
-        LL_PROFILE_ZONE_NAMED_CATEGORY_DISPLAY("display - 5");
-        gGL.setColorMask(true, true);
-        llgeometry::GBuffer geometry_pass(targets.deferredScreen);
-        gPipeline.renderGeomDeferred(*LLViewerCamera::getInstance(), true);
-    }
-
-    void unbind()
-    {
-        LL_PROFILE_ZONE_NAMED_CATEGORY_DISPLAY("Texture Unbind");
-        for (S32 i = 0; i < gGLManager.mNumTextureImageUnits; ++i)
-        {
-            auto* unit = gGL.getTexUnit(i);
-            if (unit->getCurrType() != LLTexUnit::TT_NONE)
+            gTeleportDisplayTimer.reset();
+            std::string msg;
+            if (LLAttachmentsMgr::instance().isGateHolding())
             {
-                unit->unbind(unit->getCurrType());
-                unit->disable();
+                msg = LLAgent::sTeleportProgressMessages["outfit_pending"];
             }
+            if (msg.empty())    // no translation of the outfit message: fall back to the plain one
+            {
+                msg = LLAgent::sTeleportProgressMessages["pending"];
+            }
+            if (!minimized)
+            {
+                // <FS:PP> Speed optimisation
+                // gViewerWindow->setShowProgress(true, !gSavedSettings.getBOOL("FSDisableTeleportScreens"));
+                gViewerWindow->setShowProgress(true, !disable_teleport_screens());
+                // </FS:PP>
+                gViewerWindow->setProgressPercent(llmin(teleport_percent, 0.0f));
+                gViewerWindow->setProgressString(msg);
+            }
+            gAgent.setTeleportMessage(msg);
+            break;
         }
-    }
 
-    void end()
-    {
-        if (!probe)
-            LLAppViewer::instance()->pingMainloopTimeout("Display:RenderFlush");
-        targets.deferredScreen.flush();
-    }
+        case LLAgent::TELEPORT_START:
+        {
+            // Transition to REQUESTED.  Viewer has sent some kind
+            // of TeleportRequest to the source simulator
 
-    void light()
-    {
-        llassert(gPipeline.mRT == &targets);
-        gPipeline.renderDeferredLighting();
-    }
-};
+            // Reset view angle if in mouselook. Fixes camera angle getting stuck on teleport. -Zi
+            if (gAgentCamera.cameraMouselook())
+            {
+                // If someone knows how to call "View.ZoomDefault" by hand, we should do that instead of
+                // replicating the behavior here. -Zi
+                LLViewerCamera::instance().setDefaultFOV(DEFAULT_FIELD_OF_VIEW);
+                // <FS:PP> Speed optimisation
+                // if (gSavedSettings.getBOOL("FSResetCameraOnTP"))
+                if (reset_camera_on_tp())
+                // </FS:PP>
+                {
+                    gSavedSettings.setF32("CameraAngle", LLViewerCamera::instance().getView()); // FS:LO Dont reset rightclick zoom when we teleport however. Fixes FIRE-6246.
+                }
+                // also, reset the marker for "currently zooming" in the mouselook zoom settings. -Zi
+                // <FS:PP> Speed optimisation
+                // LLVector3 vTemp = gSavedSettings.getVector3("_NACL_MLFovValues");
+                LLVector3 vTemp = nacl_ml_fov_values();
+                // </FS:PP>
+                vTemp.mV[VZ] = 0.0f;
+                gSavedSettings.setVector3("_NACL_MLFovValues", vTemp);
+            }
 
-void draw_world(const llframe::Plan& plan)
-{
-    WorldCommands commands{*gPipeline.mRT, plan.view == llframe::View::Probe};
-    plan.execute(commands);
-}
+            gTeleportDisplayTimer.reset();
+            const std::string& msg = LLAgent::sTeleportProgressMessages["requesting"];
+            LL_INFOS("Teleport") << "A teleport request has been sent, setting state to TELEPORT_REQUESTED" << LL_ENDL;
+            gAgent.setTeleportState(LLAgent::TELEPORT_REQUESTED);
+            gAgent.setTeleportMessage(msg);
+            FSData::instance().selectNextMOTD();
+            if (!minimized)
+            {
+                // <FS:PP> Speed optimisation
+                // gViewerWindow->setShowProgress(true, !gSavedSettings.getBOOL("FSDisableTeleportScreens"));
+                gViewerWindow->setShowProgress(true, !disable_teleport_screens());
+                // </FS:PP>
+                gViewerWindow->setProgressPercent(llmin(teleport_percent, 0.0f));
+                gViewerWindow->setProgressString(msg);
+                gViewerWindow->setProgressMessage(gAgent.mMOTD);
+            }
+            break;
+        }
+
+        case LLAgent::TELEPORT_REQUESTED:
+            // Waiting for source simulator to respond
+            if (!minimized)
+            {
+                gViewerWindow->setProgressPercent(llmin(teleport_percent, 37.5f));
+                gViewerWindow->setProgressString(message);
+            }
+            break;
+
+        case LLAgent::TELEPORT_MOVING:
+            // Viewer has received destination location from source simulator
+            if (!minimized)
+            {
+                gViewerWindow->setProgressPercent(llmin(teleport_percent, 75.f));
+                gViewerWindow->setProgressString(message);
+            }
+            break;
+
+        case LLAgent::TELEPORT_START_ARRIVAL:
+            // Transition to ARRIVING.  Viewer has received avatar update, etc.,
+            // from destination simulator
+            gTeleportArrivalTimer.reset();
+            LL_INFOS("Teleport") << "Changing state to TELEPORT_ARRIVING" << LL_ENDL;
+            gAgent.setTeleportState(LLAgent::TELEPORT_ARRIVING);
+            gAgent.setTeleportMessage(LLAgent::sTeleportProgressMessages["arriving"]);
+            gAgent.sheduleTeleportIM();
+            gTextureList.mForceResetTextureStats = true;
+            gAgentCamera.resetView(true, true);
+            if (!minimized)
+            {
+                gViewerWindow->setProgressCancelButtonVisible(false, LLTrans::getString("Cancel"));
+                gViewerWindow->setProgressPercent(75.f);
+            }
+
+            // <FS:Ansariel> FIRE-12004: Attachments getting lost on TP
+            gPostTeleportFinishKillObjectDelayTimer.reset();
+            break;
+
+        case LLAgent::TELEPORT_ARRIVING:
+        // Make the user wait while content "pre-caches"
+        {
+            F32 arrival_fraction = (gTeleportArrivalTimer.getElapsedTimeF32() / teleport_arrival_delay());
+            if (arrival_fraction > 1.f)
+            {
+                arrival_fraction = 1.f;
+                //LLFirstUse::useTeleport();
+                LL_INFOS("Teleport") << "arrival_fraction is " << arrival_fraction << " changing state to TELEPORT_NONE" << LL_ENDL;
+                gAgent.setTeleportState(LLAgent::TELEPORT_NONE);
+            }
+            if (!minimized)
+            {
+                gViewerWindow->setProgressCancelButtonVisible(false, LLTrans::getString("Cancel"));
+                gViewerWindow->setProgressPercent(arrival_fraction * 25.f + 75.f);
+                gViewerWindow->setProgressString(message);
+            }
+            break;
+        }
+
+        case LLAgent::TELEPORT_LOCAL:
+        // Short delay when teleporting in the same sim (progress screen active but not shown - did not
+        // fall-through from TELEPORT_START)
+        {
+            // <FS:CR> FIRE-8721 - Remove local teleport delay
+            //if (gTeleportDisplayTimer.getElapsedTimeF32() > teleport_local_delay())
+            // </FS:CR>
+            {
+                //LLFirstUse::useTeleport();
+                LL_INFOS("Teleport") << "State is local and gTeleportDisplayTimer " << gTeleportDisplayTimer.getElapsedTimeF32()
+                                     << " exceeds teleport_local_delete " << teleport_local_delay
+                                     << "; setting state to TELEPORT_NONE"
+                                     << LL_ENDL;
+                gAgent.setTeleportState(LLAgent::TELEPORT_NONE);
+            }
+            break;
+        }
+
+        case LLAgent::TELEPORT_NONE:
+            // No teleport in progress
+            gViewerWindow->setShowProgress(false, false);
+            gTeleportDisplay = false;
+    }
 }
 
 // Paint the display!
-bool display(bool rebuild, F32 zoom_factor, int subfield, bool for_snapshot)
+void display(bool rebuild, F32 zoom_factor, int subfield, bool for_snapshot)
 {
     LL_PROFILE_ZONE_NAMED_CATEGORY_DISPLAY("Render");
     LL_PROFILE_GPU_ZONE("Render");
@@ -405,22 +501,18 @@ bool display(bool rebuild, F32 zoom_factor, int subfield, bool for_snapshot)
 
     LLViewerCamera& camera = LLViewerCamera::instance(); // <FS:Ansariel> Factor out calls to getInstance
 
-    // Deferred snapshots reset for_snapshot below. Their callers may
-    // already own a nested target for a high-resolution or cube capture.
-    const bool offscreen = llgeometry::available() && for_snapshot && !gDisplaySwapBuffers;
-    if (gWindowResized && !offscreen)
+    if (gWindowResized)
     { //skip render on frames where window has been resized
         LL_DEBUGS("Window") << "Resizing window" << LL_ENDL;
         LL_PROFILE_ZONE_NAMED_CATEGORY_DISPLAY("Resize Window");
         gGL.flush();
-        if (!acquireDisplay()) return false;
         glClear(GL_COLOR_BUFFER_BIT);
-        if (llgeometry::prepareSwap()) gViewerWindow->getWindow()->swapBuffers();
+        gViewerWindow->getWindow()->swapBuffers();
         LLPipeline::refreshCachedSettings();
         gPipeline.resizeScreenTexture();
         gResizeScreenTexture = false;
         gWindowResized = false;
-        return false;
+        return;
     }
 
     if (gResizeShadowTexture)
@@ -469,8 +561,14 @@ bool display(bool rebuild, F32 zoom_factor, int subfield, bool for_snapshot)
         gViewerWindow->returnEmptyPicks();
         stop_glerror();
 
-        // Teleport protocol state advances on the main loop; sync UI visibility while minimized.
-        LLTeleportController::instance().syncProgressUi(true);
+        // We still need to update the teleport progress (to get changes done
+        // in TP states, else the sim does not get the messages signaling the
+        // agent's arrival). This fixes BUG-230616. HB
+        if (gTeleportDisplay)
+        {
+            // true = minimized, do not show/update the TP screen. HB
+            update_tp_display(true);
+        }
 
         // Run texture subsystem to discard memory while backgrounded
         if (!gNonInteractive)
@@ -500,7 +598,7 @@ bool display(bool rebuild, F32 zoom_factor, int subfield, bool for_snapshot)
                 gGLTFMaterialList.flushMaterials();
             }
         }
-        return false;
+        return;
     }
 
     gViewerWindow->checkSettings();
@@ -532,7 +630,7 @@ bool display(bool rebuild, F32 zoom_factor, int subfield, bool for_snapshot)
         // MBW -- Do something clever here.
 #endif
         // Not actually rendering, don't bother.
-        return false;
+        return;
     }
 
 
@@ -546,13 +644,10 @@ bool display(bool rebuild, F32 zoom_factor, int subfield, bool for_snapshot)
     // </FS:Ansariel>
     {
         LLAppViewer::instance()->pingMainloopTimeout("Display:Startup");
-        if (!offscreen) display_startup();
-        return false;
+        display_startup();
+        return;
     }
 
-    if ((!offscreen || !LLRenderTarget::getCurrentBoundTarget()) && !acquireDisplay()) return false;
-    llgeometry::Display geometry_display(for_snapshot);
-    llscene::Publication::View scene(gPipeline.mScenePublication, gSnapshot || gCubeSnapshot);
 
     if (gShaderProfileFrame)
     {
@@ -598,7 +693,8 @@ bool display(bool rebuild, F32 zoom_factor, int subfield, bool for_snapshot)
     {
         LL_PROFILE_ZONE_NAMED_CATEGORY_DISPLAY("Teleport Display");
         LLAppViewer::instance()->pingMainloopTimeout("Display:Teleport");
-        LLTeleportController::instance().syncProgressUi(false);
+        // Note: false = not minimized, do update the TP screen. HB
+        update_tp_display(false);
     }
     else if(LLAppViewer::instance()->logoutRequestSent())
     {
@@ -750,83 +846,8 @@ bool display(bool rebuild, F32 zoom_factor, int subfield, bool for_snapshot)
 
     gPipeline.resetFrameStats();    // Reset per-frame statistics.
 
-    bool rendered = false;
     if (!gDisconnected && !LLApp::isExiting())
     {
-        // Suppress heavy 3D deferred world passes ONLY while under a fully opaque fullscreen teleport
-        // cover prior to Arriving. During fade-in (alpha < 1) and during Arriving, 3D renders behind
-        // the cover so transitions are seamless and a clean destination image is ready on reveal.
-        const LLProgressView* progress_view = gViewerWindow ? gViewerWindow->getProgressView() : nullptr;
-        const bool skip_world_3d = !for_snapshot
-            && !gSnapshot
-            && LLTeleportController::instance().suppressWorld3DRender()
-            && progress_view != nullptr
-            && progress_view->isFullyOpaque();
-        if (skip_world_3d)
-        {
-            LL_PROFILE_ZONE_NAMED_CATEGORY_DISPLAY("Display Suppressed Under Opaque Teleport Cover");
-            if (gResizeScreenTexture)
-            {
-                gPipeline.resizeScreenTexture();
-                gResizeScreenTexture = false;
-            }
-            gPipeline.updateGL();
-            LLViewerTexture::updateClass();
-            gBumpImageList.updateImages();
-            gGLTFMaterialList.flushMaterials();
-
-            gGL.setColorMask(true, true);
-            glClearColor(0.f, 0.f, 0.f, 1.f);
-            glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
-
-            LLAppViewer::instance()->pingMainloopTimeout("Display:RenderUI");
-            render_ui();
-            swap();
-            gPipeline.clearReferences();
-        }
-        else
-        {
-        // Publish completed uploads and geometry together. Texture demand
-        // comes from the previous complete view. No pass can accept a new
-        // alpha mask between the shadow lookup and the colour pass.
-        scene.prepare([&]()
-        {
-            LLAppViewer::instance()->pingMainloopTimeout("Display:UpdateImages");
-
-            {
-                LL_PROFILE_ZONE_NAMED("Update Images");
-
-                {
-                    LL_PROFILE_ZONE_NAMED_CATEGORY_DISPLAY("Class");
-                    LLViewerTexture::updateClass();
-                }
-
-                {
-                    LL_PROFILE_ZONE_NAMED_CATEGORY_DISPLAY("Image Update Bump");
-                    gBumpImageList.updateImages();  // must be called before gTextureList version so that it's textures are thrown out first.
-                }
-
-                {
-                    LL_PROFILE_ZONE_NAMED_CATEGORY_DISPLAY("List");
-                    F32 max_image_decode_time = 0.050f*gFrameIntervalSeconds.value(); // 50 ms/second decode time
-                    max_image_decode_time = llclamp(max_image_decode_time, 0.002f, 0.005f ); // min 2ms/frame, max 5ms/frame)
-                    gTextureList.updateImages(max_image_decode_time);
-                }
-
-                {
-                    LL_PROFILE_ZONE_NAMED_CATEGORY_DISPLAY("GLTF Materials Cleanup");
-                    //remove dead gltf materials
-                    gGLTFMaterialList.flushMaterials();
-                }
-            }
-
-            {
-                LL_PROFILE_ZONE_NAMED_CATEGORY_DISPLAY("Update Geom");
-                gPipeline.prepareScene(0.05f * gFrameIntervalSeconds.value());
-                stop_glerror();
-            }
-        });
-
         // Render mirrors and associated hero probes before we render the rest of the scene.
         // This ensures the scene state in the hero probes are exactly the same as the rest of the scene before we render it.
         if (gPipeline.RenderMirrors && !gSnapshot)
@@ -867,6 +888,16 @@ bool display(bool rebuild, F32 zoom_factor, int subfield, bool for_snapshot)
             // </Vulkanstorm>
         }
 
+        // <Vulkanstorm> stage AT2-1: the physical atmosphere's block and tables follow this frame's sky (llatmosphereluts.h). The
+        // reflection probes, rendered after display(), reuse them; the hero probes (mirrors) rendered above, before this update, read
+        // the previous frame's
+        if (!gCubeSnapshot)
+        {
+            LL_PROFILE_ZONE_NAMED_CATEGORY_DISPLAY("Atmosphere Update");
+            gPipeline.updateAtmosphere();
+        }
+        // </Vulkanstorm>
+
         // *TODO: merge these two methods
         {
             LL_PROFILE_ZONE_NAMED_CATEGORY_DISPLAY("HUD Update");
@@ -874,6 +905,19 @@ bool display(bool rebuild, F32 zoom_factor, int subfield, bool for_snapshot)
             LLHUDObject::updateAll();
             stop_glerror();
         }
+
+        {
+            LL_PROFILE_ZONE_NAMED_CATEGORY_DISPLAY("Update Geom");
+            const F32 max_geom_update_time = 0.005f*10.f*gFrameIntervalSeconds.value(); // 50 ms/second update time
+            gPipeline.createObjects(max_geom_update_time);
+            gPipeline.processPartitionQ();
+            gPipeline.updateGeom(max_geom_update_time);
+            stop_glerror();
+        }
+
+        gPipeline.updateGL();
+
+        stop_glerror();
 
         LLAppViewer::instance()->pingMainloopTimeout("Display:Cull");
 
@@ -948,6 +992,42 @@ bool display(bool rebuild, F32 zoom_factor, int subfield, bool for_snapshot)
                 LLGLState::checkStates();
             }
             glClear(GL_DEPTH_BUFFER_BIT);
+        }
+
+        //////////////////////////////////////
+        //
+        // Update images, using the image stats generated during object update/culling
+        //
+        // Can put objects onto the retextured list.
+        //
+        // Doing this here gives hardware occlusion queries extra time to complete
+        LLAppViewer::instance()->pingMainloopTimeout("Display:UpdateImages");
+
+        {
+            LL_PROFILE_ZONE_NAMED("Update Images");
+
+            {
+                LL_PROFILE_ZONE_NAMED_CATEGORY_DISPLAY("Class");
+                LLViewerTexture::updateClass();
+            }
+
+            {
+                LL_PROFILE_ZONE_NAMED_CATEGORY_DISPLAY("Image Update Bump");
+                gBumpImageList.updateImages();  // must be called before gTextureList version so that it's textures are thrown out first.
+            }
+
+            {
+                LL_PROFILE_ZONE_NAMED_CATEGORY_DISPLAY("List");
+                F32 max_image_decode_time = 0.050f*gFrameIntervalSeconds.value(); // 50 ms/second decode time
+                max_image_decode_time = llclamp(max_image_decode_time, 0.002f, 0.005f ); // min 2ms/frame, max 5ms/frame)
+                gTextureList.updateImages(max_image_decode_time);
+            }
+
+            {
+                LL_PROFILE_ZONE_NAMED_CATEGORY_DISPLAY("GLTF Materials Cleanup");
+                //remove dead gltf materials
+                gGLTFMaterialList.flushMaterials();
+            }
         }
 
         LLGLState::checkStates();
@@ -1048,12 +1128,77 @@ bool display(bool rebuild, F32 zoom_factor, int subfield, bool for_snapshot)
 
         stop_glerror();
 
-        static LLCachedControl<bool> depth_prepass(gSavedSettings, "RenderDepthPrePass", false);
-        const bool finished = LLAppViewer::instance()->logoutRequestSent() &&
-                              LLAppViewer::instance()->hasSavedFinalSnapshot();
-        rendered = !finished && !gRestoreGL;
-        draw_world({gSnapshot ? llframe::View::Snapshot : llframe::View::Display,
-                    bool(gUseWireframe), rendered, depth_prepass(), LLPipeline::sRenderDeferred});
+        gGL.setColorMask(true, true);
+
+        gPipeline.mRT->deferredScreen.bindTarget();
+        if (gUseWireframe)
+        {
+            constexpr F32 g = 0.5f;
+            glClearColor(g, g, g, 1.f);
+        }
+        else
+        {
+            glClearColor(1, 0, 1, 1);
+        }
+        gPipeline.mRT->deferredScreen.clear();
+
+        gGL.setColorMask(true, false);
+
+        LLAppViewer::instance()->pingMainloopTimeout("Display:RenderGeom");
+
+        if (!(LLAppViewer::instance()->logoutRequestSent() && LLAppViewer::instance()->hasSavedFinalSnapshot())
+                && !gRestoreGL)
+        {
+            LL_PROFILE_ZONE_NAMED_CATEGORY_DISPLAY("display - 5")
+            LLViewerCamera::sCurCameraID = LLViewerCamera::CAMERA_WORLD;
+
+            static LLCachedControl<bool> render_depth_pre_pass(gSavedSettings, "RenderDepthPrePass", false);
+            if (render_depth_pre_pass)
+            {
+                gGL.setColorMask(false, false);
+
+                constexpr U32 types[] = {
+                    LLRenderPass::PASS_SIMPLE,
+                    LLRenderPass::PASS_FULLBRIGHT,
+                    LLRenderPass::PASS_SHINY
+                };
+
+                U32 num_types = LL_ARRAY_SIZE(types);
+                gOcclusionProgram.bind();
+                for (U32 i = 0; i < num_types; i++)
+                {
+                    gPipeline.renderObjects(types[i], LLVertexBuffer::MAP_VERTEX, false);
+                }
+
+                gOcclusionProgram.unbind();
+
+            }
+
+            gGL.setColorMask(true, true);
+            gPipeline.renderGeomDeferred(*LLViewerCamera::getInstance(), true);
+        }
+
+        {
+            LL_PROFILE_ZONE_NAMED_CATEGORY_DISPLAY("Texture Unbind");
+            for (S32 i = 0; i < gGLManager.mNumTextureImageUnits; i++)
+            { //dummy cleanup of any currently bound textures
+                if (gGL.getTexUnit(i)->getCurrType() != LLTexUnit::TT_NONE)
+                {
+                    gGL.getTexUnit(i)->unbind(gGL.getTexUnit(i)->getCurrType());
+                    gGL.getTexUnit(i)->disable();
+                }
+            }
+        }
+
+        LLAppViewer::instance()->pingMainloopTimeout("Display:RenderFlush");
+
+        LLRenderTarget &rt = (gPipeline.sRenderDeferred ? gPipeline.mRT->deferredScreen : gPipeline.mRT->screen);
+        rt.flush();
+
+        if (LLPipeline::sRenderDeferred)
+        {
+            gPipeline.renderDeferredLighting();
+        }
 
         LLPipeline::sUnderWaterRender = false;
 
@@ -1065,7 +1210,6 @@ bool display(bool rebuild, F32 zoom_factor, int subfield, bool for_snapshot)
         LLAppViewer::instance()->pingMainloopTimeout("Display:RenderUI");
         if (!for_snapshot)
         {
-            if (!gSnapshot && rendered) LLTeleportController::instance().noteDestinationFrameRendered();
             render_ui();
             swap();
         }
@@ -1074,7 +1218,6 @@ bool display(bool rebuild, F32 zoom_factor, int subfield, bool for_snapshot)
         LLSpatialGroup::sNoDelete = false;
 
         gPipeline.clearReferences();
-        }
     }
 
     LLAppViewer::instance()->pingMainloopTimeout("Display:FrameStats");
@@ -1106,7 +1249,6 @@ bool display(bool rebuild, F32 zoom_factor, int subfield, bool for_snapshot)
             LL_INFOS() << "(also dumped to " << std::quoted(report_name) << ")" << LL_ENDL;
         }
     }
-    return rendered;
 }
 
 void getProfileStatsContext(boost::json::object& stats)
@@ -1257,7 +1399,26 @@ void display_cube_face()
 
     LLPipeline::sUnderWaterRender = LLViewerCamera::getInstance()->cameraUnderWater();
 
-    draw_world({llframe::View::Probe, bool(gUseWireframe), true, false, true});
+    gGL.setColorMask(true, true);
+
+    gPipeline.mRT->deferredScreen.bindTarget();
+    if (gUseWireframe)
+    {
+        glClearColor(0.5f, 0.5f, 0.5f, 1.f);
+    }
+    else
+    {
+        glClearColor(1.f, 0.f, 1.f, 1.f);
+    }
+    gPipeline.mRT->deferredScreen.clear();
+
+    LLViewerCamera::sCurCameraID = LLViewerCamera::CAMERA_WORLD;
+
+    gPipeline.renderGeomDeferred(*LLViewerCamera::getInstance());
+
+    gPipeline.mRT->deferredScreen.flush();
+
+    gPipeline.renderDeferredLighting();
 
     LLPipeline::sUnderWaterRender = false;
 
@@ -1585,8 +1746,9 @@ void swap()
     LLPerfStats::RecordSceneTime T ( LLPerfStats::StatType_t::RENDER_SWAP ); // render time capture - Swap buffer time - can signify excessive data transfer to/from GPU
     LL_PROFILE_ZONE_NAMED_CATEGORY_DISPLAY("Swap");
     LL_PROFILE_GPU_ZONE("swap");
-    if (gDisplaySwapBuffers && llgeometry::prepareSwap())
+    if (gDisplaySwapBuffers)
     {
+        LLSkinPaletteSSBO::endFrame(); // <Vulkanstorm/> Stage 2a: fence skin SSBO slice & advance ring
         gViewerWindow->getWindow()->swapBuffers();
         LLVertexBuffer::topUpNamePool(); // <Vulkanstorm/> refill buffer names between frames, not inside one
     }
