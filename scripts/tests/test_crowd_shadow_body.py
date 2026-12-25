@@ -49,6 +49,15 @@ int main()
     largestFirst(pieces);
     const int expected[] = { 3, 5, 1, 4, 2 };
     for (int i = 0; i < 5; ++i) assert(pieces[i].name == expected[i]);
+    // each wearer is listed again within 32 frames and then every 32, and 64 wearers never more than two in a frame
+    int listed[96] = {};
+    for (unsigned wearer = 0; wearer < 64; ++wearer)
+    {
+        unsigned frame = 7, next = nextPlan(frame, wearer);
+        assert(next > frame && next <= frame + 32);
+        for (; next < 96; next = nextPlan(next, wearer)) { ++listed[next]; assert(nextPlan(next, wearer) == next + 32); }
+    }
+    assert(*std::max_element(listed, listed + 96) == 2);
 }
 """
 

@@ -95,6 +95,14 @@ inline float wornSize(const std::array<float,3>& box,const std::array<float,3>& 
     return size>0.f && size<1.e12f ? size : 0.f;
 }
 
+// The next frame on which a wearer's pieces are listed again: every
+// planFrames, on a frame of its own, so a crowd's lists are spread out.
+constexpr unsigned planFrames=32;
+inline unsigned nextPlan(unsigned frame,unsigned wearer)
+{
+    return frame+planFrames-(frame+wearer)%planFrames;
+}
+
 // Largest first, equal sizes in the order of attachment.
 template<class Piece>
 void largestFirst(std::vector<Piece>& pieces)

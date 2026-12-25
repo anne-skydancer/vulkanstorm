@@ -4,6 +4,7 @@
 #ifndef LLPROXY_GEOMETRY_FIXTURE
 #include "llproxyperson.h"
 #include "llcontrolavatar.h"
+#include "llviewerobjectlist.h"
 #include "llviewerjointattachment.h"
 #include "lltextureentry.h"
 #include "llgltfmaterial.h"
@@ -195,6 +196,14 @@ class Geometry
     // Another avatar's worn meshes. Filled and emptied within one append().
     struct Piece { LLVOVolume* object; const LLViewerObject* root; float size; U32 order; };
     std::vector<Piece> worn;
+    // The faces of another avatar that cast, the largest piece first. Going
+    // through a whole outfit costs far more than posing what casts, so that
+    // is done every planFrames. Between, a piece that went away or is hidden
+    // stops at once, and a new one waits for the next list. Ids, not
+    // references: this never keeps an object alive.
+    struct Planned { LLUUID object; U32 faces; };
+    struct Plan { std::vector<Planned> pieces; U32 due=0, used=0; bool listed=false; };
+    std::map<LLUUID,Plan> plans;
     // The largest box seen of each worn mesh. A lower LOD can have a smaller
     // one, and the order of the pieces must not follow the camera.
     std::map<LLUUID,std::array<Point,2>> boxes;
@@ -266,21 +275,23 @@ class Geometry
         return transforms[j].getF32ptr();
     }
 
-    void volume(LLVOAvatar& avatar,LLViewerObject* obj,const LLViewerObject* root)
+    // Takes the given faces. Returns those that cast or only wait for their
+    // data: not the hidden ones, nor those the wearer has no room for.
+    U32 volume(LLVOAvatar& avatar,LLViewerObject* obj,const LLViewerObject* root,U32 wanted=~0u)
     {
         ++visited;
         auto* v=dynamic_cast<LLVOVolume*>(obj);
         if (!v || v->isDead() || v->isHUDAttachment() || v->mGLTFAsset ||
             v->isFlexibleFast() || v->isNoLOD() || !v->isMesh() ||
             (avatar.isControlAvatar() ? !v->isAnimatedObject() || v->getControlAvatar()!=&avatar :
-             !wornLampPart<LLViewerObject>(v,root))) return;
+             !wornLampPart<LLViewerObject>(v,root))) return 0;
         const auto* d=v->mDrawable.get();
         const auto* mesh=v->getVolume();
         const auto* binding=v->getSkinInfo();
         if (!d || d->isDead() || d->isNew() || !mesh || !mesh->isMeshAssetLoaded() ||
             d->isState(LLDrawable::INVISIBLE | LLDrawable::FORCE_INVISIBLE) ||
             bool(d->isState(LLDrawable::RIGGED))!=bool(binding) ||
-            (!binding && !v->isSkinInfoUnavaliable())) { ++stats.skipped; return; }
+            (!binding && !v->isSkinInfoUnavaliable())) { ++stats.skipped; return wanted; }
         const LLVOAvatar::MatrixPaletteCache* palette=nullptr;
         const size_t sourceJoints=binding ? binding->mJointNames.size() : 1;
         size_t joints=1;
@@ -288,10 +299,10 @@ class Geometry
         if (binding)
         {
             if (stable && binding->mMeshID!=mesh->getParams().getSculptID())
-            { ++stats.skipped; return; }
+            { ++stats.skipped; return wanted; }
             joints=std::min(sourceJoints,transforms.size());
             if (own && (!joints || binding->mInvBindMatrix.size()<joints))
-            { ++stats.skipped; return; }
+            { ++stats.skipped; return wanted; }
             const auto& current=avatar.mMatrixPaletteCache;
             auto it=current.find(binding->mHash);
             if (it!=current.end() && it->second.mFrame==gFrameCount &&
@@ -301,16 +312,20 @@ class Geometry
         else
         {
             rigid.clear();
-            if (!llproxymesh::mesh_source::rigidTransform(*v,*d,rigid)) { ++stats.skipped; return; }
+            if (!llproxymesh::mesh_source::rigidTransform(*v,*d,rigid)) { ++stats.skipped; return wanted; }
         }
         const S32 count=mesh->getNumVolumeFaces();
-        if (count<=0 || count>d->getNumFaces() || count>v->getNumTEs()) { ++stats.skipped; return; }
+        if (count<=0 || count>d->getNumFaces() || count>v->getNumTEs()) { ++stats.skipped; return wanted; }
+        U32 taken=0;
         for (S32 i=0;i<count && (wearer || patches<patchLimit);++i)
         {
+            const U32 bit=i<32 ? 1u<<i : 0u;
+            if (bit && !(wanted&bit)) continue;
             const auto* face=d->getFace(i);
             const auto* te=v->getTE(U8(i));
             if (!face || !te || face->getTEOffset()!=i) { ++stats.skipped; continue; }
             if (!faceVisible(*te)) continue;
+            taken|=bit;
             const auto& f=mesh->getVolumeFace(i);
             if (f.mNumVertices<1 || f.mNumVertices>65536 || f.mNumVertices>f.mNumAllocatedVertices ||
                 f.mNumIndices<3 || f.mNumIndices>393216 || !f.mIndices || !f.mPositions ||
@@ -354,13 +369,14 @@ class Geometry
                     return false;
                 return skin(f.mPositions[j].getF32ptr(),input,matrix,out);
             };
-            if (patches>=patchLimit) { ++stats.skipped; continue; }
+            if (patches>=patchLimit) { taken&=~bit; ++stats.skipped; continue; }
             const auto* part=select(*mesh,i,f);
             if (!part || patches+part->patches>patchLimit ||
                 !part->emit(positions,indices,pose)) { ++stats.skipped; continue; }
             patches+=part->patches;
             ++stats.parts;
         }
+        return taken;
     }
 
     void linkset(LLVOAvatar& avatar,LLViewerObject* root)
@@ -379,10 +395,11 @@ class Geometry
         auto* v=dynamic_cast<LLVOVolume*>(object);
         if (!v || worn.size()>=1024 || !v->isMesh() || !wornLampPart<LLViewerObject>(v,root)) return;
         const auto* mesh=v->getVolume();
-        if (!mesh || !mesh->isMeshAssetLoaded()) return;
+        if (!mesh) return;
+        const bool loaded=mesh->isMeshAssetLoaded(); // one that is not has a place, and casts when it is
         auto& [lo,hi]=boxes[mesh->getParams().getSculptID()];
         bool visible=false;
-        const S32 count=std::min<S32>(mesh->getNumVolumeFaces(),v->getNumTEs());
+        const S32 count=loaded ? std::min<S32>(mesh->getNumVolumeFaces(),v->getNumTEs()) : 0;
         for (S32 i=0;i<count;++i)
         {
             const auto& f=mesh->getVolumeFace(i);
@@ -395,20 +412,62 @@ class Geometry
                 hi[k]=std::max(hi[k],f.mExtents[1][k]);
             }
         }
-        if (!visible) return;
-        Point axes;
+        if (loaded && !visible) return;
+        Point axes{};
         if (const auto* binding=v->getSkinInfo())
         {
-            // Without its joints the mesh cannot be posed, nor cast.
-            if (binding->mInvBindMatrix.empty() || !binding->mJointNumsInitialized || binding->mJointNums.empty()) return;
-            auto* joint=avatar.getJoint(S32(binding->mJointNums[0]));
-            if (!joint) return;
-            LLMatrix4a bind;
-            matMulUnsafe(binding->mBindShapeMatrix,binding->mInvBindMatrix[0],bind);
-            axes=bindAxes(bind.getF32ptr(),joint->getScale().mV);
+            // Without its joints the mesh cannot be posed yet: it comes last.
+            auto* joint=binding->mInvBindMatrix.empty() || !binding->mJointNumsInitialized || binding->mJointNums.empty() ?
+                nullptr : avatar.getJoint(S32(binding->mJointNums[0]));
+            if (joint)
+            {
+                LLMatrix4a bind;
+                matMulUnsafe(binding->mBindShapeMatrix,binding->mInvBindMatrix[0],bind);
+                axes=bindAxes(bind.getF32ptr(),joint->getScale().mV);
+            }
         }
         else std::copy_n(v->getScale().mV,3,axes.begin());
         worn.push_back({v,root,wornSize({hi[0]-lo[0],hi[1]-lo[1],hi[2]-lo[2]},axes),U32(worn.size())});
+    }
+
+    // Another avatar's worn meshes. The body and the large garments come
+    // first, whatever point they are worn on, for each has a small budget.
+    void outfit(LLVOAvatar& avatar)
+    {
+        crowd.nextWearer();
+        auto& plan=plans[avatar.getID()];
+        plan.used=frame;
+        if (plan.listed && frame<plan.due)
+        {
+            for (const auto& piece:plan.pieces)
+            {
+                auto* object=gObjectList.findObject(piece.object);
+                if (object && !object->isDead() && object->getAvatar()==&avatar)
+                    volume(avatar,object,object->getRootEdit(),piece.faces);
+            }
+            return;
+        }
+        plan.listed=true;
+        plan.due=nextPlan(frame,avatar.getID().mData[UUID_BYTES-1]);
+        plan.pieces.clear();
+        for (const auto& entry:avatar.mAttachmentPoints)
+        {
+            const auto* point=entry.second;
+            if (!point || point->getIsHUDAttachment()) continue;
+            for (const auto& root:point->mAttachedObjects)
+            {
+                if (!root || root->isDead()) continue;
+                gather(avatar,root.get(),root.get());
+                for (const auto& child:root->getChildren()) gather(avatar,child.get(),root.get());
+            }
+        }
+        largestFirst(worn);
+        for (const auto& piece:worn)
+        {
+            if (full()) { ++stats.deferred; break; }
+            if (const U32 faces=volume(avatar,piece.object,piece.root)) plan.pieces.push_back({piece.object->getID(),faces});
+        }
+        worn.clear();
     }
 
     bool fallback(LLVOAvatar& avatar)
@@ -452,6 +511,7 @@ public:
         positions.clear();
         indices.clear();
         if (boxes.size()>=cacheLimit) boxes.clear();
+        if (!(frame%64u)) std::erase_if(plans,[&](const auto& pair){ return frame-pair.second.used>64; });
         if (cache.size()>=cacheLimit-buildLimit)
             std::erase_if(cache,[&](const auto& pair){ return frame-pair.second.age>2; });
     }
@@ -459,6 +519,7 @@ public:
     {
         cache.clear();
         boxes.clear();
+        plans.clear();
         classic.clear();
         fitted.clear();
         crowd.clear();
@@ -500,34 +561,18 @@ public:
                 const auto sections=missing.sections();
                 if (sections.indices() && appendPerson(avatar,positions,indices,sections)) ++stats.bodies;
                 else if (missing.whole()) fallback(avatar);
-                for (const auto& entry:avatar.mAttachmentPoints)
+                if (!own) outfit(avatar);
+                else for (const auto& entry:avatar.mAttachmentPoints)
                 {
                     const auto* point=entry.second;
                     if (!point || point->getIsHUDAttachment()) continue;
                     for (const auto& root:point->mAttachedObjects)
                     {
-                        if (!root || root->isDead()) continue;
-                        if (own)
-                        {
-                            if (full()) break;
-                            linkset(avatar,root.get());
-                            continue;
-                        }
-                        gather(avatar,root.get(),root.get());
-                        for (const auto& child:root->getChildren()) gather(avatar,child.get(),root.get());
+                        if (full()) break;
+                        linkset(avatar,root.get());
                     }
-                    if (own && full()) { ++stats.deferred; break; }
-                }
-                // Others have a small budget each: the body and the large
-                // garments come first, whatever point they are worn on.
-                crowd.nextWearer();
-                largestFirst(worn);
-                for (const auto& piece:worn)
-                {
                     if (full()) { ++stats.deferred; break; }
-                    volume(avatar,piece.object,piece.root);
                 }
-                worn.clear();
             }
         }
         else if (body.whole()) fallback(avatar);
