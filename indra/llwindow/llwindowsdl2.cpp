@@ -993,10 +993,21 @@ void LLWindowSDL::destroyContext()
     // Clean up remaining GL state before blowing away window
     LL_INFOS() << "shutdownGL begins" << LL_ENDL;
     gGLManager.shutdownGL();
+    // <Vulkanstorm> release the context and the window before the display they belong to: SDL_QuitSubSystem closes the
+    // display with a live context otherwise, and Mesa (D3D12 driver) then loops forever in XCloseDisplay
+    if (mContext)
+    {
+        SDL_GL_DeleteContext(mContext);
+        mContext = {};
+    }
+    if (mWindow)
+    {
+        SDL_DestroyWindow(mWindow);
+        mWindow = NULL;
+    }
+    // </Vulkanstorm>
     LL_INFOS() << "SDL_QuitSS/VID begins" << LL_ENDL;
     SDL_QuitSubSystem(SDL_INIT_VIDEO);  // *FIX: this might be risky...
-
-    mWindow = NULL;
 }
 
 LLWindowSDL::~LLWindowSDL()
