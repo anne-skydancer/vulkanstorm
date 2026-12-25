@@ -701,6 +701,12 @@ void LLMediaCtrl::navigateToLocalPage( const std::string& subdir, const std::str
     }
     if (ensureMediaSourceExists())
     {
+        // <Vulkanstorm> the browser reads a bare path that starts with '/' (Linux) as a web address
+        if (expanded_filename.front() == '/')
+        {
+            expanded_filename.insert(0, "file://");
+        }
+        // </Vulkanstorm>
         mCurrentNavUrl = expanded_filename;
         mMediaSource->setSize(mTextureWidth, mTextureHeight);
         mMediaSource->navigateTo(expanded_filename, HTTP_CONTENT_TEXT_HTML, false);
