@@ -87,7 +87,7 @@ runs:
 
     - uses: actions/setup-python@v7
       with:
-        python-version: "3.11"
+        python-version: "3.15"
     # The Linux build compiles with the runner's own compiler against the Ubuntu 24.04
     # sysroot (scripts/ci/linux-sysroot/): the host holds the compiler and the build tools,
     # no -dev package of the viewer's system libraries.
