@@ -39,7 +39,10 @@ class LLViewerJointMesh;
 //-----------------------------------------------------------------------------
 // class LLViewerJoint
 //-----------------------------------------------------------------------------
-class LLViewerJoint :
+// alignas(16): the virtual LLJoint base already makes this type 16-byte aligned, but as the second base of
+// LLViewerJointMesh it was laid out at offset 104. GCC 14 (-O2) stores its two vtable pointers there with an aligned
+// instruction, so destroying any avatar crashed the Linux viewer. This puts the base at a multiple of 16.
+class alignas(16) LLViewerJoint :
     public virtual LLAvatarJoint
 {
 public:
