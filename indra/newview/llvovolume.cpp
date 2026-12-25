@@ -1549,6 +1549,16 @@ void LLVOVolume::notifySkinInfoLoaded(const LLMeshSkinInfo* skin)
     notifyMeshLoaded();
 }
 
+// a given-up skin is asked for once more (LLMeshRepository::retryGivenUp)
+void LLVOVolume::retrySkinInfo()
+{
+    mSkinInfoUnavaliable = false;
+    if (const LLMeshSkinInfo* skin = gMeshRepo.getSkinInfo(getVolume()->getParams().getSculptID(), this))
+    {
+        notifySkinInfoLoaded(skin);
+    }
+}
+
 void LLVOVolume::notifySkinInfoUnavailable()
 {
     mSkinInfoUnavaliable = true;
@@ -1931,10 +1941,18 @@ bool LLVOVolume::updateLOD()
 
     LL_PROFILE_ZONE_SCOPED_CATEGORY_VOLUME;
 
+    const S32 old_lod = mLOD;
     bool lod_changed = calcLOD();
 
     if (lod_changed)
     {
+        if (mLOD > old_lod && isAttachment() && isMesh())
+        {
+            // the user came closer to the wearer, also by wheel or keys without a focus click: ask again for what
+            // was given up (owner, 2026-12-25)
+            gMeshRepo.retryGivenUp(this);
+        }
+
         gPipeline.markRebuild(mDrawable, LLDrawable::REBUILD_VOLUME);
         mLODChanged = true;
     }
@@ -4786,8 +4804,9 @@ U32 LLVOVolume::getLODTriangleCount(S32 lod)
     else if (isMesh())
     {
         LLVolume* ref = LLPrimitive::getVolumeManager()->refVolume(volume->getParams(), lod);
-        // this is polled: a mesh whose header ask was given up is not asked for again by it
+        // this is polled: a mesh that was given up is not asked for again by it
         if ((!ref->isMeshAssetLoaded() || ref->getNumVolumeFaces() == 0)
+            && !ref->isMeshAssetUnavaliable()
             && !gMeshRepo.headerGaveUp(volume->getParams().getSculptID()))
         {
             gMeshRepo.loadMesh(this, volume->getParams(), lod);

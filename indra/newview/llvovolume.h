@@ -398,6 +398,7 @@ public:
     void notifyMeshLoaded();
     void notifySkinInfoLoaded(const LLMeshSkinInfo* skin);
     void notifySkinInfoUnavailable();
+    void retrySkinInfo();
 
     // Returns 'true' iff the media data for this object is in flight
     bool isMediaDataBeingFetched() const;

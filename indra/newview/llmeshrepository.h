@@ -195,6 +195,7 @@ public:
 
     RequestStats() :mRetries(0) {};
 
+    // one more failure: waits by the rule of llmeshretry.h
     void updateTime();
     // not before this many seconds from now (isDelayed() is true until then), without counting a retry
     void delayFor(F32 seconds);
@@ -202,16 +203,9 @@ public:
     bool isDelayed() const;
     U32 getRetries() { return mRetries; }
 
-    // A request that was issued and then failed over HTTP with a transient failure (see
-    // LLMeshHandlerBase::retryStats) may be queued again a couple of times only.  llcorehttp retries only the
-    // statuses HttpStatus::isRetryable lists (5xx, 499, transport errors) before the failure gets here; the
-    // other transient answers (403, 408, 425, 429) were not retried by it.
-    bool canRetryAfterHttpFailure() const;
-    void countHttpFailure() { ++mHttpFailures; }
-
 private:
     U32 mRetries;
-    U32 mHttpFailures = 0;
+    F64 mFirstFailureAt = 0.0; // LLTimer::getTotalSeconds of the first updateTime()
     LLFrameTimer mTimer;
 };
 
@@ -580,15 +574,16 @@ public:
     typedef std::unordered_map<LLUUID, std::array<S32, LLModel::NUM_LODS> > pending_lod_map;
     pending_lod_map mPendingLOD;
 
-    // The failed header asks of a mesh (index 0: the header a LOD wish waits for, 1: the header a physics shape or
-    // decomposition waits for): the consecutive failures so far, and whether the ask was given up (see
-    // LLMeshRetry).  Erased when the header arrives.  Guarded by mPendingMutex.
-    struct HeaderFailures
-    {
-        U32 mCount[2] = { 0, 0 };
-        bool mGaveUp[2] = { false, false };
-    };
-    std::unordered_map<LLUUID, HeaderFailures> mHeaderFailures;
+    // What of a mesh was given up after transient failures (the LLMeshRetry::GAVE_UP_* bits), so that a trigger
+    // may ask again (LLMeshRepository::retryGivenUp).  Final failures are not in it.  The header bits are cleared
+    // when the header arrives.  Guarded by mPendingMutex.
+    std::unordered_map<LLUUID, U8> mGaveUp;
+
+    // Requests in mSkinRequests, mLODReqQ and mHeaderReqQ that wait out a back-off (or for a header): not counted
+    // against the high water.  Written by the repo thread, read by the main thread.
+    std::atomic<S32> mWaitingSkins{0};
+    std::atomic<S32> mWaitingLODs{0};
+    std::atomic<S32> mWaitingHeaders{0};
 
     // Meshes whose header a physics shape or decomposition request waits for, with a header request of its own on
     // its way (no LOD wish is attached to it).  Guarded by mPendingMutex.
@@ -605,9 +600,14 @@ public:
     };
     std::deque<FailedAsk> mFailedAskQ;
 
-    // Consecutive failed asks per mesh, [0] decompositions and [1] physics shapes; erased on success.  Guarded by
-    // mLoadedMutex.
-    std::unordered_map<LLUUID, U32> mAskFailures[2];
+    // Consecutive failed asks per mesh and the time of the first of them, [0] decompositions and [1] physics shapes;
+    // erased on success.  Guarded by mLoadedMutex.
+    struct AskFailures
+    {
+        U32 mCount = 0;
+        F64 mFirstAt = 0.0;
+    };
+    std::unordered_map<LLUUID, AskFailures> mAskFailures[2];
 
     // map of mesh ID to skin info (mirrors LLMeshRepository::mSkinMap)
     /// NOTE: LLMeshRepository::mSkinMap is accessed very frequently, so maintain a copy here to avoid mutex overhead
@@ -669,10 +669,18 @@ public:
     bool hasCapabilities() const;
     // Thread: repo.  A header request failed.  permanent: the sim said there is no (usable) header; it is
     // remembered as a 404 header so nothing asks again, and everything waiting for the mesh (LODs and skin) is
-    // released as unavailable.  Otherwise the header is asked again, up to LLMeshRetry::MAX_REASKS times about
-    // 5 s apart, with the waiting LODs parked; after that it gives up with one warning and releases them.
+    // released as unavailable.  Otherwise the header is asked again by the rule of llmeshretry.h (owner,
+    // 2026-12-25; stats are the retry state of the failed request), with the waiting LODs parked; after that it
+    // gives up with one warning and releases them.
     // physics_only: the request was a requestPhysicsHeader one; nothing but its own wait is touched.
-    void headerFailed(const LLVolumeParams& mesh_params, bool permanent, bool physics_only = false);
+    void headerFailed(const LLVolumeParams& mesh_params, bool permanent, const RequestStats& stats,
+                      bool physics_only = false);
+    // Thread: any but main.  A LOD or skin request ended for good (what: an LLMeshRetry::GAVE_UP_* bit).  transient:
+    // recorded, so that a trigger may ask again; otherwise the record is dropped.
+    void noteLoadFailure(const LLUUID& mesh_id, U8 what, bool transient);
+    // Thread: main.  The record of the mesh (0: nothing was given up); its header bit is cleared, so that a new
+    // header ask is not taken for given up.
+    U8 restartGivenUp(const LLUUID& mesh_id);
     // Thread: repo.  Make sure a header request is on its way for a physics shape or decomposition request, without
     // any LOD wish (a LOD request makes its own, with its own parameters; at most one 4 KB GET is asked twice).
     // true: the header is on its way (wait); false: the ask was given up (see headerFailed).
@@ -680,8 +688,8 @@ public:
     // Thread: any.  true once the header ask of a LOD wish was given up for the mesh (until a new demand).
     bool headerGaveUp(const LLUUID& mesh_id) const;
     // Thread: any.  A physics shape (physics = true) or decomposition request ended without its data.  Unless
-    // final, a transient failure: the loading mark is cleared by the main thread (notifyLoadedMeshes) about 5 s
-    // later, so the next ask starts over, up to LLMeshRetry::MAX_REASKS times.  Then, and at once for a final
+    // final, a transient failure: the loading mark is cleared by the main thread (notifyLoadedMeshes) after the wait
+    // of llmeshretry.h (owner, 2026-12-25), so the next ask starts over.  After its last re-ask, and at once for a final
     // failure (an answer that will not change, a parse failure), it gives up for the session with one warning:
     // the mark stays, so nothing asks again.
     void askFailed(const LLUUID& mesh_id, bool physics, bool final = false);
@@ -986,6 +994,8 @@ public:
     void unregisterSkinInfo(const LLUUID& mesh_id, LLVOVolume* vobj);
     //mesh management functions
     S32 loadMesh(LLVOVolume* volume, const LLVolumeParams& mesh_params, S32 new_lod = 0, S32 last_lod = -1);
+    // a worn mesh given up after transient failures is asked for once more (see the definition for the triggers)
+    void retryGivenUp(LLVOVolume* vobj);
 
     void notifyLoadedMeshes();
     void notifyMeshLoaded(const LLVolumeParams& mesh_params, LLVolume* volume, S32 lod);

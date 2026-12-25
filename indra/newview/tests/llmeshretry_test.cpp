@@ -3,13 +3,15 @@
 //
 // Standalone checks of llmeshretry.h (no viewer libraries):
 //   g++ -std=c++20 -Wall -Wextra -Werror -I indra/newview indra/newview/tests/llmeshretry_test.cpp
-// The status classifiers of the mesh repository (final answer, transient answer) and the retry rule (3 asks
-// after the first, 5 s apart with 20 % jitter).  Transport errors are transient through
+// The status classifiers of the mesh repository (final answer, transient answer) and the retry rule (8 asks
+// after the first, the wait doubling from 0.5 s with 20 % jitter, none after 127.5 s) and the record of what was
+// given up.  Transport errors are transient through
 // HttpStatus::isRetryable(), which this standalone test does not link; the classifiers here cover HTTP codes.
 
 #include "llmeshretry.h"
 
 #include <cstdio>
+#include <initializer_list>
 
 namespace
 {
@@ -22,6 +24,11 @@ namespace
             std::printf("FAIL %s\n", what);
             ++failures;
         }
+    }
+
+    bool near(double a, double b)
+    {
+        return a > b - 1e-9 && a < b + 1e-9;
     }
 
     void check_code(int code)
@@ -63,15 +70,56 @@ int main()
     check(LLMeshRetry::isTransientHttpCode(500) && LLMeshRetry::isTransientHttpCode(503)
           && LLMeshRetry::isTransientHttpCode(499), "500, 503 and 499 are transient");
 
-    // 3 asks after the first one: failures 1, 2, 3 are asked again, the 4th is given up
+    // 8 asks after the first one: failures 1 to 8 are asked again, the 9th is given up
     check(!LLMeshRetry::mayReask(0), "no failure, no ask");
-    check(LLMeshRetry::mayReask(1) && LLMeshRetry::mayReask(2) && LLMeshRetry::mayReask(3), "failures 1 to 3 ask again");
-    check(!LLMeshRetry::mayReask(4) && !LLMeshRetry::mayReask(100), "the 4th failure gives up");
+    for (unsigned n = 1; n <= 8; ++n)
+    {
+        check(LLMeshRetry::mayReask(n), "failures 1 to 8 ask again");
+    }
+    check(!LLMeshRetry::mayReask(9) && !LLMeshRetry::mayReask(100), "the 9th failure gives up");
 
-    // the wait: 5 s, plus or minus 20 %
-    check(LLMeshRetry::reaskDelay(0.5) > 4.999 && LLMeshRetry::reaskDelay(0.5) < 5.001, "middle of the jitter is 5 s");
-    check(LLMeshRetry::reaskDelay(0.0) > 3.999 && LLMeshRetry::reaskDelay(0.0) < 4.001, "low end is 4 s");
-    check(LLMeshRetry::reaskDelay(1.0) > 5.999 && LLMeshRetry::reaskDelay(1.0) < 6.001, "high end is 6 s");
+    // the wait: 0.5 s, 1 s, 2 s ... 64 s, 127.5 s in all
+    double total = 0.0;
+    double expected = 0.5;
+    for (unsigned n = 1; LLMeshRetry::mayReask(n); ++n)
+    {
+        check(near(LLMeshRetry::reaskDelay(n, 0.5), expected), "the wait doubles from 0.5 s");
+        total += LLMeshRetry::reaskDelay(n, 0.5);
+        expected *= 2.0;
+    }
+    check(near(total, 127.5), "127.5 s in all");
+    check(near(LLMeshRetry::reaskDelay(8, 0.5), 64.0), "the last re-ask waits 64 s");
+    check(near(LLMeshRetry::reaskDelay(1, 0.0), 0.4) && near(LLMeshRetry::reaskDelay(1, 1.0), 0.6), "+-20 % on the first");
+    check(near(LLMeshRetry::reaskDelay(8, 0.0), 51.2) && near(LLMeshRetry::reaskDelay(8, 1.0), 76.8), "+-20 % on the last");
+
+    // the limit by elapsed time: quick failures get all 8 re-asks even with every wait at its longest ...
+    for (const double unit : { 0.0, 0.5, 1.0 })
+    {
+        double elapsed = 0.0;
+        unsigned reasks = 0;
+        while (LLMeshRetry::mayReask(reasks + 1, elapsed))
+        {
+            ++reasks;
+            elapsed += LLMeshRetry::reaskDelay(reasks, unit);
+        }
+        check(reasks == 8, "the plain schedule is not cut short by the time limit");
+    }
+    // ... and stalled ones get no further ask once 127.5 s have passed
+    check(LLMeshRetry::mayReask(1, 0.0) && LLMeshRetry::mayReask(2, 127.4), "below the limit");
+    check(!LLMeshRetry::mayReask(2, 127.5) && !LLMeshRetry::mayReask(2, 1000.0), "the limit ends the chain");
+    check(!LLMeshRetry::mayReask(9, 1.0), "the count still ends the chain");
+
+    // the record of what was given up
+    using namespace LLMeshRetry;
+    check(!wantsNewAsk(0), "nothing given up, nothing to ask");
+    check(gaveUpLod(0) == 1 && gaveUpLod(3) == 8 && (GAVE_UP_LODS & GAVE_UP_SKIN) == 0, "the LOD bits are their own");
+    unsigned char record = noteGiveUp(0, gaveUpLod(2), true);
+    record = noteGiveUp(record, GAVE_UP_SKIN, true);
+    check(wantsNewAsk(record) && record == (gaveUpLod(2) | GAVE_UP_SKIN), "transient give-ups add up");
+    record = noteGiveUp(record, gaveUpLod(2), false);
+    check(record == GAVE_UP_SKIN, "a final failure forgets only its own request");
+    check(noteGiveUp(0, gaveUpLod(1), false) == 0, "a final failure is never asked again");
+    check(wantsNewAsk(GAVE_UP_HEADER) && !wantsNewAsk(GAVE_UP_PHYSICS_HEADER), "physics headers are no worn mesh");
 
     if (failures == 0)
     {

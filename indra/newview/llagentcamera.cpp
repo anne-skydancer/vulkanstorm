@@ -2878,6 +2878,25 @@ void LLAgentCamera::setFocusObject(LLViewerObject* object)
     mFocusObject = object;
 }
 
+// The camera was focused on an avatar or on something it wears: ask again for its meshes that were given up after
+// transient failures (owner, 2026-12-25).  Cheap when there are none.
+static void retry_given_up_meshes_of_wearer(LLViewerObject* object)
+{
+    if (!object || object->isDead())
+    {
+        return;
+    }
+    LLVOAvatar* avatar = object->asAvatar();
+    if (!avatar && object->isAttachment())
+    {
+        avatar = object->getAvatar();
+    }
+    if (avatar)
+    {
+        avatar->retryGivenUpMeshes();
+    }
+}
+
 // Focus on a point, but try to keep camera position stable.
 //-----------------------------------------------------------------------------
 // setFocusGlobal()
@@ -2982,6 +3001,8 @@ void LLAgentCamera::setFocusGlobal(const LLVector3d& focus, const LLUUID &object
         }
         updateFocusOffset();
     }
+
+    retry_given_up_meshes_of_wearer(mFocusObject);
 }
 
 // Used for avatar customization
@@ -3033,6 +3054,8 @@ void LLAgentCamera::setCameraPosAndFocusGlobal(const LLVector3d& camera_pos, con
     }
 
     updateFocusOffset();
+
+    retry_given_up_meshes_of_wearer(mFocusObject);
 }
 
 //-----------------------------------------------------------------------------

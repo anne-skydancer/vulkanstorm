@@ -5683,6 +5683,11 @@ void LLAgent::setTeleportState(ETeleportState state)
             if (previous_state != TELEPORT_NONE)    // NONE to NONE (login, region crossing) is no end of a teleport
             {
                 armSkippedArrival();
+                // meshes given up after transient failures are asked for again (owner, 2026-12-25)
+                for (LLCharacter* character : LLCharacter::sInstances)
+                {
+                    static_cast<LLVOAvatar*>(character)->retryGivenUpMeshes();
+                }
             }
             // <FS:Ansariel> FIRE-12004: Attachments getting lost on TP; always reset region crossing state after a finished TP
             if (isAgentAvatarValid())

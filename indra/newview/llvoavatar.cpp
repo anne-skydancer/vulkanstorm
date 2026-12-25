@@ -231,7 +231,7 @@ const U32 LLVOAvatar::VISUAL_COMPLEXITY_UNKNOWN = 0;
 const F64 HUD_OVERSIZED_TEXTURE_DATA_SIZE = 1024 * 1024;
 
 const F32 MAX_TEXTURE_WAIT_TIME_SEC = 60.f;
-const F32 MAX_ATTACHMENT_WAIT_TIME_SEC = 60;
+const F32 MAX_ATTACHMENT_WAIT_TIME_SEC = 120; // owner, 2026-12-25
 
 const S32 MIN_NONTUNED_AVS = 5;
 
@@ -8694,6 +8694,26 @@ LLViewerJointAttachment* LLVOAvatar::getTargetAttachmentPoint(LLViewerObject* vi
     return attachment;
 }
 
+// the object and its linked parts: ask again for meshes given up after transient failures
+static void retry_given_up_meshes(LLViewerObject* objectp)
+{
+    if (!objectp || objectp->isDead())
+    {
+        return;
+    }
+    if (objectp->getPCode() == LL_PCODE_VOLUME)
+    {
+        gMeshRepo.retryGivenUp(static_cast<LLVOVolume*>(objectp));
+    }
+    for (const LLPointer<LLViewerObject>& child : objectp->getChildren())
+    {
+        if (child && child->getPCode() == LL_PCODE_VOLUME)
+        {
+            gMeshRepo.retryGivenUp(static_cast<LLVOVolume*>(child.get()));
+        }
+    }
+}
+
 //-----------------------------------------------------------------------------
 // attachObject()
 //-----------------------------------------------------------------------------
@@ -8746,6 +8766,9 @@ const LLViewerJointAttachment *LLVOAvatar::attachObject(LLViewerObject *viewer_o
     }
 
     updateMeshVisibility();
+
+    // worn again: a mesh given up after transient failures is asked for again (owner, 2026-12-25)
+    retry_given_up_meshes(viewer_object);
 
     // <FS:minerjr> [FIRE-35735] Imposter/Impostor Avatar Exclusions
     // If either the main body of the avatar is animated, or there are any animated attachedments, then flag it as an Animesh.
@@ -9033,6 +9056,20 @@ bool LLVOAvatar::hasPendingAttachedMeshes()
         }
     }
     return false;
+}
+
+void LLVOAvatar::retryGivenUpMeshes()
+{
+    for (const auto& [id, attachment] : mAttachmentPoints)
+    {
+        if (attachment)
+        {
+            for (const auto& object : attachment->mAttachedObjects)
+            {
+                retry_given_up_meshes(object.get());
+            }
+        }
+    }
 }
 
 //-----------------------------------------------------------------------------

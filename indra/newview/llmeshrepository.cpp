@@ -276,7 +276,7 @@
 //     mUnavailableQ            mMutex        rw.repo.none [0], ro.main.none [5], rw.main.mLoadedMutex
 //     mLoadedQ                 mMutex        rw.repo.mLoadedMutex, ro.main.none [5], rw.main.mLoadedMutex
 //     mPendingLOD              mMutex        rw.repo.mPendingMutex, rw.any.mPendingMutex
-//     mHeaderFailures          mPendingMutex rw.repo.mPendingMutex, rw.any.mPendingMutex [6]
+//     mGaveUp                  mPendingMutex rw.repo.mPendingMutex, rw.any.mPendingMutex [6]
 //     mPhysicsHeaderWait       mPendingMutex rw.repo.mPendingMutex [6]
 //     mFailedAskQ              mLoadedMutex  rw.repo.mLoadedMutex, rw.main.mLoadedMutex (try-lock only, a busy
 //                                            mutex skips the pass) [7]
@@ -383,17 +383,10 @@ constexpr U32 LARGE_MESH_FETCH_THRESHOLD = 1U << 21;        // Size at which req
 constexpr long SMALL_MESH_XFER_TIMEOUT = 120L;              // Seconds to complete xfer, small mesh downloads
 constexpr long LARGE_MESH_XFER_TIMEOUT = 600L;              // Seconds to complete xfer, large downloads
 
-constexpr U32 DOWNLOAD_RETRY_LIMIT = 8;
-constexpr F32 DOWNLOAD_RETRY_DELAY = 0.5f; // seconds
-// Extra rounds for a request that was issued and failed over HTTP.  llcorehttp retries a retryable status itself
-// (5 times by default) before a failure reaches the handler, so every round here is up to 6 more attempts: two
-// rounds cover a service that recovers, without multiplying the traffic against one that does not.  Requests that
-// could not be issued (a full queue, no address) use the whole DOWNLOAD_RETRY_LIMIT: they have sent nothing.
-constexpr U32 HTTP_FAILURE_RETRY_LIMIT = 2;
-// The headers (not the LODs and skins, they have the rounds above) and the physics shapes and decompositions are
-// asked again by the rule in llmeshretry.h: after a transient failure 3 more times, about 5 s apart, then given up
-// with one warning in the log.
-
+// Every mesh request (header, LOD, skin, physics shape and decomposition) is retried by the one rule in
+// llmeshretry.h (owner, 2026-12-25): after a transient failure up to 8 more times, the wait doubling from 0.5 s to
+// 64 s, none once 127.5 s have passed since the first failure, then given up.  It is the only retry: the mesh GETs
+// tell llcorehttp not to retry (see LLMeshRepoThread's HTTP options), so a round is one attempt.
 // A random number in [0, 1] for the wait jitter, from any thread
 static double mesh_retry_jitter_unit()
 {
@@ -574,11 +567,12 @@ void get_vertex_buffer_from_mesh(LLCDMeshData& mesh, LLModel::PhysicsMesh& res, 
 
 void RequestStats::updateTime()
 {
-    U32 modifier = 1 << mRetries; // before ++
+    if (mRetries == 0)
+    {
+        mFirstFailureAt = LLTimer::getTotalSeconds();
+    }
     mRetries++;
-    mTimer.reset();
-    // the delay doubles with every retry: 0.5 s, 1 s ... 64 s for the eighth, 127.5 s in all
-    mTimer.setTimerExpirySec(DOWNLOAD_RETRY_DELAY * (F32)modifier);
+    delayFor(static_cast<F32>(LLMeshRetry::reaskDelay(mRetries, mesh_retry_jitter_unit())));
 }
 
 void RequestStats::delayFor(F32 seconds)
@@ -589,12 +583,13 @@ void RequestStats::delayFor(F32 seconds)
 
 bool RequestStats::canRetry() const
 {
-    return mRetries < DOWNLOAD_RETRY_LIMIT;
-}
-
-bool RequestStats::canRetryAfterHttpFailure() const
-{
-    return mHttpFailures < HTTP_FAILURE_RETRY_LIMIT && canRetry();
+    F64 since_first_failure = 0.0;
+    if (mRetries > 0)
+    {
+        const F64 now = LLTimer::getTotalSeconds();
+        since_first_failure = now - mFirstFailureAt;
+    }
+    return LLMeshRetry::mayReask(mRetries + 1, since_first_failure);
 }
 
 bool RequestStats::isDelayed() const
@@ -729,7 +724,7 @@ public:
     U32 mRequestedBytes;
 
     // Retry state of the request this handler serves.  A transient failure (see isTransientFailure) is queued
-    // again with the backed-off stats, at most HTTP_FAILURE_RETRY_LIMIT times, see retryStats().
+    // again with the backed-off stats until RequestStats::canRetry() says no, see retryStats().
     RequestStats mStats;
 
 public:
@@ -753,12 +748,11 @@ protected:
     // tried again (thread: repo)
     bool retryStats(const LLCore::HttpStatus& status, RequestStats& stats) const
     {
-        if (!isTransientFailure(status) || !mStats.canRetryAfterHttpFailure())
+        if (!isTransientFailure(status) || !mStats.canRetry())
         {
             return false;
         }
         stats = mStats;
-        stats.countHttpFailure();
         stats.updateTime();
         return true;
     }
@@ -1050,10 +1044,12 @@ LLMeshRepoThread::LLMeshRepoThread()
     mHttpRequest = new LLCore::HttpRequest;
     mHttpOptions = std::make_shared<LLCore::HttpOptions>();
     mHttpOptions->setTransferTimeout(SMALL_MESH_XFER_TIMEOUT);
-    mHttpOptions->setUseRetryAfter(gSavedSettings.getBOOL("MeshUseHttpRetryAfter"));
     mHttpLargeOptions = std::make_shared<LLCore::HttpOptions>();
     mHttpLargeOptions->setTransferTimeout(LARGE_MESH_XFER_TIMEOUT);
-    mHttpLargeOptions->setUseRetryAfter(gSavedSettings.getBOOL("MeshUseHttpRetryAfter"));
+    // The only retry of these GETs is the schedule of llmeshretry.h (owner, 2026-12-25).  llcorehttp's own retries
+    // would run inside each of its rounds.  A Retry-After header only times those, so it is not used here.
+    mHttpOptions->setRetries(0);
+    mHttpLargeOptions->setRetries(0);
     mHttpHeaders = std::make_shared<LLCore::HttpHeaders>();
     mHttpHeaders->append(HTTP_OUT_HEADER_ACCEPT, HTTP_CONTENT_VND_LL_MESH);
     mHttpPolicyClass = app_core_http.getPolicy(LLAppCoreHttp::AP_MESH2);
@@ -1176,6 +1172,7 @@ void LLMeshRepoThread::run()
             if (!mSkinRequests.empty())
             {
                 std::list<UUIDBasedRequest> incomplete;
+                S32 waiting = 0;
                 while (!mSkinRequests.empty() && mHttpRequestSet.size() < high_water)
                 {
 
@@ -1183,16 +1180,24 @@ void LLMeshRepoThread::run()
                     auto req = mSkinRequests.front();
                     mSkinRequests.pop_front();
                     mMutex->unlock();
-                    if (req.isDelayed())
+                    if (!hasHeader(req.mId) && headerGaveUp(req.mId))
+                    {
+                        // headerFailed() has released the volumes: a request left waiting would outlive the give-up
+                        // and could end a later chain early
+                        LLMutexLock locker(mLoadedMutex);
+                        mSkinUnavailableQ.push_back(req);
+                    }
+                    else if (req.isDelayed())
                     {
                         incomplete.emplace_back(req);
+                        ++waiting;
                     }
                     else if (!hasHeader(req.mId) && headerPending(req.mId))
                     {
                         // The skin can only be read through the header, which is still on its way (or in its own
-                        // back-off): wait for it without using up the retries.  When the header fails, headerFailed()
-                        // releases the skin and the request ends with the normal retries.
+                        // back-off): wait for it without using up the retries.
                         incomplete.emplace_back(req);
+                        ++waiting;
                     }
                     else if (!fetchMeshSkinInfo(req.mId, req))
                     {
@@ -1200,9 +1205,11 @@ void LLMeshRepoThread::run()
                         {
                             req.updateTime();
                             incomplete.emplace_back(req);
+                            ++waiting;
                         }
                         else
                         {
+                            noteLoadFailure(req.mId, LLMeshRetry::GAVE_UP_SKIN, true);
                             LLMutexLock locker(mLoadedMutex);
                             mSkinUnavailableQ.push_back(req);
                             LL_WARNS(LOG_MESH) << "mSkinReqQ failed: " << req.mId << LL_ENDL;
@@ -1210,20 +1217,19 @@ void LLMeshRepoThread::run()
                     }
                 }
 
-                if (!incomplete.empty())
+                LLMutexLock locker(mMutex);
+                for (const auto& req : incomplete)
                 {
-                    LLMutexLock locker(mMutex);
-                    for (const auto& req : incomplete)
-                    {
-                        mSkinRequests.push_back(req);
-                    }
+                    mSkinRequests.push_back(req);
                 }
+                mWaitingSkins = waiting;
             }
         }
 
         if (have_caps && !mLODReqQ.empty() && mHttpRequestSet.size() < high_water)
         {
             std::list<LODRequest> incomplete;
+            S32 waiting = 0;
             while (!mLODReqQ.empty() && mHttpRequestSet.size() < high_water)
             {
                 if (!mMutex)
@@ -1240,6 +1246,7 @@ void LLMeshRepoThread::run()
                 {
                     // failed to load before, wait a bit
                     incomplete.push_front(req);
+                    ++waiting;
                 }
                 else if (!fetchMeshLOD(req.mMeshParams, req.mLOD, req))
                 {
@@ -1248,10 +1255,12 @@ void LLMeshRepoThread::run()
                         // failed, resubmit
                         req.updateTime();
                         incomplete.push_front(req);
+                        ++waiting;
                     }
                     else
                     {
                         // too many fails
+                        noteLoadFailure(req.mMeshParams.getSculptID(), LLMeshRetry::gaveUpLod(req.mLOD), true);
                         LLMutexLock lock(mLoadedMutex);
                         mUnavailableQ.push_back(req);
                         LL_WARNS() << "Failed to load " << req.mMeshParams << " , skip" << LL_ENDL;
@@ -1259,20 +1268,19 @@ void LLMeshRepoThread::run()
                 }
             }
 
-            if (!incomplete.empty())
+            LLMutexLock locker(mMutex);
+            for (std::list<LODRequest>::iterator iter = incomplete.begin(); iter != incomplete.end(); iter++)
             {
-                LLMutexLock locker(mMutex);
-                for (std::list<LODRequest>::iterator iter = incomplete.begin(); iter != incomplete.end(); iter++)
-                {
-                    mLODReqQ.push(*iter);
-                    ++LLMeshRepository::sLODProcessing;
-                }
+                mLODReqQ.push(*iter);
+                ++LLMeshRepository::sLODProcessing;
             }
+            mWaitingLODs = waiting;
         }
 
         if (have_caps && !mHeaderReqQ.empty() && mHttpRequestSet.size() < high_water)
         {
             std::list<HeaderRequest> incomplete;
+            S32 waiting = 0;
             while (!mHeaderReqQ.empty() && mHttpRequestSet.size() < high_water)
             {
                 if (!mMutex)
@@ -1288,6 +1296,7 @@ void LLMeshRepoThread::run()
                 {
                     // failed to load before, wait a bit
                     incomplete.push_front(req);
+                    ++waiting;
                 }
                 else if (!fetchMeshHeader(req.mMeshParams, req, req.mPhysicsOnly))
                 {
@@ -1296,24 +1305,23 @@ void LLMeshRepoThread::run()
                         //failed, resubmit
                         req.updateTime();
                         incomplete.push_front(req);
+                        ++waiting;
                     }
                     else
                     {
                         // the header can not be had: nothing waiting for this mesh may be left waiting
                         LL_WARNS(LOG_MESH) << "mHeaderReqQ failed: " << req.mMeshParams << ", skip" << LL_ENDL;
-                        headerFailed(req.mMeshParams, false, req.mPhysicsOnly);
+                        headerFailed(req.mMeshParams, false, req, req.mPhysicsOnly);
                     }
                 }
             }
 
-            if (!incomplete.empty())
+            LLMutexLock locker(mMutex);
+            for (std::list<HeaderRequest>::iterator iter = incomplete.begin(); iter != incomplete.end(); iter++)
             {
-                LLMutexLock locker(mMutex);
-                for (std::list<HeaderRequest>::iterator iter = incomplete.begin(); iter != incomplete.end(); iter++)
-                {
-                    mHeaderReqQ.push(*iter);
-                }
+                mHeaderReqQ.push(*iter);
             }
+            mWaitingHeaders = waiting;
         }
 
         // For the final three request lists, similar goal to above but
@@ -1515,11 +1523,10 @@ void LLMeshRepoThread::loadMeshLOD(const LLUUID& mesh_id, const LLVolumeParams& 
         {
             // A new demand for the mesh (a volume was set; a poll of a volume that has given up is stopped by
             // LLMeshRepository::headerGaveUp): a header ask that was given up may start one new chain.
-            auto failures = mHeaderFailures.find(mesh_id);
-            if (failures != mHeaderFailures.end())
+            auto record = mGaveUp.find(mesh_id);
+            if (record != mGaveUp.end())
             {
-                failures->second.mCount[0] = 0;
-                failures->second.mGaveUp[0] = false;
+                record->second = static_cast<U8>(record->second & ~LLMeshRetry::GAVE_UP_HEADER);
             }
 
             //if no header request is pending, fetch header
@@ -2583,7 +2590,11 @@ EMeshProcessingResult LLMeshRepoThread::headerReceived(const LLVolumeParams& mes
         {
             LLMutexLock lock(mPendingMutex); // make sure only one thread access mPendingLOD at the same time.
             // the header is here: nothing waits for it any more, and its failed asks are forgotten
-            mHeaderFailures.erase(mesh_id);
+            auto record = mGaveUp.find(mesh_id);
+            if (record != mGaveUp.end())
+            {
+                record->second = static_cast<U8>(record->second & ~(LLMeshRetry::GAVE_UP_HEADER | LLMeshRetry::GAVE_UP_PHYSICS_HEADER));
+            }
             mPhysicsHeaderWait.erase(mesh_id);
             // a physics-only header has no LOD request: the wishes parked for the mesh stay for the request that
             // carries their parameters (it finds the header in the cache, or asks again)
@@ -4033,7 +4044,7 @@ LLMeshHeaderHandler::~LLMeshHeaderHandler()
 void LLMeshHeaderHandler::processFailure(LLCore::HttpStatus status)
 {
     // Can't get the header so none of the LODs or the skin will be available.  A transient failure is asked again
-    // by headerFailed (3 times, 5 s apart, then given up with its one warning); anything else is final, and
+    // by headerFailed (the schedule of llmeshretry.h, then given up with its one warning); anything else is final, and
     // remembered as "no data" (404, 410, any other 4xx that is not transient).
     const bool final_failure = !isTransientFailure(status);
     if (final_failure)
@@ -4051,7 +4062,7 @@ void LLMeshHeaderHandler::processFailure(LLCore::HttpStatus status)
                            << LL_ENDL;
     }
 
-    gMeshRepo.mThread->headerFailed(mMeshParams, final_failure, mPhysicsOnly);
+    gMeshRepo.mThread->headerFailed(mMeshParams, final_failure, mStats, mPhysicsOnly);
 }
 
 void LLMeshHeaderHandler::processData(LLCore::BufferArray * /* body */, S32 /* body_offset */,
@@ -4077,7 +4088,7 @@ void LLMeshHeaderHandler::processData(LLCore::BufferArray * /* body */, S32 /* b
                            << LL_ENDL;
 
         // Can't get the header so none of the LODs or the skin will be available (what the sim sent is not a header)
-        gMeshRepo.mThread->headerFailed(mMeshParams, true, mPhysicsOnly);
+        gMeshRepo.mThread->headerFailed(mMeshParams, true, mStats, mPhysicsOnly);
     }
     else if (data && data_size > 0)
     {
@@ -4155,7 +4166,7 @@ void LLMeshHeaderHandler::processData(LLCore::BufferArray * /* body */, S32 /* b
             gMeshRepo.mThread->mHeaderMutex->unlock();
 
             // headerReceived() parsed header, but header's data is invalid so none of the LODs or the skin will be available
-            gMeshRepo.mThread->headerFailed(mMeshParams, true, mPhysicsOnly);
+            gMeshRepo.mThread->headerFailed(mMeshParams, true, mStats, mPhysicsOnly);
         }
     }
 }
@@ -4195,6 +4206,7 @@ void LLMeshLODHandler::processFailure(LLCore::HttpStatus status)
                        << " (" << status.toTerseString() << ").  Not retrying."
                        << LL_ENDL;
 
+    gMeshRepo.mThread->noteLoadFailure(mMeshParams.getSculptID(), LLMeshRetry::gaveUpLod(mLOD), isTransientFailure(status));
     LLMutexLock lock(gMeshRepo.mThread->mLoadedMutex);
     gMeshRepo.mThread->mUnavailableQ.push_back(LLMeshRepoThread::LODRequest(mMeshParams, mLOD));
 }
@@ -4249,6 +4261,7 @@ void LLMeshLODHandler::processLod(U8* data, S32 data_size)
             << " Data size: " << data_size
             << " Not retrying."
             << LL_ENDL;
+        gMeshRepo.mThread->noteLoadFailure(mMeshParams.getSculptID(), LLMeshRetry::gaveUpLod(mLOD), false);
         LLMutexLock lock(gMeshRepo.mThread->mLoadedMutex);
         gMeshRepo.mThread->mUnavailableQ.push_back(LLMeshRepoThread::LODRequest(mMeshParams, mLOD));
     }
@@ -4328,6 +4341,7 @@ void LLMeshSkinInfoHandler::processFailure(LLCore::HttpStatus status)
                        << ", Reason:  " << status.toString()
                        << " (" << status.toTerseString() << ").  Not retrying."
                        << LL_ENDL;
+    gMeshRepo.mThread->noteLoadFailure(mMeshID, LLMeshRetry::GAVE_UP_SKIN, isTransientFailure(status));
     LLMutexLock lock(gMeshRepo.mThread->mLoadedMutex);
     gMeshRepo.mThread->mSkinUnavailableQ.emplace_back(mMeshID);
 }
@@ -4380,6 +4394,7 @@ void LLMeshSkinInfoHandler::processSkin(U8* data, S32 data_size)
         LL_WARNS(LOG_MESH) << "Error during mesh skin info processing.  ID:  " << mMeshID
             << ", Unknown reason.  Not retrying."
             << LL_ENDL;
+        gMeshRepo.mThread->noteLoadFailure(mMeshID, LLMeshRetry::GAVE_UP_SKIN, false);
         LLMutexLock lock(gMeshRepo.mThread->mLoadedMutex);
         gMeshRepo.mThread->mSkinUnavailableQ.emplace_back(mMeshID);
     }
@@ -4747,6 +4762,48 @@ void LLMeshRepository::unregisterAllMeshes()
     mLoadingSkins.clear();
 }
 
+// Thread: main.  A trigger for a worn mesh (LOD going up, camera focus on the wearer, teleport, worn again, Reset
+// Mesh LOD): what of its mesh was given up after transient failures has its "unavailable" mark forgotten and is asked
+// for once, if this object wants it and does not have it.  A request still running for it takes the volume over
+// (mLoadingMeshes, mLoadingSkins), so this starts no second chain.  An answer that was final is not in the record
+// and so is not asked again.
+void LLMeshRepository::retryGivenUp(LLVOVolume* vobj)
+{
+    if (!mThread || !vobj || !vobj->isMesh() || !vobj->getVolume())
+    {
+        return;
+    }
+    const LLUUID mesh_id = vobj->getVolume()->getParams().getSculptID();
+    const U8 record = mThread->restartGivenUp(mesh_id);
+    if (!LLMeshRetry::wantsNewAsk(record))
+    {
+        return;
+    }
+
+    const LLVolumeParams params = vobj->getVolume()->getParams();
+    const S32 wanted_lod = getActualMeshLOD(params, vobj->getLOD());
+    for (S32 lod = 0; lod < LLVolumeLODGroup::NUM_LODS; ++lod)
+    {
+        if (!(record & LLMeshRetry::gaveUpLod(lod)))
+        {
+            continue;
+        }
+        LLVolume* sys_volume = LLPrimitive::getVolumeManager()->refVolume(params, lod);
+        sys_volume->setMeshAssetUnavaliable(false);
+        if (lod == wanted_lod && !sys_volume->isMeshAssetLoaded())
+        {
+            loadMesh(vobj, params, lod);
+        }
+        LLPrimitive::getVolumeManager()->unrefVolume(sys_volume);
+    }
+
+    // a header that says there is no skin is final
+    if ((record & LLMeshRetry::GAVE_UP_SKIN) && !vobj->getSkinInfo() && (!hasHeader(mesh_id) || hasSkinInfo(mesh_id)))
+    {
+        vobj->retrySkinInfo();
+    }
+}
+
 S32 LLMeshRepository::loadMesh(LLVOVolume* vobj, const LLVolumeParams& mesh_params, S32 new_lod, S32 last_lod)
 {
     LL_PROFILE_ZONE_SCOPED_CATEGORY_NETWORK; //LL_LL_RECORD_BLOCK_TIME(FTM_MESH_FETCH);
@@ -5095,7 +5152,11 @@ void LLMeshRepository::notifyLoadedMeshes()
         // for faster transition into http
         S32 active_count = LLMeshRepoThread::sActiveHeaderRequests + LLMeshRepoThread::sActiveLODRequests + LLMeshRepoThread::sActiveSkinRequests;
         // the queues of requests the repo thread has not started yet (mMutex is held here)
-        active_count += (S32)(mThread->mLODReqQ.size() + mThread->mHeaderReqQ.size() + mThread->mSkinRequests.size());
+        // Those waiting out a back-off (or for a header that does) hold no HTTP slot, for up to a minute and more: they
+        // do not count, or a few failing meshes would hold back every other one.  Per queue: a count may be a pass old.
+        active_count += llmax(0, (S32)mThread->mLODReqQ.size() - mThread->mWaitingLODs);
+        active_count += llmax(0, (S32)mThread->mHeaderReqQ.size() - mThread->mWaitingHeaders);
+        active_count += llmax(0, (S32)mThread->mSkinRequests.size() - mThread->mWaitingSkins);
         const S32 request_high_water = LLMeshRepoThread::sRequestHighWater.load(std::memory_order_relaxed);
         if (active_count < request_high_water)
         {
@@ -5556,17 +5617,17 @@ bool LLMeshRepoThread::hasCapabilities() const
 // without data.  An existing header is never replaced.  The parked LOD wishes are dropped and the volumes waiting
 // for a LOD or the skin are told they are unavailable.
 //
-// Otherwise (a transient failure, or a request that could not be issued in DOWNLOAD_RETRY_LIMIT tries) the header
-// is asked again, 3 times about 5 s apart (LLMeshRetry), with the LOD wishes parked.  Then the ask is given up
-// with one warning: the wishes are dropped and released as unavailable, and a new demand (loadMeshLOD) may start
-// one new chain.
+// Otherwise (a transient failure, or a request that could not be issued) the header is asked again by the rule in
+// llmeshretry.h (owner, 2026-12-25), with the LOD wishes parked; stats are the retry state of the failed request.
+// Then the ask is given up with one warning: the wishes are dropped and released as unavailable, and a new demand
+// (loadMeshLOD) may start one new chain.
 //
 // physics_only: the request was one of requestPhysicsHeader (mesh_params only carries the mesh id).  Only its own
-// wait and failure count are touched: the LOD wishes belong to the request that carries their parameters.
-void LLMeshRepoThread::headerFailed(const LLVolumeParams& mesh_params, bool permanent, bool physics_only)
+// wait and record are touched: the LOD wishes belong to the request that carries their parameters.
+void LLMeshRepoThread::headerFailed(const LLVolumeParams& mesh_params, bool permanent, const RequestStats& stats,
+                                    bool physics_only)
 {
     const LLUUID& mesh_id = mesh_params.getSculptID();
-    const int kind = physics_only ? 1 : 0;
 
     if (permanent)
     {
@@ -5581,42 +5642,38 @@ void LLMeshRepoThread::headerFailed(const LLVolumeParams& mesh_params, bool perm
         return;
     }
 
-    bool reask = false;
-    U32 failures = 0;
+    const bool reask = !permanent && stats.canRetry();
+    if (!reask)
     {
         LLMutexLock lock(mPendingMutex);
         if (permanent)
         {
-            mHeaderFailures.erase(mesh_id);
+            mGaveUp.erase(mesh_id);
         }
         else
         {
-            HeaderFailures& state = mHeaderFailures[mesh_id];
-            failures = ++state.mCount[kind];
-            reask = LLMeshRetry::mayReask(failures);
-            state.mGaveUp[kind] = !reask;
+            // a header given up takes its LODs and skin with it
+            const int lost = physics_only ? LLMeshRetry::GAVE_UP_PHYSICS_HEADER
+                : (LLMeshRetry::GAVE_UP_HEADER | LLMeshRetry::GAVE_UP_LODS | LLMeshRetry::GAVE_UP_SKIN);
+            U8& record = mGaveUp[mesh_id];
+            record = static_cast<U8>(record | lost);
         }
-
-        if (!reask)
+        if (physics_only || permanent)
         {
-            if (physics_only || permanent)
-            {
-                mPhysicsHeaderWait.erase(mesh_id);
-            }
-            if (!physics_only)
-            {
-                mPendingLOD.erase(mesh_id);
-            }
+            mPhysicsHeaderWait.erase(mesh_id);
+        }
+        if (!physics_only)
+        {
+            mPendingLOD.erase(mesh_id);
         }
     }
 
     if (reask)
     {
-        const F64 delay = LLMeshRetry::reaskDelay(mesh_retry_jitter_unit());
-        LL_INFOS(LOG_MESH) << "Asking again for the header of mesh " << mesh_id << " in " << delay << " s (try "
-                           << failures << " of " << LLMeshRetry::MAX_REASKS << ")" << LL_ENDL;
-        HeaderRequest req(mesh_params, physics_only);
-        req.delayFor(static_cast<F32>(delay));
+        HeaderRequest req(mesh_params, stats, physics_only);
+        req.updateTime();
+        LL_INFOS(LOG_MESH) << "Asking again for the header of mesh " << mesh_id << " (try " << req.getRetries()
+                           << " of " << LLMeshRetry::MAX_REASKS << ")" << LL_ENDL;
         LLMutexLock lock(mMutex);
         mHeaderReqQ.push(req);
         return;
@@ -5624,8 +5681,7 @@ void LLMeshRepoThread::headerFailed(const LLVolumeParams& mesh_params, bool perm
 
     if (!permanent)
     {
-        LL_WARNS(LOG_MESH) << "Giving up on the header of mesh " << mesh_id << " after " << failures
-                           << " failed tries" << (physics_only ? " (asked for its physics shape or decomposition)" : "")
+        LL_WARNS(LOG_MESH) << "Giving up on the header of mesh " << mesh_id << " after its retries" << (physics_only ? " (asked for its physics shape or decomposition)" : "")
                            << LL_ENDL;
     }
 
@@ -5652,8 +5708,8 @@ bool LLMeshRepoThread::requestPhysicsHeader(const LLUUID& mesh_id)
         return true;
     }
 
-    auto failures = mHeaderFailures.find(mesh_id);
-    if (failures != mHeaderFailures.end() && failures->second.mGaveUp[1])
+    auto record = mGaveUp.find(mesh_id);
+    if (record != mGaveUp.end() && (record->second & LLMeshRetry::GAVE_UP_PHYSICS_HEADER))
     {
         return false;
     }
@@ -5672,18 +5728,53 @@ bool LLMeshRepoThread::requestPhysicsHeader(const LLUUID& mesh_id)
 bool LLMeshRepoThread::headerGaveUp(const LLUUID& mesh_id) const
 {
     LLMutexLock lock(mPendingMutex);
-    auto failures = mHeaderFailures.find(mesh_id);
-    return failures != mHeaderFailures.end() && failures->second.mGaveUp[0];
+    auto record = mGaveUp.find(mesh_id);
+    return record != mGaveUp.end() && (record->second & LLMeshRetry::GAVE_UP_HEADER);
+}
+
+// Thread: repo or mesh pool.  Takes mPendingMutex alone: the caller must not hold mLoadedMutex.
+void LLMeshRepoThread::noteLoadFailure(const LLUUID& mesh_id, U8 what, bool transient)
+{
+    LLMutexLock lock(mPendingMutex);
+    auto record = mGaveUp.find(mesh_id);
+    if (record != mGaveUp.end())
+    {
+        record->second = LLMeshRetry::noteGiveUp(record->second, what, transient);
+    }
+    else if (transient)
+    {
+        mGaveUp.emplace(mesh_id, what);
+    }
+}
+
+// Thread: main
+U8 LLMeshRepoThread::restartGivenUp(const LLUUID& mesh_id)
+{
+    LLMutexLock lock(mPendingMutex);
+    auto record = mGaveUp.find(mesh_id);
+    if (record == mGaveUp.end())
+    {
+        return 0;
+    }
+    const U8 bits = record->second;
+    record->second = static_cast<U8>(record->second & ~LLMeshRetry::GAVE_UP_HEADER);
+    return bits;
 }
 
 void LLMeshRepoThread::askFailed(const LLUUID& mesh_id, bool physics, bool final)
 {
     LLMutexLock lock(mLoadedMutex);
-    const U32 failures = ++mAskFailures[physics ? 1 : 0][mesh_id];
-    if (!final && LLMeshRetry::mayReask(failures))
+    AskFailures& state = mAskFailures[physics ? 1 : 0][mesh_id];
+    const F64 now = LLTimer::getTotalSeconds();
+    if (state.mCount == 0)
+    {
+        state.mFirstAt = now;
+    }
+    const U32 failures = ++state.mCount;
+    if (!final && LLMeshRetry::mayReask(failures, now - state.mFirstAt))
     {
         // the main thread forgets the loading mark when the wait is over (notifyLoadedMeshes): the next ask starts over
-        const F64 delay = LLMeshRetry::reaskDelay(mesh_retry_jitter_unit());
+        const F64 delay = LLMeshRetry::reaskDelay(failures, mesh_retry_jitter_unit());
         mFailedAskQ.push_back({ mesh_id, physics, LLTimer::getTotalSeconds() + delay });
         LL_INFOS(LOG_MESH) << "Asking again for the " << (physics ? "physics shape" : "decomposition") << " of mesh "
                            << mesh_id << " in " << delay << " s (try " << failures << " of " << LLMeshRetry::MAX_REASKS
