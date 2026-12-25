@@ -206,6 +206,11 @@ void AudioProtocolObject::test<10>()
 {
     media.pending(0.f);
     ensure("priming is active", media.isAudioPlaying());
+    media.receiveAudioState(media.state("1", "0", "buffering"));
+    ensure("buffering is active", media.isAudioPlaying());
+    media.receiveAudioState(media.state("1", "0", "drained"));
+    ensure("a stream that ended is not active", !media.isAudioPlaying() && !media.isAudioPaused());
+    media.receiveAudioState(media.state("1", "0", "running"));
     media.stop();
     media.receiveAudioState(media.state("1", "7", "silent"));
     ensure("stop invalidates pending acknowledgement", !media.audioTransitionComplete());

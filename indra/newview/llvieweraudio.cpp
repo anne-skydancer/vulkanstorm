@@ -109,6 +109,15 @@ void LLViewerAudio::startInternetStreamWithAutoFade(const std::string &streamURI
     // Record the URI we are going to be switching to
     mNextStreamURI = streamURI;
 
+    // <Vulkanstorm> A stream that ended or failed has nothing to fade out: clear it (and its player, if that died), so that
+    // the next one starts at once.
+    if (mFadeState == FADE_IDLE && !streamURI.empty() && !gAudiop->getInternetStreamURL().empty() &&
+        gAudiop->isInternetStreamPlaying() == LLAudioEngine::AUDIO_STOPPED)
+    {
+        gAudiop->stopInternetStream();
+    }
+    // </Vulkanstorm>
+
     // Match upstream: connect/buffer as soon as parcel music is known. Apply
     // startup mute before creating the plugin; the fade is held separately.
     if (LLStartUp::getStartupState() < STATE_STARTED)
@@ -177,6 +186,22 @@ void LLViewerAudio::startInternetStreamWithAutoFade(const std::string &streamURI
 
     registerIdleListener();
 }
+
+// <Vulkanstorm>
+bool LLViewerAudio::isCurrentStream(const std::string& uri) const
+{
+    if (!gAudiop || uri.empty() || uri != mNextStreamURI)
+    {
+        return false;
+    }
+    if (mFadeState == FADE_OUT)
+    {
+        return true; // onIdleUpdate starts it when the fade out ends
+    }
+    // A stream that is still connecting counts as playing.
+    return uri == gAudiop->getInternetStreamURL() && gAudiop->isInternetStreamPlaying() != LLAudioEngine::AUDIO_STOPPED;
+}
+// </Vulkanstorm>
 
 // A return of false from onIdleUpdate means it will be called again next idle update.
 // A return of true means we have finished with it and the callback will be deleted.

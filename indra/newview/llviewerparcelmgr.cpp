@@ -2163,7 +2163,8 @@ void LLViewerParcelMgr::optionallyStartMusic(const std::string &music_url, const
             {
                 LLViewerParcelMedia::getInstance()->filterAudioUrl(music_url);
             }
-            else
+            // <Vulkanstorm/> Every parcel update comes here: a stream that plays is left alone (it was restarted each time)
+            else if (!viewer_audio->isCurrentStream(music_url))
             {
                 LL_INFOS("ParcelMgr") << "Starting parcel music " << music_url << LL_ENDL;
                 viewer_audio->startInternetStreamWithAutoFade(music_url);

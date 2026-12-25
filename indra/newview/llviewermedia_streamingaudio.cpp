@@ -157,7 +157,7 @@ void LLStreamingAudio_MediaPlugins::update()
 
 int LLStreamingAudio_MediaPlugins::isPlaying()
 {
-    if (!mMediaPlugin)
+    if (!mMediaPlugin || mMediaPlugin->isPluginExited())
         return 0; // stopped
 
     if (mMediaPlugin->audioControlsAvailable())

@@ -55,6 +55,9 @@ public:
 
     void startInternetStreamWithAutoFade(const std::string &streamURI);
     void stopInternetStreamWithAutoFade();
+    // <Vulkanstorm/> True when this stream is playing, connecting, paused or next to start: starting it again would only
+    // restart it. False for a stream that ended or failed, so that it can be started again.
+    bool isCurrentStream(const std::string& uri) const;
 
     bool onIdleUpdate();
 

@@ -1209,7 +1209,8 @@ void LLViewerParcelMedia::filterAudioUrl(std::string media_url)
         {
             LL_INFOS() << "Audio URL filter: no active alert, same URL as previous: " << media_url << LL_ENDL;
             // The music hasn't changed, so keep playing if we were.
-            if (gAudiop && mAudioLastActionPlay)
+            // <Vulkanstorm/> and do not restart a stream that plays (every parcel update comes here)
+            if (gAudiop && mAudioLastActionPlay && !LLViewerAudio::getInstance()->isCurrentStream(media_url))
             {
                 LLViewerAudio::getInstance()->startInternetStreamWithAutoFade(media_url);
             }

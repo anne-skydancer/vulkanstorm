@@ -1275,7 +1275,7 @@ void MediaPluginLibVLC::receiveNativeMusic(const LLPluginMessage& message)
 void MediaPluginLibVLC::idleNativeMusic()
 {
     if (!mNativeConfigured) return;
-    if (mLibVLCMediaPlayer && (mVlcStatus == STATUS_ERROR || musicOutputFailed(mLibVLCMediaPlayer)))
+    if (mVlcStatus == STATUS_ERROR || (mLibVLCMediaPlayer && musicOutputFailed(mLibVLCMediaPlayer)))
         mNativeFailure = "native_music_output_failed";
     if (mNativeSerial != mNativeAcknowledged && mNativeFailure.empty())
     {
@@ -1289,6 +1289,7 @@ void MediaPluginLibVLC::idleNativeMusic()
             mNativeFailure = "native_music_playback_clock_timeout";
     }
     const std::string state = !mNativeFailure.empty() ? "failed" : !mLibVLCMediaPlayer ? "priming" :
+        mVlcStatus == STATUS_DONE ? "drained" : // the stream ended: the viewer may start it again
         mVlcStatus == STATUS_PAUSED ? "paused" : mBuffering.load() < 100.f ? "buffering" : "running";
     if (state != mNativeLastState)
     {
