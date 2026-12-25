@@ -133,6 +133,8 @@ private:
     }
 public:
     explicit Fitted(bool crowd=false) : coarse(crowd) {}
+    // The last append() refused a face only for the frame's cold work.
+    bool waiting=false;
     // Another avatar starts with its own triangle budget.
     void nextWearer() { emitted=0; }
     void clear()
@@ -159,6 +161,7 @@ public:
     bool append(const LLVolume& mesh,S32 face,const LLVolumeFace& f,bool stable,U32 slots,
                 Positions& positions,Indices& indices,Read read,Transform transform,Metrics& stats)
     {
+        waiting=false;
         const auto& id=mesh.getParams().getSculptID();
         const float detail=mesh.getDetail();
         if (id.isNull() || !bounded(detail) || detail<=0.f || f.mNumIndices<3 || f.mNumIndices%3)
@@ -196,6 +199,7 @@ public:
                 (!promote && parts.size()>=8192) || (coarse && bytes+partLimit>memoryLimit))
             {
                 ++stats.deferred;
+                waiting=!promote;
                 if (!promote) return false;
             }
             else

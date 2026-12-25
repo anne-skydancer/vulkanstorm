@@ -275,8 +275,8 @@ class Geometry
         return transforms[j].getF32ptr();
     }
 
-    // Takes the given faces. Returns those that cast or only wait for their
-    // data: not the hidden ones, nor those the wearer has no room for.
+    // Takes the given faces. Returns all but those the wearer has no room
+    // for. A hidden face stays: scripts swap the faces of one piece.
     U32 volume(LLVOAvatar& avatar,LLViewerObject* obj,const LLViewerObject* root,U32 wanted=~0u)
     {
         ++visited;
@@ -324,8 +324,8 @@ class Geometry
             const auto* face=d->getFace(i);
             const auto* te=v->getTE(U8(i));
             if (!face || !te || face->getTEOffset()!=i) { ++stats.skipped; continue; }
-            if (!faceVisible(*te)) continue;
             taken|=bit;
+            if (!faceVisible(*te)) continue;
             const auto& f=mesh->getVolumeFace(i);
             if (f.mNumVertices<1 || f.mNumVertices>65536 || f.mNumVertices>f.mNumAllocatedVertices ||
                 f.mNumIndices<3 || f.mNumIndices>393216 || !f.mIndices || !f.mPositions ||
@@ -369,7 +369,12 @@ class Geometry
                     return false;
                 return skin(f.mPositions[j].getF32ptr(),input,matrix,out);
             };
-            if (patches>=patchLimit) { taken&=~bit; ++stats.skipped; continue; }
+            if (patches>=patchLimit)
+            {
+                if (!crowd.waiting) taken&=~bit;
+                ++stats.skipped;
+                continue;
+            }
             const auto* part=select(*mesh,i,f);
             if (!part || patches+part->patches>patchLimit ||
                 !part->emit(positions,indices,pose)) { ++stats.skipped; continue; }
@@ -396,7 +401,7 @@ class Geometry
         if (!v || worn.size()>=1024 || !v->isMesh() || !wornLampPart<LLViewerObject>(v,root)) return;
         const auto* mesh=v->getVolume();
         if (!mesh) return;
-        const bool loaded=mesh->isMeshAssetLoaded(); // one that is not has a place, and casts when it is
+        const bool loaded=mesh->isMeshAssetLoaded(); // one that is not comes last, until the next list
         auto& [lo,hi]=boxes[mesh->getParams().getSculptID()];
         bool visible=false;
         const S32 count=loaded ? std::min<S32>(mesh->getNumVolumeFaces(),v->getNumTEs()) : 0;

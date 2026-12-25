@@ -49,7 +49,7 @@ int main()
     largestFirst(pieces);
     const int expected[] = { 3, 5, 1, 4, 2 };
     for (int i = 0; i < 5; ++i) assert(pieces[i].name == expected[i]);
-    // each wearer is listed again within 32 frames and then every 32, and 64 wearers never more than two in a frame
+    // each wearer is listed again within 32 frames and then every 32, and 64 wearers whose ids end differently never more than two in a frame
     int listed[96] = {};
     for (unsigned wearer = 0; wearer < 64; ++wearer)
     {
@@ -176,7 +176,8 @@ int main()
         {
             crowd.fit.begin();
             crowd.fit.nextWearer();
-            for (auto& mesh : outfit) crowd.add(mesh);
+            for (int i = 0; i < 8; ++i) // a face is waiting while its turn is still to come, not when it has no room
+                assert(crowd.add(outfit[i]) == (i < std::min(frame, 7) ? 512 : 0) && crowd.fit.waiting == (i >= frame && i < 7 + (frame < 7)));
             assert(spatial == std::min(frame, 7)); // no work for the eighth: it would pass 3,720
         }
         for (int wearer = 0; wearer < 3; ++wearer)
