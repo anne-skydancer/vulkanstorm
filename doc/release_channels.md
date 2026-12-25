@@ -8,21 +8,18 @@ failed or skipped platform never holds back another.
 
 ## Platforms
 
-One workflow per platform: `build-windows.yaml` (Build Windows),
-`build-linux.yaml` (Build Linux) and `build-linux-lts.yaml` (Build Linux LTS).
+One workflow per platform: `build-windows.yaml` (Build Windows) and
+`build-linux.yaml` (Build Linux).
 Each run has three jobs: `checks` (the repository checks of
 `.github/actions/ci-checks`, and the plan of
 `scripts/ci_publish_latest.cjs` `planPlatform()`), the build itself (check
-`windows`, `linux` or `linux-lts`, running the shared build steps,
+`windows` or `linux`, running the shared build steps,
 `.github/actions/viewer-build`), and, when the plan gives the run a tag,
 `publish`. A platform publishes the moment its own build finishes,
 whatever the other platforms' workflows do. `.github/build-platforms.json`
-holds the platform data (runner, container, packages, tags). The shared build
+holds the platform data (runner, compiler, packages, tags). The shared build
 steps are a composite action rather than a reusable workflow, so that each
-build's check is named exactly `windows`, `linux` or `linux-lts`. The linux-lts
-container is given explicit DNS servers (the GitHub-hosted runners' Azure
-resolver, then 8.8.8.8 and 1.1.1.1) because it once resolved no names; do not
-remove them as redundant.
+build's check is named exactly `windows` or `linux`.
 
 One run per pull request or line: a new push cancels the previous run of the
 same workflow. vkstorm-release pushes (they publish) never cancel,
@@ -31,23 +28,17 @@ tag's lock. Pushes build the vkstorm-* lines; a feature branch builds through
 its pull request; no tag triggers a build.
 
 A CI change is validated as a CI change: **CI lint** (`ci-lint.yaml`) runs on
-pull requests that touch `.github/`, the CI scripts, the linux-lts package list
-or `autobuild.xml` (actionlint, the scripts' tests, the package list check,
-`scripts/tests/test_ci_files.py`). The build workflows skip a pull request
-that changes only CI files and documentation; a vkstorm-release push or a
-dispatch always builds.
-
-`linux-lts` runs on demand only (a dispatch, with or without `publish`), not on
-pull requests, until one Linux build replaces both Linux workflows.
-It builds with the line's `scripts/linux_lts_packages.json`. A line gets that list with its first package update that has linux64-lts archives;
-until then the `linux-lts` job stops at its first step ("this line has no
-linux-lts package list yet").
+pull requests that touch `.github/`, the CI scripts or `autobuild.xml`
+(actionlint, the scripts' tests, `scripts/tests/test_ci_files.py`). The build
+workflows skip a pull request or a push that changes only CI files and
+documentation; a dispatch always builds. Two paths under `.github/` do start
+viewer builds, because they decide how the viewer is compiled:
+`.github/build-platforms.json` and `.github/actions/viewer-build/`.
 
 | Platform | Built | Package | Floor |
 |---|---|---|---|
 | `windows` | windows-2025, MSVC; Inno Setup installer | `*_Setup.exe` | Windows 10 (64-bit) |
-| `linux` | built and linked directly on GitHub's `ubuntu-26.04` (the newest GitHub runner, bumped by hand), with the newest GCC its Ubuntu ships and the packages of `autobuild.xml` (built on ubuntu-26.04) | `*-ubuntu-latest.tar.xz` | that runner's glibc, reported by CI |
-| `linux-lts` | built and linked inside `ubuntu:24.04` with GCC 14 and the 24.04-built packages of `scripts/linux_lts_packages.json` | `*-ubuntu24.04.tar.xz` | glibc 2.39 / GLIBCXX_3.4.33, enforced by CI: runs on Ubuntu 24.04 and newer |
+| `linux` | GitHub's `ubuntu-latest` with GCC 14, compiled and linked against an Ubuntu 24.04 sysroot (`scripts/ci/linux-sysroot/`), with the packages of `autobuild.xml` | `*-linux.tar.xz` | glibc 2.39, GLIBCXX_3.4.33 and CXXABI_1.3.15, enforced by CI: runs on Ubuntu 24.04 and newer |
 
 The Release packages are Release, AVX2 and LTO builds. They no longer bundle
 the Mesa/Zink runtime (`USE_MESAZINK` off): Zink was withdrawn from the
@@ -65,7 +56,7 @@ Windows 10 or newer; Windows 7, 8 and 8.1 are no longer supported.
 
 Pull requests run Build Windows and Build Linux as RelWithDebInfo
 qualification builds, never published. Pushes run Build Windows and Build
-Linux; Build Linux LTS runs on dispatch only. A FreeBSD build, `freebsd-latest` with
+Linux. A FreeBSD build, `freebsd-latest` with
 `experimental-freebsd-latest` and `preview-freebsd-latest`, is planned. It
 will be one more entry in `build-platforms.json` and one more workflow.
 
@@ -77,14 +68,14 @@ and keeps one sticky comment on it (marker `<!-- pr-readiness -->`, edited in
 place by the bot, never a new comment per run). It reruns on the events that
 can change the answer: PR open, push, reopen, ready for review and base
 change; reviews and review comments; the end of a Build Windows, Build Linux,
-Build Linux LTS, Check PR, CI lint, CodeQL, FreeBSD runner image or PR review event run; and a
+Check PR, CI lint, CodeQL, FreeBSD runner image or PR review event run; and a
 push to a `vkstorm-*` line, which can make an open PR conflict. One run per PR
 at a time.
 
 - `success`: ready. The builds `windows` and `linux` are green (a
   skipped viewer job is not green), no other check is running or failed, and
   no review thread is open. A PR that changes only CI files and documentation
-  (the build workflows' `paths-ignore`, read from the PR's base line) builds
+  (the build workflows' `paths` list, read from the PR's base line) builds
   no viewer and needs no builds.
 - `pending`: waiting for builds or other checks, open review threads (the
   comment lists them with their P0-P3 badge), or GitHub's mergeability.
@@ -112,15 +103,13 @@ and the GitHub plumbing offline and runs in CI lint.
 |---|---|---|
 | `windows-latest` | vkstorm-release, `windows` | every push, automatically; takes GitHub's Latest badge |
 | `linux-latest` | vkstorm-release, `linux` | every push, automatically |
-| `linux-lts` | vkstorm-release, `linux-lts` | on demand: Build Linux LTS with `publish` |
-| `stable` | the designated `windows-latest`, `linux-latest` and `linux-lts` releases, promoted together into one release; nothing is rebuilt | on demand: Promote stable |
+| `stable` | the designated `windows-latest` and `linux-latest` releases, promoted together into one release; nothing is rebuilt | on demand: Promote stable |
 | `oldstable` | the previous `stable` | moved by each stable promotion |
 | `archive/stable-installers` | the outgoing `oldstable` packages, with `SHA256SUMS-<version>.txt` and a table row | added to by each stable promotion |
-| `experimental-windows`, `experimental-linux-latest`, `experimental-linux-lts` | vkstorm-canary, one per platform, pre-releases | on demand: the platform's Build workflow with `publish` |
-| `preview-windows`, `preview-linux-latest`, `preview-linux-lts` | vkstorm-devel, one per platform, pre-releases | on demand: the platform's Build workflow with `publish` |
+| `experimental-windows`, `experimental-linux-latest` | vkstorm-canary, one per platform, pre-releases | on demand: the platform's Build workflow with `publish` |
+| `preview-windows`, `preview-linux-latest` | vkstorm-devel, one per platform, pre-releases | on demand: the platform's Build workflow with `publish` |
 
-Dispatch the platform's workflow (Build Windows, Build Linux or Build Linux
-LTS). With `publish` set, it builds a Release package and publishes it to
+Dispatch the platform's workflow (Build Windows or Build Linux). With `publish` set, it builds a Release package and publishes it to
 that line's tag for the platform. Without it, it only builds.
 
 On vkstorm-canary (Vulkanstorm on upstream Firestorm `master`, 7.3.x), a push
@@ -130,7 +119,7 @@ build; with `publish` it publishes the Release package as
 `experimental-<platform>`.
 
 Only vkstorm-release, vkstorm-canary and vkstorm-devel publish. vkstorm-canary
-and vkstorm-devel never move `windows-latest`, `linux-latest`, `linux-lts`,
+and vkstorm-devel never move `windows-latest`, `linux-latest`,
 `stable` or `oldstable`.
 
 Each release carries its packages and `SHA256SUMS.txt`. The CI summary sits
@@ -148,14 +137,14 @@ promotes them, or offers them for download.
 The viewer's update check does not read these tags. It queries the grid's
 viewer version manager (VVM, `llvvmquery.cpp`) with the viewer's channel,
 version and platform. Downloads are offered from the releases above:
-`windows-latest` for Windows, `linux-latest` for Linux, and `linux-lts` for
-Linux systems older than the ubuntu-26.04 runner (Ubuntu 24.04 and newer).
+`windows-latest` for Windows and `linux-latest` for Linux (Ubuntu 24.04 and
+newer).
 
 ## Promoting stable
 
 Run **Promote stable** on vkstorm-release. Its inputs name the releases to take
-the Windows, Linux and Linux LTS packages from; they default to
-`windows-latest`, `linux-latest` and `linux-lts`. Before anything is written,
+the Windows and Linux packages from; they default to
+`windows-latest` and `linux-latest`. Before anything is written,
 the run reads every package. Then it:
 
 1. adds the outgoing `oldstable` packages to `archive/stable-installers`, with
@@ -172,7 +161,7 @@ run stopped. Edit the stable release notes by hand afterwards.
 ## Hiding downloads
 
 While the repository Actions variable `VKSTORM_DOWNLOADS_HIDDEN` is `true`, the
-publish jobs of the Windows, Linux and Linux LTS builds still upload the new
+publish jobs of the Windows and Linux builds still upload the new
 packages and update the notes and the tag, but leave the release a draft, and
 Promote stable keeps `stable` and `oldstable` drafts. Unset it, or set anything
 else, and releases are published as usual on the next build. The value must be

@@ -14,7 +14,7 @@ It was made from a Doxygen run over all of `indra/` and then checked against the
 | Size | 3,254 C++ files, about 1.47 million lines, under `indra/`. Doxygen counts 5,723 classes and structs. |
 | Vulkanstorm's own C++ | About 45,000 lines in files that carry the GPL-3.0 header (listed below). Every one of them is compiled and used. |
 | Language | C++20, required (`indra/CMakeLists.txt:40`). Most code is still written in the older style. |
-| Platforms built | Windows (MSVC on `windows-2025`) and Linux (GCC on `ubuntu-26.04`, plus GCC 14 in an Ubuntu 24.04 container for `linux-lts`). |
+| Platforms built | Windows (MSVC on `windows-2025`) and Linux (GCC 14 on `ubuntu-latest`, against an Ubuntu 24.04 sysroot). |
 | macOS | Not built and not supported, but the code is still there: `LL_DARWIN` in 107 files, Objective-C++ files and 12 CMake branches. |
 | Graphics | OpenGL, core profile by default (`RenderGLContextCoreProfile` = 1). OpenGL 4.6 is used when the driver has it. The viewer still runs on 3.3, and Intel below 4.6 is moved down to 3.3 on purpose (`llfeaturemanager.cpp`). |
 | Shaders | Mostly generated from Slang. 243 programs come from Slang output and 55 more link Slang with handwritten GLSL at run time. 44 handwritten GLSL files are still loaded, and 196 handwritten GLSL files are kept only as fallbacks. |

@@ -25,8 +25,8 @@ branch; `vkstorm-devel` starts at the same reconstruction commit. New features
 use branches from development and reach release through qualified, tested PRs.
 Only hotfixes, critical fixes and security patches may be committed directly.
 CI retains upstream packaging. Each Release platform advances its own tag
-only after its own build succeeds (`windows-latest`, `linux-latest`, and
-`linux-lts` on demand; doc/release_channels.md). Development builds stage complete runtime
+only after its own build succeeds (`windows-latest` and
+`linux-latest`; doc/release_channels.md). Development builds stage complete runtime
 assets and do not create an installer.
 
 ## Archive and recovery

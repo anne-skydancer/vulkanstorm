@@ -9,7 +9,7 @@
 
 ## 1. Purpose & Platform Scope
 
-Vulkanstorm's long-term plan is to keep the C++ codebase clean and lean, modernize the OpenGL renderer so it is fast and maintainable on **Windows and Linux** (`windows-latest`, `linux-latest`, `linux-lts`), and then port cleanly to Rust and Vulkan (`vkstorm-vulkan`).
+Vulkanstorm's long-term plan is to keep the C++ codebase clean and lean, modernize the OpenGL renderer so it is fast and maintainable on **Windows and Linux** (`windows-latest`, `linux-latest`), and then port cleanly to Rust and Vulkan (`vkstorm-vulkan`).
 
 **Owner decision (2026-12-14): macOS support is dropped and OpenGL 4.6 is the hard baseline.** Vulkanstorm targets Windows and Linux exclusively, with OpenGL 4.6 as the minimum required GL version (no GL 3.x / 4.1 / 4.3–4.5 feature-tier fallbacks). Dropping macOS removes Apple's OpenGL 4.1 ceiling, MoltenVK/Metal portability constraints, Apple developer/notarization overhead, and `LL_DARWIN`-specific GL workarounds, allowing every GL 4.6 feature (DSA, persistent-mapped buffers, separate vertex formats, Sampler Objects, SSBOs, compute shaders, MDI, and core `gl_DrawID`) to be used unconditionally on the path to native **Vulkan 1.3**.
 

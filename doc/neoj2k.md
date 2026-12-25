@@ -42,8 +42,8 @@ Local configure: `autobuild configure -A 64 -c ReleaseFS_open` builds neo-j2k; a
 `-DUSE_NEOJ2K:BOOL=OFF`, which wins) for the OpenJPEG build.
 
 CI builds only neo-j2k (`USE_NEOJ2K=ON`). The OpenJPEG configuration (`--no-neoj2k`) is no longer built in CI,
-until `llimagej2coj` is removed (TODO.md). The shared-library builds (`NEOJ2K_STATIC=OFF`) need the released package named in `autobuild.xml` and
-`scripts/linux_lts_packages.json`: a placeholder entry (version `0.0.0.0`, zero hashes) stops them at once
+until `llimagej2coj` is removed (TODO.md). The shared-library builds (`NEOJ2K_STATIC=OFF`) need the released package named in
+`autobuild.xml`: a placeholder entry (version `0.0.0.0`, zero hashes) stops them at once
 (`scripts/ci_neoj2k_pin.py --require`, tested by `scripts/tests/test_neoj2k_pin.py`).
 
 ## What the viewer does with it (`llimagej2cneo.cpp`)
