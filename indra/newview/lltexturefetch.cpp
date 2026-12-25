@@ -1087,8 +1087,8 @@ void LLTextureFetchWorker::setupPacketData()
 }
 // </FS:Ansariel>
 
-// Locks:  Mw (ctor invokes without lock)
 // <Vulkanstorm>
+// Locks:  Mw
 bool LLTextureFetchWorker::updateColourSize()
 {
     if (mColourSize > 0 || mFormattedImage.isNull())
@@ -1100,6 +1100,7 @@ bool LLTextureFetchWorker::updateColourSize()
 }
 // </Vulkanstorm>
 
+// Locks:  Mw (ctor invokes without lock)
 void LLTextureFetchWorker::setDesiredDiscard(S32 discard, S32 size)
 {
     bool prioritize = false;
@@ -1855,6 +1856,7 @@ bool LLTextureFetchWorker::doWork(S32 param)
                 return true; // failed
             }
 
+            const std::string fetched_url = mUrl; // <Vulkanstorm/> for the rest of a larger texture, asked for below
             // Clear the url since we're done with the fetch
             // Note: mUrl is used to check is fetching is required so failure to clear it will force an http fetch
             // next time the texture is requested, even if the data have already been fetched.
@@ -1966,6 +1968,7 @@ bool LLTextureFetchWorker::doWork(S32 param)
             // decoding, once, with the HTTP resource this request holds.
             if (!mHaveAllData && updateColourSize() && total_size < wantedSize())
             {
+                mUrl = fetched_url; // cleared above; SEND_HTTP_REQ fails without it
                 setState(SEND_HTTP_REQ);
                 return doWork(param);
             }
