@@ -10,8 +10,7 @@ function fixture(options = {}) {
     let nextId = 1000;
     const releases = {
         'windows-latest': { id: 1, assets: [{ id: 11, name: `Vulkanstorm-Release_AVX2-${NEW}_Setup.exe`, size: 3 }] },
-        'linux-latest': { id: 2, assets: [{ id: 21, name: `Vulkanstorm-Release_AVX2-${NEW}-ubuntu-latest.tar.xz`, size: 3 }] },
-        'linux-lts': { id: 3, assets: [{ id: 31, name: `Vulkanstorm-Release_AVX2-${NEW}-ubuntu24.04.tar.xz`, size: 3 }] },
+        'linux-latest': { id: 2, assets: [{ id: 21, name: `Vulkanstorm-Release_AVX2-${NEW}-linux.tar.xz`, size: 3 }] },
         stable: { id: 4, body: '<!-- vulkanstorm-stable-start -->\nold\n<!-- vulkanstorm-stable-end -->\n\nStable notes.', assets: [
             { id: 41, name: 'Vulkanstorm-Release_AVX2-1-0-1-81917_Setup.exe', size: 3 },
             { id: 42, name: 'Vulkanstorm-Release_AVX2-1-0-1-81917.tar.xz', size: 3 },
@@ -61,7 +60,7 @@ function fixture(options = {}) {
         args: {
             github, core: { info() {}, warning() {} },
             context: { repo: { owner: 'anne-skydancer', repo: 'vulkanstorm' }, runId: 300 },
-            sources: { windows: 'windows-latest', linux: 'linux-latest', 'linux-lts': 'linux-lts', ...options.sources },
+            sources: { windows: 'windows-latest', linux: 'linux-latest', ...options.sources },
         },
     };
 }
@@ -69,12 +68,14 @@ function fixture(options = {}) {
 test('versions are read from the package names', () => {
     assert.equal(promote.versionOf('Vulkanstorm-Release_AVX2-1-0-1-81917_Setup.exe'), '1.0.1.81917');
     assert.equal(promote.versionOf('Vulkanstorm-Release_AVX2-1-0-1-81917.tar.xz'), '1.0.1.81917');
+    assert.equal(promote.versionOf(`Vulkanstorm-Release_AVX2-${NEW}-linux.tar.xz`), '1.0.2.82100');
+    // The names of earlier Linux packages (stable and oldstable may still carry them).
     assert.equal(promote.versionOf(`Vulkanstorm-Release_AVX2-${NEW}-ubuntu24.04.tar.xz`), '1.0.2.82100');
     assert.equal(promote.versionOf(`Vulkanstorm-Release_AVX2-${NEW}-ubuntu-latest.tar.xz`), '1.0.2.82100');
     assert.equal(promote.versionOf('SHA256SUMS.txt'), undefined);
 });
 
-test('archives oldstable, moves stable to oldstable, then promotes the three packages', async () => {
+test('archives oldstable, moves stable to oldstable, then promotes the two packages', async () => {
     const { args, calls } = fixture();
     await promote(args);
     const order = calls.filter(call => ['uploadReleaseAsset', 'updateRef'].includes(call.name))
@@ -88,8 +89,7 @@ test('archives oldstable, moves stable to oldstable, then promotes the three pac
         '5 SHA256SUMS.txt.upload-300',
         'tag tags/oldstable',
         `4 Vulkanstorm-Release_AVX2-${NEW}_Setup.exe.upload-300`,
-        `4 Vulkanstorm-Release_AVX2-${NEW}-ubuntu-latest.tar.xz.upload-300`,
-        `4 Vulkanstorm-Release_AVX2-${NEW}-ubuntu24.04.tar.xz.upload-300`,
+        `4 Vulkanstorm-Release_AVX2-${NEW}-linux.tar.xz.upload-300`,
         '4 SHA256SUMS.txt.upload-300',
         'tag tags/stable',
     ]);
@@ -103,13 +103,13 @@ test('archives oldstable, moves stable to oldstable, then promotes the three pac
     assert.match(updates[1].body, /^\*\*Old stable:\*\*[\s\S]*Stable notes\.$/);
     assert.ok(!updates[1].body.includes('vulkanstorm-stable-start'));
     assert.equal(updates[2].name, 'Vulkanstorm 1.0.2.82100 — Stable');
-    assert.match(updates[2].body, /from linux-lts \(sha-of-linux-lts\)/);
+    assert.match(updates[2].body, /from linux-latest \(sha-of-linux-latest\)/);
     assert.ok(updates.every(update => update.make_latest !== 'true'));
 });
 
 test('nothing is written when a source is missing its package', async () => {
-    const { args, calls } = fixture({ releases: { 'linux-lts': { id: 3, assets: [] } } });
-    await assert.rejects(promote(args), /Expected one linux-lts package in linux-lts/);
+    const { args, calls } = fixture({ releases: { 'linux-latest': { id: 2, assets: [] } } });
+    await assert.rejects(promote(args), /Expected one linux package in linux-latest/);
     assert.equal(calls.length, 0);
 });
 

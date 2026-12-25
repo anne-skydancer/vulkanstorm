@@ -5,10 +5,12 @@
 # versions that the built Linux viewer and its shared libraries require.
 # usage: ci_report_glibc.sh <build-directory>/newview
 # Writes a table to stdout and, in GitHub Actions, to the step summary.
-# With VKSTORM_MAX_GLIBC and/or VKSTORM_MAX_GLIBCXX set (e.g. 2.39, 3.4.33),
-# exits 1 if any file needs a newer version, listing the files that do.
-# CI sets both for the linux-lts build (ubuntu:24.04: 2.39, 3.4.33); the
-# ubuntu-26.04 host build (linux-latest) sets neither and only reports.
+# With VKSTORM_MAX_GLIBC, VKSTORM_MAX_GLIBCXX and/or VKSTORM_MAX_CXXABI set
+# (e.g. 2.39, 3.4.33, 1.3.15), exits 1 if any file needs a newer version, listing
+# the files that do. CI sets all three for the Linux build (the floor of Ubuntu
+# 24.04, .github/build-platforms.json); without them the script only reports.
+# VKSTORM_SYSROOT (the Ubuntu 24.04 sysroot of the build), when set, names the glibc
+# the build compiled against in the report.
 set -euo pipefail
 
 root=${1:?usage: ci_report_glibc.sh <build-dir>/newview}
@@ -38,12 +40,17 @@ done < <(find "$root" -path '*/CMakeFiles' -prune -o -type f \
     echo "### Linux runtime requirements"
     echo
     echo "Newest required: GLIBC_${max_glibc:-none}, GLIBCXX_${max_glibcxx:-none}, CXXABI_${max_cxxabi:-none}"
-    echo "Compiler: $(${CXX:-g++} --version | head -n 1); build glibc: $(ldd --version | head -n 1)"
+    if [ -n "${VKSTORM_SYSROOT:-}" ] && [ -f "$VKSTORM_SYSROOT/usr/include/features.h" ]; then
+        build_glibc="sysroot glibc $(awk '/#define[ \t]+__GLIBC__/ { major = $3 } /#define[ \t]+__GLIBC_MINOR__/ { minor = $3 } END { print major "." minor }' "$VKSTORM_SYSROOT/usr/include/features.h")"
+    else
+        build_glibc="host glibc $(ldd --version | head -n 1)"
+    fi
+    echo "Compiler: $(${CXX:-g++} --version | head -n 1); $build_glibc"
     echo
     cat "$out"
 } | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
 
-# Column 2 is GLIBC, column 3 GLIBCXX; rows look like "| `file` | 2.39 | 3.4.33 | 1.3.15 |".
+# Column 2 is GLIBC, column 3 GLIBCXX, column 4 CXXABI; rows look like "| `file` | 2.39 | 3.4.33 | 1.3.15 |".
 too_new() { # <column> <limit> <label>
     local col=$1 limit=$2 label=$3 bad
     bad=$(awk -F' [|] ' -v c="$col" 'NR > 2 { v = $c; gsub(/[ |]/, "", v); if (v != "-") print v "\t" $1 }' "$out" |
@@ -57,5 +64,6 @@ too_new() { # <column> <limit> <label>
 status=0
 if [ -n "${VKSTORM_MAX_GLIBC:-}" ] && too_new 2 "$VKSTORM_MAX_GLIBC" GLIBC; then status=1; fi
 if [ -n "${VKSTORM_MAX_GLIBCXX:-}" ] && too_new 3 "$VKSTORM_MAX_GLIBCXX" GLIBCXX; then status=1; fi
+if [ -n "${VKSTORM_MAX_CXXABI:-}" ] && too_new 4 "$VKSTORM_MAX_CXXABI" CXXABI; then status=1; fi
 rm -f "$out"
 exit "$status"

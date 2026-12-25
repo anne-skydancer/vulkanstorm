@@ -24,8 +24,8 @@ import urllib.request
 CONTEXT = "PR readiness"
 MARKER = "<!-- pr-readiness -->"
 BOT = "github-actions[bot]"  # the sticky comment is only ever the bot's own
-BUILDS = ("windows", "linux")  # Build Linux LTS no longer runs on pull requests
-BUILD_WORKFLOW = ".github/workflows/build-windows.yaml"  # test_ci_files.py keeps all three equal
+BUILDS = ("windows", "linux")
+BUILD_WORKFLOW = ".github/workflows/build-windows.yaml"  # test_ci_files.py keeps the build workflows equal
 BAD_CONCLUSIONS = {"failure", "timed_out", "cancelled", "action_required", "startup_failure", "stale"}
 STATUS_MAX = 140
 OWN_JOB = "readiness"  # this workflow's job: never a build, and its own cancelled runs are not a failure
@@ -56,10 +56,24 @@ def glob_to_regex(pattern):
     return re.compile("".join(out) + r"\Z")
 
 
-def builds_required(changed_files, ignore_patterns):
-    """True when any changed file escapes the build workflows' paths-ignore (so they run)."""
-    regexes = [glob_to_regex(p) for p in ignore_patterns]
-    return any(not any(r.match(f) for r in regexes) for f in changed_files)
+def runs_build(path, patterns):
+    """Whether the build workflows' path filter starts a build for `path`. `patterns` is the
+    filter as GitHub reads it, in order: a pattern starting with `!` excludes, any other includes,
+    and the LAST pattern that matches a path decides; a path no pattern matches does not run.
+    No patterns at all (no filter) means every path runs."""
+    if not patterns:
+        return True
+    decided = False
+    for pattern in patterns:
+        negated = pattern.startswith("!")
+        if glob_to_regex(pattern[1:] if negated else pattern).match(path):
+            decided = not negated
+    return decided
+
+
+def builds_required(changed_files, patterns):
+    """True when any changed file starts the build workflows (see runs_build)."""
+    return any(runs_build(f, patterns) for f in changed_files)
 
 
 def thread_info(thread):
@@ -92,7 +106,7 @@ def latest_runs(check_runs, workflows=None):
     A rerun of a job keeps its workflow run id (the highest check run id wins). A new run of the
     same workflow on the same commit (an edited PR, a reopen, a dispatch) replaces the whole older
     run: only the newest run of each workflow counts. `workflows` maps a run id to its workflow id
-    (Build Windows, Build Linux and Build Linux LTS each have a job named `checks`); an unknown
+    (Build Windows and Build Linux each have a job named `checks`); an unknown
     run counts as a workflow of its own. Check runs from outside Actions are keyed by name."""
     workflows = workflows or {}
     jobs = {}
@@ -295,10 +309,16 @@ def open_threads(gh, number):
 
 
 def parse_ignore_patterns(text):
+    """The pull_request path filter of a build workflow as ordered patterns for runs_build: its
+    `paths` list as it is, or, for a line whose workflow still has `paths-ignore`, everything
+    followed by the ignored patterns excluded."""
     import yaml  # ubuntu runners ship it, as ci-lint relies on
     doc = yaml.safe_load(text)
     triggers = doc.get("on", doc.get(True))  # YAML reads a bare `on` as True
-    return list(triggers["pull_request"]["paths-ignore"])
+    event = triggers["pull_request"]
+    if "paths" in event:
+        return list(event["paths"])
+    return ["**"] + ["!" + pattern for pattern in event["paths-ignore"]]
 
 
 def ignore_patterns(path=BUILD_WORKFLOW):

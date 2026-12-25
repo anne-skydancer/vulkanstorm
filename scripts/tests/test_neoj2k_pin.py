@@ -2,7 +2,6 @@
 # Copyright (C) 2026, Anne Skydancer (Vulkanstorm)
 """scripts/ci_neoj2k_pin.py: the placeholder and the released states of the neoj2k package entry."""
 import importlib.util
-import json
 import pathlib
 import tempfile
 import unittest
@@ -26,30 +25,21 @@ def xml(version, linux, windows):
             "</map></map></map></map></llsd>")
 
 
-def lts(version, digest):
-    return json.dumps({"packages": {"neoj2k": {"version": version, "linux64": {
-        "url": f"https://github.com/anne-skydancer/3p-neoj2k/releases/download/v{version[:-2]}/neoj2k-{version}-linux64-lts-1.tar.zst",
-        "hash": digest, "hash_algorithm": "sha256"}}}})
-
-
-def run(autobuild, lts_json):
+def run(autobuild):
     with tempfile.TemporaryDirectory() as tmp:
         root = pathlib.Path(tmp)
         (root / "autobuild.xml").write_text(autobuild, encoding="utf-8")
-        (root / "scripts").mkdir()
-        if lts_json is not None:
-            (root / "scripts" / "linux_lts_packages.json").write_text(lts_json, encoding="utf-8")
         return pin.check(root)
 
 
 class PinTest(unittest.TestCase):
     def test_the_placeholder_is_not_ready(self):
-        ready, problems = run(xml("0.0.0.0", ZERO, ZERO), lts("0.0.0.0", "0" * 63 + "1"))
+        ready, problems = run(xml("0.0.0.0", ZERO, ZERO))
         self.assertFalse(ready)
         self.assertEqual(problems, [])
 
     def test_a_release_is_ready(self):
-        ready, problems = run(xml("0.1.0.0", REAL, REAL), lts("0.1.0.0", "cd" * 32))
+        ready, problems = run(xml("0.1.0.0", REAL, REAL))
         self.assertTrue(ready, problems)
 
     def test_the_repository_state_is_consistent(self):
@@ -57,36 +47,23 @@ class PinTest(unittest.TestCase):
         self.assertEqual(problems, [])
 
     def test_a_real_version_with_a_placeholder_hash_fails(self):
-        ready, problems = run(xml("0.1.0.0", ZERO, REAL), lts("0.1.0.0", "cd" * 32))
+        ready, problems = run(xml("0.1.0.0", ZERO, REAL))
         self.assertFalse(ready)
         self.assertTrue(any("placeholder hash" in p for p in problems))
 
     def test_a_placeholder_version_with_a_real_hash_fails(self):
-        ready, problems = run(xml("0.0.0.0", REAL, ZERO), lts("0.0.0.0", "0" * 63 + "1"))
+        ready, problems = run(xml("0.0.0.0", REAL, ZERO))
         self.assertFalse(ready)
         self.assertTrue(any("the hash is not" in p for p in problems))
-
-    def test_the_lts_list_must_agree(self):
-        ready, problems = run(xml("0.1.0.0", REAL, REAL), lts("0.0.0.0", "0" * 63 + "1"))
-        self.assertFalse(ready)
-        self.assertTrue(any("linux-lts list says version" in p for p in problems))
-
-    def test_a_missing_lts_entry_fails(self):
-        ready, problems = run(xml("0.0.0.0", ZERO, ZERO), None)
-        self.assertFalse(ready)
-        self.assertTrue(any("no neoj2k entry" in p for p in problems))
 
     def test_require_fails_on_the_placeholder_only(self):
         import contextlib
         import io
         import sys
-        for autobuild, lts_json, expected in ((xml("0.0.0.0", ZERO, ZERO), lts("0.0.0.0", "0" * 63 + "1"), 1),
-                                              (xml("0.1.0.0", REAL, REAL), lts("0.1.0.0", "cd" * 32), 0)):
+        for autobuild, expected in ((xml("0.0.0.0", ZERO, ZERO), 1), (xml("0.1.0.0", REAL, REAL), 0)):
             with tempfile.TemporaryDirectory() as tmp:
                 root = pathlib.Path(tmp)
                 (root / "autobuild.xml").write_text(autobuild, encoding="utf-8")
-                (root / "scripts").mkdir()
-                (root / "scripts" / "linux_lts_packages.json").write_text(lts_json, encoding="utf-8")
                 saved = (pin.ROOT, sys.argv)
                 pin.ROOT, sys.argv = root, ["ci_neoj2k_pin.py", "--require"]
                 try:

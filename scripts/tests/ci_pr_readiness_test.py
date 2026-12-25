@@ -285,6 +285,37 @@ class PathFilter(unittest.TestCase):
     def test_an_empty_change_needs_no_builds(self):
         self.assertFalse(self.required())
 
+    def test_the_platform_list_and_the_shared_build_steps_build_the_viewer(self):
+        # Excluded with the rest of .github/, but included again (the last matching pattern wins).
+        self.assertTrue(self.required(".github/build-platforms.json"))
+        self.assertTrue(self.required(".github/actions/viewer-build/action.yml"))
+        self.assertTrue(self.required("doc/a.md", ".github/actions/viewer-build/action.yml"))
+        # Other CI files, including the other composite action, stay ci-lint only.
+        self.assertFalse(self.required(".github/actions/ci-checks/action.yml", ".github/workflows/build-linux.yaml"))
+
+    def test_the_linux_sysroot_recipe_builds_the_viewer(self):
+        self.assertTrue(self.required("scripts/ci/linux-sysroot/toolchain.cmake"))
+        self.assertTrue(self.required("autobuild.xml"))
+
+
+class PathFilterForms(unittest.TestCase):
+    """A line whose build workflow still has paths-ignore reads the same as one with paths."""
+    OLD = "on:\n  pull_request:\n    paths-ignore:\n      - '.github/**'\n      - '**/*.md'\n"
+    NEW = "on:\n  pull_request:\n    paths:\n      - '**'\n      - '!.github/**'\n      - '.github/build-platforms.json'\n      - '!**/*.md'\n"
+
+    def test_paths_ignore_form(self):
+        patterns = pr_readiness.parse_ignore_patterns(self.OLD)
+        self.assertFalse(pr_readiness.builds_required([".github/build-platforms.json", "doc/a.md"], patterns))
+        self.assertTrue(pr_readiness.builds_required(["indra/a.cpp"], patterns))
+
+    def test_paths_form_with_a_re_inclusion(self):
+        patterns = pr_readiness.parse_ignore_patterns(self.NEW)
+        self.assertTrue(pr_readiness.builds_required([".github/build-platforms.json"], patterns))
+        self.assertFalse(pr_readiness.builds_required([".github/workflows/x.yaml", "README.md"], patterns))
+        # Order matters: the last matching pattern decides.
+        self.assertTrue(pr_readiness.builds_required(["a.md"], ["!**/*.md", "**"]))
+        self.assertFalse(pr_readiness.builds_required(["a.md"], ["**", "!**/*.md"]))
+
 
 if __name__ == "__main__":
     unittest.main()

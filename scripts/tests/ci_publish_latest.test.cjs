@@ -11,8 +11,7 @@ const publish = require('../ci_publish_latest.cjs');
 // The package each platform's build uploads, named as .github/actions/viewer-build names it.
 const packages = {
     windows: 'new_Setup.exe',
-    'linux-lts': 'new-ubuntu24.04.tar.xz',
-    linux: 'new-ubuntu-latest.tar.xz',
+    linux: 'new-linux.tar.xz',
 };
 
 async function fixture(t, options = {}) {
@@ -79,6 +78,7 @@ async function fixture(t, options = {}) {
             : [
                 { id: 100, name: 'old_Setup.exe' },
                 { id: 101, name: 'old-ubuntu24.04.tar.xz' },
+                { id: 104, name: 'old-ubuntu-latest.tar.xz' },
                 { id: 102, name: 'SHA256SUMS.txt' },
                 { id: 103, name: 'manual-notes.txt' },
             ],
@@ -92,18 +92,18 @@ async function fixture(t, options = {}) {
 
 test('every line gives every platform its own tag', () => {
     assert.deepEqual(Object.fromEntries(Object.values(publish.channels).map(channel => [channel.tag, channel.platforms])), {
-        'windows-latest': ['windows'], 'linux-latest': ['linux'], 'linux-lts': ['linux-lts'],
-        'experimental-windows': ['windows'], 'experimental-linux-latest': ['linux'], 'experimental-linux-lts': ['linux-lts'],
-        'preview-windows': ['windows'], 'preview-linux-latest': ['linux'], 'preview-linux-lts': ['linux-lts'],
+        'windows-latest': ['windows'], 'linux-latest': ['linux'],
+        'experimental-windows': ['windows'], 'experimental-linux-latest': ['linux'],
+        'preview-windows': ['windows'], 'preview-linux-latest': ['linux'],
     });
     // Only windows-latest takes GitHub's Latest badge; experimental and preview are pre-releases.
     const tags = filter => Object.values(publish.channels).filter(filter).map(channel => channel.tag);
     assert.deepEqual(tags(channel => channel.makeLatest), ['windows-latest']);
-    assert.deepEqual(tags(channel => !channel.prerelease), ['windows-latest', 'linux-latest', 'linux-lts']);
+    assert.deepEqual(tags(channel => !channel.prerelease), ['windows-latest', 'linux-latest']);
 });
 
 test('a channel publishes only its own package and checksum before moving its tag', async t => {
-    for (const [tag, platform] of [['windows-latest', 'windows'], ['linux-latest', 'linux'], ['linux-lts', 'linux-lts'], ['experimental-linux-lts', 'linux-lts']]) {
+    for (const [tag, platform] of [['windows-latest', 'windows'], ['linux-latest', 'linux'], ['experimental-linux-latest', 'linux']]) {
         const name = packages[platform];
         await t.test(tag, async t => {
             const { args, calls } = await fixture(t);
@@ -125,6 +125,10 @@ test('a channel publishes only its own package and checksum before moving its ta
             assert.ok(!calls.some(call => call.name === 'deleteReleaseAsset' && call.args.asset_id === 103));
             // Superseded packages go only after the new one is live.
             assert.ok(calls.findIndex(call => call.name === 'deleteReleaseAsset' && call.args.asset_id === 100) > tagIndex);
+            // Every older package of the release goes, whatever its name (-ubuntu-latest and -ubuntu24.04 before -linux).
+            for (const id of [101, 104]) {
+                assert.ok(calls.findIndex(call => call.name === 'deleteReleaseAsset' && call.args.asset_id === id) > tagIndex);
+            }
         });
     }
 });
@@ -216,12 +220,12 @@ test('a newly dispatched build of older source cannot move a tag backwards', asy
 
 test('bootstraps a missing release and tag', async t => {
     const { args, calls } = await fixture(t, { noRelease: true, noTag: true });
-    await publish({ ...args, channel: publish.channels['preview-linux-lts'] });
+    await publish({ ...args, channel: publish.channels['preview-linux-latest'] });
     assert.equal(calls[0].name, 'createRelease');
-    assert.equal(calls[0].args.tag_name, 'preview-linux-lts');
+    assert.equal(calls[0].args.tag_name, 'preview-linux-latest');
     assert.equal(calls[0].args.draft, true);
     assert.equal(calls[0].args.prerelease, true);
-    assert.ok(calls.some(call => call.name === 'createRef' && call.args.ref === 'refs/tags/preview-linux-lts'));
+    assert.ok(calls.some(call => call.name === 'createRef' && call.args.ref === 'refs/tags/preview-linux-latest'));
     assert.equal(calls.findLast(call => call.name === 'updateRelease').args.draft, false);
 });
 
@@ -252,27 +256,27 @@ test('planPlatform: each platform workflow plans its own build and tag', () => {
     const { planPlatform } = publish;
     const repository = 'anne-skydancer/vulkanstorm';
     const at = (eventName, ref, platform, inputs) => planPlatform({ eventName, ref, repository, inputs, platform });
-    // vkstorm-release pushes publish windows-latest and linux-latest, never linux-lts.
-    assert.deepEqual([at('push', 'refs/heads/vkstorm-release', 'windows').tag, at('push', 'refs/heads/vkstorm-release', 'linux').tag,
-        at('push', 'refs/heads/vkstorm-release', 'linux-lts').tag], ['windows-latest', 'linux-latest', '']);
+    // vkstorm-release pushes publish windows-latest and linux-latest, and nothing else.
+    assert.deepEqual([at('push', 'refs/heads/vkstorm-release', 'windows').tag, at('push', 'refs/heads/vkstorm-release', 'linux').tag],
+        ['windows-latest', 'linux-latest']);
+    assert.throws(() => at('push', 'refs/heads/vkstorm-release', 'linux-lts'));
     assert.equal(at('push', 'refs/heads/vkstorm-release', 'linux').release, true);
-    assert.equal(at('workflow_dispatch', 'refs/heads/vkstorm-release', 'linux-lts', { publish: true }).tag, 'linux-lts');
+    assert.equal(at('workflow_dispatch', 'refs/heads/vkstorm-release', 'linux', { publish: true }).tag, 'linux-latest');
     // canary and devel publish only on a dispatch with publish.
     assert.equal(at('push', 'refs/heads/vkstorm-canary', 'windows').tag, '');
     assert.equal(at('workflow_dispatch', 'refs/heads/vkstorm-canary', 'linux', { publish: 'true' }).tag, 'experimental-linux-latest');
-    assert.equal(at('workflow_dispatch', 'refs/heads/vkstorm-devel', 'linux-lts', { publish: true }).tag, 'preview-linux-lts');
+    assert.equal(at('workflow_dispatch', 'refs/heads/vkstorm-devel', 'linux', { publish: true }).tag, 'preview-linux-latest');
     assert.equal(at('workflow_dispatch', 'refs/heads/vkstorm-devel', 'windows', { publish: false }).release, false);
     // Pull requests and other lines never publish; forks never publish.
-    const pr = at('pull_request', 'refs/pull/7/merge', 'linux-lts');
-    assert.deepEqual([pr.tag, pr.release, pr.entry.platform, pr.entry.container.image], ['', false, 'linux-lts', 'ubuntu:24.04']);
-    assert.match(pr.entry.container.options, /--dns/);
+    const pr = at('pull_request', 'refs/pull/7/merge', 'linux');
+    assert.deepEqual([pr.tag, pr.release, pr.entry.platform, pr.entry.compiler], ['', false, 'linux', 'gcc-14']);
     // A line that builds but is not in the publishing `lines` map never publishes.
     assert.equal(at('push', 'refs/heads/vkstorm-vulkan', 'linux').tag, '');
     assert.equal(planPlatform({ eventName: 'push', ref: 'refs/heads/vkstorm-release', repository: 'someone/fork', platform: 'windows' }).tag, '');
     // A tag never builds a Release package or publishes.
     const tagged = at('push', 'refs/tags/v1', 'windows');
     assert.deepEqual([tagged.release, tagged.tag], [false, '']);
-    assert.equal(at('push', 'refs/heads/vkstorm-release', 'linux').entry.os, 'ubuntu-26.04');
+    assert.equal(at('push', 'refs/heads/vkstorm-release', 'linux').entry.os, 'ubuntu-latest');
     assert.throws(() => at('push', 'refs/heads/vkstorm-release', 'freebsd'));
 });
 

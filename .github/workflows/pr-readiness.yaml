@@ -25,7 +25,7 @@ on:
     # PR that builds no viewer: workflow_run has a write token in the base context.
     # PR review event is the same path for reviews and review comments on fork PRs, whose own
     # token is read-only.
-    workflows: ["Build Windows", "Build Linux", "Build Linux LTS", "Check PR", "CI lint", "CodeQL", "FreeBSD runner image", "PR review event"]
+    workflows: ["Build Windows", "Build Linux", "Check PR", "CI lint", "CodeQL", "FreeBSD runner image", "PR review event"]
     types: [completed]
   # A base line that moves can make open PRs on it conflict.
   push:
