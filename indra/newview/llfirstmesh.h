@@ -60,7 +60,11 @@ struct Scan
 struct Gate
 {
     Scan last;
-    double start = -1.;
+    // A wearer out of view is not checked and asks for nothing. Only this much of a longer pause counts as waiting,
+    // or one who comes back into view would leave the cloud at the first check, before the wanted detail is asked for.
+    static constexpr double LONGEST_STEP = 5.;
+    double start = -1.; // moved on by the pauses between checks
+    double checked = -1.;
     unsigned promotions = 0;
     unsigned lowerScans = 0;
     bool expired = false;
@@ -70,6 +74,8 @@ struct Gate
         last = scan;
         promotions += scan.requests;
         if (scan.lower) ++lowerScans;
+        if (start >= 0. && now - checked > LONGEST_STEP) start += now - checked - LONGEST_STEP;
+        checked = now;
         if (scan.waiting && start < 0.) start = now;
         // Never reset this deadline on a mesh notification. It does not
         // apply while a request is on the retry schedule (llmeshretry.h),

@@ -17,6 +17,13 @@ void check(bool valid,const char* why)
     if (!valid) throw std::runtime_error(why);
 }
 
+// the checks of a wearer in view, once a second, up to but not including the last moment
+void watch(Gate& gate,const Scan& scan,int from,int to)
+{
+    for (int second=from+1;second<to;++second)
+        check(gate.pending(scan,second,limit) && !gate.expired,"released while watched");
+}
+
 void budgets()
 {
     // Bits 0..3 name the possible new requests at each current level
@@ -77,6 +84,7 @@ void readiness()
             check(gate.start<0. && !scan.lower,"ready scan started a deadline");
             continue;
         }
+        watch(gate,scan,10,70);
         check(gate.pending(scan,std::nextafter(70.,0.),limit) && !gate.expired,
               "incomplete or lower mesh admitted before deadline");
         check(!gate.pending(scan,70.,limit) && gate.expired && gate.start==10.,
@@ -174,13 +182,34 @@ void retries()
     asked.check(3,0,true,true);
     asked.check(-1,-1,false,false);
     asked.asked=1;
-    check(gate.pending(asked,0.,limit) && gate.pending(asked,60.,limit) &&
-          gate.pending(asked,1000.,limit) && !gate.expired,"asked mesh released early");
+    check(gate.pending(asked,0.,limit),"asked mesh released at once");
+    watch(gate,asked,0,1001);
     Scan given;
     ++given.failed; // the request was given up
     given.check(-1,-1,false,false);
     check(!gate.pending(given,1001.,limit) && gate.expired && gate.start==0.,
           "a piece nothing was asked for held the wearer");
+}
+
+// Out of view a wearer is not checked. That time is not waiting: back in view
+// the wanted detail must be asked for and shown, not the lowest one.
+void outOfView()
+{
+    Gate gate;
+    Scan low;
+    low.check(3,0,true,true);
+    check(gate.pending(low,0.,limit),"lower mesh admitted at once");
+    watch(gate,low,0,20);
+    check(gate.pending(low,400.,limit) && !gate.expired,"the time out of view released lower geometry");
+    // 19 s watched, 5 s of the pause: 36 s are left
+    check(gate.start==376.,"the pause was not left out");
+    watch(gate,low,400,436);
+    check(!gate.pending(low,436.,limit) && gate.expired,"the limit no longer ends the wait");
+    Gate back;
+    check(back.pending(low,0.,limit) && back.pending(low,300.,limit),"lower mesh admitted after a pause");
+    Scan ready;
+    ready.check(3,3,true,true);
+    check(!back.pending(ready,303.,limit) && !back.expired,"a complete wearer was held");
 }
 }
 
@@ -193,6 +222,7 @@ int main()
         outfit();
         gapsAndFailures();
         retries();
+        outOfView();
         std::cout<<"PASS first mesh budgets, skin, geometry, distance, authored gaps, detach, failures and deadline\n";
         return 0;
     }
