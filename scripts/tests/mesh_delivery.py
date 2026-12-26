@@ -23,18 +23,18 @@ def extract(work):
 
     license_text = source[:source.index('*/') + 2] + '\n'
     (work / 'requests.inc').write_text(license_text + section(
-        header, 'class RequestStats\n', 'class MeshLoadData;'
+        header, 'typedef U64 MeshDemand;', 'class MeshLoadData;'
     ), encoding='utf-8')
     (work / 'results.inc').write_text(license_text + section(
         header, '    class LODRequest : public RequestStats\n', '    //set of requested skin info'
     ), encoding='utf-8')
-    (work / 'delivery.inc').write_text(license_text + section(
-        header, '    struct Delivery\n', '    //list of mesh ids awaiting skin info'
-    ), encoding='utf-8')
+    (work / 'waiting.inc').write_text(license_text + section(
+        header, 'class MeshLoadData\n', '\n};'
+    ) + '};\n', encoding='utf-8')
     (work / 'intake.inc').write_text(license_text + section(
         source, 'void LLMeshRepoThread::notifyLoadedMeshes()', 'S32 LLMeshRepoThread::getActualMeshLOD('
     ) + section(
-        source, 'void LLMeshRepository::notifySkinInfoReceived(', 'void LLMeshRepository::notifyDecompositionReceived('
+        source, '// The volumes that wait for a request which is answered now', 'void LLMeshRepository::notifyDecompositionReceived('
     ) + section(
         source, 'void LLMeshRepository::notifyMeshLoaded(', 'S32 LLMeshRepository::getActualMeshLOD('
     ), encoding='utf-8')
@@ -55,10 +55,10 @@ def main():
         for test in ('mesh_delivery', 'first_mesh'):
             exe = work / (test + '.exe')
             if Path(cc).stem.lower() in ('cl', 'clang-cl'):
-                flags = ['/nologo', '/std:c++17', '/O2', '/EHsc', '/W4', '/WX',
+                flags = ['/nologo', '/std:c++20', '/O2', '/EHsc', '/W4', '/WX',
                          '/I' + name, '/I' + str(VIEWER), '/Fe:' + str(exe)]
             else:
-                flags = ['-std=c++17', '-O2', '-Wall', '-Wextra', '-Werror',
+                flags = ['-std=c++20', '-O2', '-Wall', '-Wextra', '-Werror',
                          '-I', name, '-I', VIEWER, '-o', exe]
             subprocess.run([cc, *flags, HERE / (test + '.cpp')], check=True, cwd=work, env=env)
             subprocess.run([exe], check=True, cwd=work, env=env, timeout=30)

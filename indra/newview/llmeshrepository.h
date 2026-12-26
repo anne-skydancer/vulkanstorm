@@ -27,12 +27,9 @@
 #ifndef LL_MESH_REPOSITORY_H
 #define LL_MESH_REPOSITORY_H
 
-#include <deque>
 #include <unordered_map>
 #include <unordered_set>
 #include "llassettype.h"
-#include "llhandle.h"
-#include "llmeshdelivery.h"
 #include "llmodel.h"
 #include "lluuid.h"
 #include "llviewertexture.h"
@@ -192,15 +189,18 @@ public:
 
 };
 
+// The number of one request for a mesh or its skin, from when it is asked for to its answer; 0 is none. A failure only
+// ends the request it belongs to, never a later one for the same mesh.
+typedef U64 MeshDemand;
+
 class RequestStats
 {
 public:
 
-    explicit RequestStats(llmeshdelivery::Serial demand = 0) : mDemand(demand), mRetries(0) {}
+    explicit RequestStats(MeshDemand demand = 0) : mDemand(demand), mRetries(0) {}
 
-    // The existing retry/callback state travels with each LOD and skin
-    // request. Preserve its identity through cache fallback and HTTP retries.
-    llmeshdelivery::Serial mDemand;
+    // which request this is, kept through the cache, the header and the retries
+    MeshDemand mDemand;
 
     // one more failure: waits by the rule of llmeshretry.h
     void updateTime();
@@ -237,20 +237,15 @@ public:
     }
 
     F32 getScore() const { return mScore; }
-    bool checkScore(std::size_t& remaining)
+    void checkScore()
     {
         constexpr F32 EXPIRE_TIME_SECS = 8.f;
         if (mScoreTimer.getElapsedTimeF32() > EXPIRE_TIME_SECS || mScoreDirty)
         {
-            if (!updateScore(remaining))
-            {
-                mScoreDirty = true;
-                return false;
-            }
+            updateScore();
             mScoreDirty = false;
             mScoreTimer.reset();
         }
-        return true;
     };
 
     LLUUID getId() const { return mId; }
@@ -259,18 +254,17 @@ public:
     void trackData(MeshLoadData* data) { mTrackedData = data; mScoreDirty = true; }
     void untrackData() { mTrackedData = nullptr; }
     bool hasTrackedData() { return mTrackedData != nullptr; }
-    llmeshdelivery::Serial demand() const;
+    MeshDemand demand() const;
     void setScoreDirty() { mScoreDirty = true; }
 
 protected:
-    bool updateScore(std::size_t& remaining);
+    void updateScore();
 
     LLUUID mId;
     F32 mScore;
     bool mScoreDirty;
     LLTimer mScoreTimer;
     MeshLoadData* mTrackedData;
-    llmeshdelivery::Serial mScoreCursor = 0;
 };
 
 class PendingRequestLOD : public PendingRequestBase
@@ -309,28 +303,31 @@ class MeshLoadData
 {
 public:
     MeshLoadData() = default;
-    ~MeshLoadData() { untrack(); }
-    void untrack()
+    ~MeshLoadData()
     {
         if (std::shared_ptr<PendingRequestBase> request = mRequest.lock())
         {
             request->untrackData();
-            mRequest.reset();
         }
     }
-    void track(const std::shared_ptr<PendingRequestBase>& request)
+    void initData(LLVOVolume* vol, std::shared_ptr<PendingRequestBase>& request, MeshDemand demand)
     {
+        mVolumes.insert(vol);
+        mDemand = demand;
         request->trackData(this);
         mRequest = request;
     }
-    void dirty()
+    void addVolume(LLVOVolume* vol)
     {
+        mVolumes.insert(vol);
         if (std::shared_ptr<PendingRequestBase> request = mRequest.lock())
         {
             request->setScoreDirty();
         }
     }
-    llmeshdelivery::Waiters<LLHandle<LLVOVolume>> mVolumes;
+    // One entry is one request: it is erased with the answer, or when nothing waits for it any more.
+    std::unordered_set<LLVOVolume*> mVolumes;
+    MeshDemand mDemand = 0;
 private:
     std::weak_ptr<PendingRequestBase> mRequest;
 };
@@ -503,7 +500,7 @@ public:
         LLVolumeParams  mMeshParams;
         S32 mLOD;
 
-        LODRequest(const LLVolumeParams& mesh_params, S32 lod, llmeshdelivery::Serial demand)
+        LODRequest(const LLVolumeParams& mesh_params, S32 lod, MeshDemand demand)
             : RequestStats(demand), mMeshParams(mesh_params), mLOD(lod)
         {
         }
@@ -520,7 +517,7 @@ public:
     public:
         LLUUID mId;
 
-        UUIDBasedRequest(const LLUUID& id, llmeshdelivery::Serial demand = 0)
+        UUIDBasedRequest(const LLUUID& id, MeshDemand demand = 0)
             : RequestStats(demand), mId(id)
         {
         }
@@ -543,10 +540,9 @@ public:
         LLPointer<LLVolume> mVolume;
         LLVolumeParams mMeshParams;
         S32 mLOD;
-        llmeshdelivery::Serial mDemand;
-        std::size_t mBytes = 0;
+        MeshDemand mDemand;
 
-        LoadedMesh(LLVolume* volume, const LLVolumeParams& mesh_params, S32 lod, llmeshdelivery::Serial demand)
+        LoadedMesh(LLVolume* volume, const LLVolumeParams& mesh_params, S32 lod, MeshDemand demand)
             : mVolume(volume), mMeshParams(mesh_params), mLOD(lod), mDemand(demand)
         {
         }
@@ -585,14 +581,9 @@ public:
 
     //queue of successfully loaded meshes
     std::deque<LoadedMesh> mLoadedQ;
-    // Display-thread intake rotates across result kinds. Queued bytes are
-    // also sampled at request dispatch without taking the result lock.
-    unsigned mNextCompletion = 0;
-    llmeshdelivery::Batch mMeshBatch, mSkinBatch;
-    std::atomic<std::size_t> mQueuedMeshBytes{0};
 
     // A shared header needs only the latest demand for each parked LOD.
-    typedef std::unordered_map<LLUUID, std::array<llmeshdelivery::Serial, LLModel::NUM_LODS> > pending_lod_map;
+    typedef std::unordered_map<LLUUID, std::array<MeshDemand, LLModel::NUM_LODS> > pending_lod_map;
     pending_lod_map mPendingLOD;
 
     // What of a mesh was given up after transient failures (the LLMeshRetry::GAVE_UP_* bits), so that a trigger
@@ -667,8 +658,8 @@ public:
     void cleanup();
     bool isShuttingDown() { return mShuttingDown; }
 
-    void lockAndLoadMeshLOD(const LLVolumeParams& mesh_params, S32 lod, llmeshdelivery::Serial demand);
-    void loadMeshLOD(const LLVolumeParams& mesh_params, S32 lod, llmeshdelivery::Serial demand);
+    void lockAndLoadMeshLOD(const LLVolumeParams& mesh_params, S32 lod, MeshDemand demand);
+    void loadMeshLOD(const LLVolumeParams& mesh_params, S32 lod, MeshDemand demand);
 
     // stats: the retry state of the request being served, kept by the HTTP handler for a retry on failure
     bool fetchMeshHeader(const LLVolumeParams& mesh_params, const RequestStats& stats, bool physics_only = false);
@@ -678,7 +669,7 @@ public:
     EMeshProcessingResult headerReceived(const LLVolumeParams& mesh_params, U8* data, S32 data_size, U32 flags = 0,
                                          bool physics_only = false);
     EMeshProcessingResult lodReceived(const LLVolumeParams& mesh_params, S32 lod, U8* data, S32 data_size,
-                                      llmeshdelivery::Serial demand);
+                                      MeshDemand demand);
     bool skinInfoReceived(const LLUUID& mesh_id, U8* data, S32 data_size);
     bool decompositionReceived(const LLUUID& mesh_id, U8* data, S32 data_size);
     EMeshProcessingResult physicsShapeReceived(const LLUUID& mesh_id, U8* data, S32 data_size);
@@ -719,7 +710,7 @@ public:
     void notifyLoadedMeshes();
     S32 getActualMeshLOD(const LLVolumeParams& mesh_params, S32 lod);
 
-    void loadMeshSkinInfo(const LLUUID& mesh_id, llmeshdelivery::Serial demand);
+    void loadMeshSkinInfo(const LLUUID& mesh_id, MeshDemand demand);
     void loadMeshDecomposition(const LLUUID& mesh_id);
     void loadMeshPhysicsShape(const LLUUID& mesh_id);
 
@@ -775,7 +766,7 @@ private:
                                     const LLCore::HttpHandler::ptr_t &handler);
 
     // Mutex: acquires mPendingMutex, mMutex and mHeaderMutex as needed
-    void loadMeshLOD(const LLUUID &mesh_id, const LLVolumeParams& mesh_params, S32 lod, llmeshdelivery::Serial demand);
+    void loadMeshLOD(const LLUUID &mesh_id, const LLVolumeParams& mesh_params, S32 lod, MeshDemand demand);
 
     // Threads:  Repo thread only
     U8* getDiskCacheBuffer(S32 size);
@@ -1022,13 +1013,10 @@ public:
     void notifyLoadedMeshes();
     void notifyMeshLoaded(const LLVolumeParams& mesh_params, LLVolume* volume, S32 lod);
     void notifyMeshUnavailable(const LLVolumeParams& mesh_params, S32 request_lod, S32 volume_lod,
-                               llmeshdelivery::Serial demand);
-    bool awaitingMeshDelivery(const LLVOVolume& volume, S32 lod) const;
+                               MeshDemand demand);
     bool isAskedFor(const LLVOVolume& volume) const;
-    void deliverMeshInstances();
-    void wakeThread();
     void notifySkinInfoReceived(LLMeshSkinInfo* info);
-    void notifySkinInfoUnavailable(const LLUUID& info, llmeshdelivery::Serial demand);
+    void notifySkinInfoUnavailable(const LLUUID& info, MeshDemand demand);
     void notifyDecompositionReceived(LLModel::Decomposition* info, bool physics_mesh);
 
     S32 getActualMeshLOD(const LLVolumeParams& mesh_params, S32 lod);
@@ -1079,22 +1067,10 @@ public:
 
     LLMutex*                    mMeshMutex;
 
-    std::deque<std::shared_ptr<PendingRequestBase>> mPendingRequests;
+    typedef std::vector <std::shared_ptr<PendingRequestBase> > pending_requests_vec;
+    pending_requests_vec mPendingRequests;
 
-    // Main-thread completion tickets carry identities only. Claim the next
-    // live registration before each callback, outside the worker locks.
-    struct Delivery
-    {
-        LLUUID id;
-        S32 lod; // -1 for skin
-        llmeshdelivery::Range waiters;
-        bool available;
-        S32 volumeLOD;
-        LLPointer<LLMeshSkinInfo> skin;
-        LLVolumeParams params;
-    };
-    std::deque<Delivery> mDeliveries;
-    llmeshdelivery::Serial mNextWaiter = 0; // mMeshMutex, including header-driven skin prefetch
+    MeshDemand mLastDemand = 0; // mMeshMutex: the repo thread starts skin requests too (headerReceived)
 
     //list of mesh ids awaiting skin info
     typedef std::unordered_map<LLUUID, MeshLoadData > skin_load_map;

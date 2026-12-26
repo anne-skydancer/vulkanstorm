@@ -31,7 +31,6 @@
 #include "llviewertexture.h"
 #include "llviewermedia.h"
 #include "llframetimer.h"
-#include "llhandle.h"
 #include "lllocalbitmaps.h"
 #include "m3math.h"     // LLMatrix3
 #include "m4math.h"     // LLMatrix4
@@ -343,15 +342,6 @@ public:
     const LLMeshSkinInfo* getSkinInfo() const;
     const bool isSkinInfoUnavaliable() const { return mSkinInfoUnavaliable; }
 
-    // Repository callbacks may run in a later frame. Bind only on first
-    // registration, never during destruction or an avatar readiness check.
-    const LLHandle<LLVOVolume>& registerMeshHandle()
-    {
-        mMeshHandle.bind(this);
-        return mMeshHandle;
-    }
-    const LLHandle<LLVOVolume>& meshHandle() const { return mMeshHandle; }
-
     //convenience accessor for mesh ID (which is stored in sculpt id for legacy reasons)
     const LLUUID& getMeshID() const { return getVolume()->getParams().getSculptID(); }
 
@@ -522,7 +512,6 @@ private:
 
     bool mSkinInfoUnavaliable;
     LLConstPointer<LLMeshSkinInfo> mSkinInfo;
-    LLRootHandle<LLVOVolume> mMeshHandle;
     // statics
 public:
     static F32 sLODSlopDistanceFactor;// Changing this to zero, effectively disables the LOD transition slop

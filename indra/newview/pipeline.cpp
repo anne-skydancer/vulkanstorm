@@ -3140,9 +3140,7 @@ void LLPipeline::rebuildPriorityGroups()
     LLTimer update_timer;
     assertInitialized();
 
-    // Once per view, as before the delivery moved to updateGeom: at a low frame rate one pass of the mesh thread a
-    // frame would slow the loading down (a header, then its LOD and skin, take a pass each).
-    gMeshRepo.wakeThread();
+    gMeshRepo.notifyLoadedMeshes();
 
     mGroupQ1Locked = true;
     // Iterate through all drawables on the priority build queue,
@@ -3172,9 +3170,6 @@ void LLPipeline::updateGeom(F32 max_dtime)
     }
 
     assertInitialized();
-
-    // Deliver once on the outer display, never from a shadow or capture.
-    if (!gSnapshot) gMeshRepo.notifyLoadedMeshes();
 
     // notify various object types to reset internal cost metrics, etc.
     // for now, only LLVOVolume does this to throttle LOD changes

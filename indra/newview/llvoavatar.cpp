@@ -8989,14 +8989,6 @@ bool LLVOAvatar::hasPendingAttachedMeshes()
         if (!volume || volume->isNoLOD() || !params.isMeshSculpt() || params.getSculptID().isNull()) return;
         const int resident = LLVolumeLODGroup::getVolumeDetailFromScale(mesh->getDetail());
         const bool unavailable = mesh->isMeshAssetUnavaliable();
-        const bool awaiting = gMeshRepo.awaitingMeshDelivery(*volume, resident);
-        // A missing authored level is marked on the shared volume before
-        // each wearer gets its turn to select a fallback.
-        if (unavailable && awaiting)
-        {
-            scan.check(-1, resident, false, false);
-            return;
-        }
 
         bool geometry = false;
         if (mesh->isMeshAssetLoaded())
@@ -9061,9 +9053,7 @@ bool LLVOAvatar::hasPendingAttachedMeshes()
             if (wanted->isMeshAssetUnavaliable() && !gMeshRepo.isAskedFor(*volume)) target = resident;
             LLPrimitive::getVolumeManager()->unrefVolume(wanted);
         }
-        // A shared face array can be installed before this wearer's own
-        // geometry rebuild and attachment overrides have been requested.
-        scan.check(target, resident, geometry, skin && !awaiting);
+        scan.check(target, resident, geometry, skin);
     };
     // The cloud stays for as long as a worn mesh is on the retry schedule.
     auto count = [&](LLViewerObject* object)
