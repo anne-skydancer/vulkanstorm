@@ -307,6 +307,7 @@ public:
 // [RLVa:KB] - @setenv
         virtual bool                    isTransition() { return false; }
 // [/RLVa:KB]
+        virtual bool                    isTransitionTo(const ptr_t &target) const { return false; }
 
         void                            clear();
 
@@ -370,6 +371,7 @@ public:
 // [RLVa:KB] - @setenv
                 bool                isTransition() override { return true; }
 // [/RLVa:KB]
+        bool                        isTransitionTo(const DayInstance::ptr_t &target) const override { return mNextInstance == target; }
 
     protected:
         LLSettingsSky::ptr_t        mStartSky;
@@ -421,6 +423,14 @@ private:
 
     EnvSelection_t              mSelectedEnvironment;
     DayInstance::ptr_t          mCurrentEnvironment;
+
+    struct RecordedFor          // the region and parcel the simulator sent a slot's environment for
+    {
+        LLUUID  mRegionId;
+        S32     mParcelId = 0;
+    };
+    RecordedFor                 mRecordedRegion;
+    RecordedFor                 mRecordedParcel;
 
     LLSettingsSky::ptr_t        mSelectedSky;
     LLSettingsWater::ptr_t      mSelectedWater;
@@ -513,6 +523,10 @@ private:
     void                        coroResetEnvironment(S32 parcel_id, S32 track_no, environment_apply_fn apply);
 
     void                        recordEnvironment(S32 parcel_id, EnvironmentInfo::ptr_t environment, LLSettingsBase::Seconds transition);
+    // Whether the slot already holds what the simulator sent, for the same region and parcel
+    bool                        isRecorded(EnvSelection_t env, const EnvironmentInfo& envinfo) const;
+    // Puts the day the simulator sent into the slot; false when the slot already held it (the instance is kept)
+    bool                        recordDay(EnvSelection_t env, const EnvironmentInfo& envinfo);
 
     void                        onAgentPositionHasChanged(const LLVector3 &localpos);
 

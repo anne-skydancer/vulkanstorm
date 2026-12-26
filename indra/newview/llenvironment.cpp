@@ -49,6 +49,7 @@
 #include "llviewerparcelmgr.h"
 
 #include "llsdserialize.h"
+#include "llsdutil.h"
 #include "lldiriterator.h"
 
 #include "llsettingsvo.h"
@@ -2073,6 +2074,46 @@ void LLEnvironment::updateSettingsUniforms()
     }
 }
 
+bool LLEnvironment::isRecorded(EnvSelection_t env, const EnvironmentInfo& envinfo) const
+{
+    const DayInstance::ptr_t& environment = mEnvironments[env];
+    const RecordedFor& recorded = (env == ENV_PARCEL) ? mRecordedParcel : mRecordedRegion;
+    if (!environment || !environment->getDayCycle()
+        || recorded.mRegionId != gAgent.getRegion()->getRegionID() || recorded.mParcelId != envinfo.mParcelId)
+    {
+        return false;
+    }
+    // what the slot holds now, so a day or an offset replaced since then counts as different
+    const LLSettingsDay::ptr_t day = environment->getDayCycle();
+    return environment->getFlags() == 0
+        && environment->getSkyTrack() == mCurrentTrack
+        && environment->getDayLength() == envinfo.mDayLength
+        && environment->getDayOffset() == envinfo.mDayOffset
+        && day->getAssetId() == envinfo.mDayCycle->getAssetId()
+        && day->getFlags() == envinfo.mDayCycle->getFlags()     // the permissions, which getSettings() leaves out
+        && llsd_equals(day->getSettings(), envinfo.mDayCycle->getSettings());
+}
+
+bool LLEnvironment::recordDay(EnvSelection_t env, const EnvironmentInfo& envinfo)
+{
+    if (isRecorded(env, envinfo))
+    {
+        LL_DEBUGS("ENVIRONMENT") << "The simulator sent the same " << env_selection_to_string(env) << " environment again, keeping it" << LL_ENDL;
+        // the listeners (the region and parcel panels) still hear that the answer is here
+        if (!mSignalEnvChanged.empty())
+        {
+            mSignalEnvChanged(env, envinfo.mEnvVersion);
+        }
+        return false;
+    }
+
+    setEnvironment(env, envinfo.mDayCycle, envinfo.mDayLength, envinfo.mDayOffset, envinfo.mEnvVersion);
+    RecordedFor& recorded = (env == ENV_PARCEL) ? mRecordedParcel : mRecordedRegion;
+    recorded.mRegionId = gAgent.getRegion()->getRegionID();
+    recorded.mParcelId = envinfo.mParcelId;
+    return true;
+}
+
 void LLEnvironment::recordEnvironment(S32 parcel_id, LLEnvironment::EnvironmentInfo::ptr_t envinfo, LLSettingsBase::Seconds transition)
 {
     if (!gAgent.getRegion())
@@ -2086,6 +2127,7 @@ void LLEnvironment::recordEnvironment(S32 parcel_id, LLEnvironment::EnvironmentI
         return;
     }
 
+    bool changed = true;
     if (envinfo->mParcelId == INVALID_PARCEL_ID)
     {
         // the returned info applies to an entire region.
@@ -2115,7 +2157,7 @@ void LLEnvironment::recordEnvironment(S32 parcel_id, LLEnvironment::EnvironmentI
             // update track selection based on new altitudes
             mCurrentTrack = calculateSkyTrackForAltitude(gAgent.getPositionAgent().mV[VZ]);
 
-            setEnvironment(ENV_REGION, envinfo->mDayCycle, envinfo->mDayLength, envinfo->mDayOffset, envinfo->mEnvVersion);
+            changed = recordDay(ENV_REGION, *envinfo);
         }
 
         LL_DEBUGS("ENVIRONMENT") << "Altitudes set to {" << mTrackAltitudes[0] << ", "<< mTrackAltitudes[1] << ", " << mTrackAltitudes[2] << ", " << mTrackAltitudes[3] << LL_ENDL;
@@ -2143,8 +2185,14 @@ void LLEnvironment::recordEnvironment(S32 parcel_id, LLEnvironment::EnvironmentI
         }
         else
         {
-            setEnvironment(ENV_PARCEL, envinfo->mDayCycle, envinfo->mDayLength, envinfo->mDayOffset, envinfo->mEnvVersion);
+            changed = recordDay(ENV_PARCEL, *envinfo);
         }
+    }
+
+    // The same environment again, and the sky is already fading to it: the fade goes on, it does not start over
+    if (!changed && mCurrentEnvironment->isTransitionTo(getSelectedEnvironmentInstance()))
+    {
+        return;
     }
 
     updateEnvironment(transition);
