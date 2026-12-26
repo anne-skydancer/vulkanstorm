@@ -2789,9 +2789,29 @@ bool LLPipeline::isWaterClip()
     return (gPipeline.mHeroProbeManager.isMirrorPass()) ? false : (!sRenderTransparentWater || gCubeSnapshot) && !sRenderingHUDs;
 }
 
+namespace
+{
+// measuring branch only: which view is being searched or sorted
+LLMeasure::View measure_view()
+{
+    if (LLMeasure::f.shadow_view >= 0) return (LLMeasure::View)LLMeasure::f.shadow_view;
+    if (gCubeSnapshot) return LLMeasure::VIEW_PROBE;
+    if (LLPipeline::sImpostorRender) return LLMeasure::VIEW_IMPOSTOR;
+    if (LLPipeline::sReflectionRender) return LLMeasure::VIEW_WATER;
+    return LLMeasure::VIEW_MAIN;
+}
+LLMeasure::View measure_shadow_view()
+{
+    if (gCubeSnapshot) return LLMeasure::VIEW_PROBE;
+    if (LLPipeline::sLocalShadowPass != LLPipeline::LOCAL_SHADOW_NONE) return LLMeasure::VIEW_LAMP;
+    return LLPipeline::RenderSpotLight ? LLMeasure::VIEW_SPOT : LLMeasure::VIEW_SUN;
+}
+}
+
 void LLPipeline::updateCull(LLCamera& camera, LLCullResult& result, bool hud_attachments)
 {
     LL_PROFILE_ZONE_SCOPED_CATEGORY_PIPELINE; //LL_RECORD_BLOCK_TIME(FTM_CULL);
+    LLMeasure::Timer measure_time(LLMeasure::f.cull[measure_view()]);
     LL_PROFILE_GPU_ZONE("updateCull"); // should always be zero GPU time, but drop a timer to flush stuff out
 
     bool water_clip = isWaterClip();
@@ -3498,6 +3518,7 @@ void LLPipeline::markRebuild(LLDrawable *drawablep, LLDrawable::EDrawableFlags f
 void LLPipeline::stateSort(LLCamera& camera, LLCullResult &result)
 {
     LL_PROFILE_ZONE_SCOPED_CATEGORY_PIPELINE;
+    LLMeasure::Timer measure_time(LLMeasure::f.sort[measure_view()]);
     LL_PROFILE_GPU_ZONE("stateSort");
 
     if (hasAnyRenderType(LLPipeline::RENDER_TYPE_AVATAR,
@@ -6405,6 +6426,7 @@ static F32 calc_light_dist(LLVOVolume* light, const LLVector3& cam_pos, F32 max_
 
 void LLPipeline::calcNearbyLights(LLCamera& camera)
 {
+    LLMeasure::hit(LLMeasure::LIGHT_LIST);
     LL_PROFILE_ZONE_SCOPED_CATEGORY_DRAWPOOL;
     assertInitialized();
 
@@ -11875,6 +11897,7 @@ void LLPipeline::renderShadow(const glm::mat4& view, const glm::mat4& proj, LLCa
     if (sLocalShadowPass == LOCAL_SHADOW_DYNAMIC && llproxy::enabled()) return;
 
     LL_PROFILE_ZONE_SCOPED_CATEGORY_PIPELINE; //LL_RECORD_BLOCK_TIME(FTM_SHADOW_RENDER);
+    LLMeasure::ShadowView measure_shadow(measure_shadow_view());
     LL_PROFILE_GPU_ZONE("renderShadow");
 
     LLPipeline::sShadowRender = true;
@@ -13621,6 +13644,7 @@ void LLPipeline::profileAvatar(LLVOAvatar* avatar, bool profile_attachments)
 
 void LLPipeline::generateImpostor(LLVOAvatar* avatar, bool preview_avatar, bool for_profile, LLViewerObject* specific_attachment)
 {
+    LLMeasure::hit(LLMeasure::IMPOSTOR);
     LL_PROFILE_ZONE_SCOPED_CATEGORY_PIPELINE;
     LL_PROFILE_GPU_ZONE("generateImpostor");
     LLGLState::checkStates();

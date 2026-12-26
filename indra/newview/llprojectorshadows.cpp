@@ -684,6 +684,7 @@ U32 LLProjectorShadows::desiredSize(const Record& rec) const
 // (calcNearbyLights uses RenderLocalLightCount only as an on/off, >= 1; its six-light cap is the non-deferred path's).
 void LLProjectorShadows::updateLightSet(LLCamera& camera)
 {
+    LL_PROFILE_ZONE_NAMED_CATEGORY_PIPELINE("updateLightSet");
     const LLVector3 cam_pos = camera.getOrigin();
     const F32 reach = spotReach(LLPipeline::RenderFarClip);
 
@@ -1470,6 +1471,7 @@ namespace
 
 void LLProjectorShadows::unpinObject(const Id128& id)
 {
+    LLMeasure::hit(LLMeasure::UNPIN);
     LLUUID uuid;
     memcpy(uuid.mData, &id, sizeof(id));
     lower_pin(gObjectList.findObject(uuid));
@@ -1538,6 +1540,7 @@ void LLProjectorShadows::pinDrawable(LLDrawable* drawable)
     }
     if (mPins.touch(mRenderingRec->key, id_of(object->getID())))
     {
+        LLMeasure::hit(LLMeasure::PIN);
         // raises it to the full detail and rebuilds once; the tile is drawn again with it, then holds
         if (volume)
         {
@@ -1554,6 +1557,7 @@ void LLProjectorShadows::pinDrawable(LLDrawable* drawable)
 // it, the caster's LOD follows the camera's distance (calcLOD) and the tile would have to be drawn again as the camera moves.
 void LLProjectorShadows::pinCasters(LLCullResult& result)
 {
+    LL_PROFILE_ZONE_NAMED_CATEGORY_PIPELINE("pinCasters");
     if (!mRenderingRec || !on_main_thread())
     {
         return;
@@ -2123,6 +2127,8 @@ void LLProjectorShadows::update(LLCamera& camera)
     U32 failed_repairs = 0;
     for (const U32 key : point_repairs)
     {
+        LL_PROFILE_ZONE_NAMED_CATEGORY_PIPELINE("point repair");
+        LLMeasure::hit(LLMeasure::POINT_REPAIR);
         const auto it = mRecords.find(key);
         if (it == mRecords.end()) { ++failed_repairs; continue; }
         Record& rec = it->second;

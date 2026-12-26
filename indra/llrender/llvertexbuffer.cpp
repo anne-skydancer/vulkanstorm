@@ -1171,6 +1171,7 @@ void LLVertexBuffer::multiDrawElementsIndirect(U32 mode, const DrawElementsIndir
 
     gGL.syncMatrices();
     STOP_GLERROR;
+    LLMeasure::hit(LLMeasure::DRAW_MULTI_CMDS, (unsigned)draw_count);
     glMultiDrawElementsIndirect(
         sGLMode[mode],
         mIndicesType,
@@ -2072,6 +2073,7 @@ void LLVertexBuffer::setBuffer()
 
     if (mGLIndices != sGLRenderIndices)
     {
+        LLMeasure::hit(LLMeasure::IB_BIND);
         glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, mGLIndices);
         sGLRenderIndices = mGLIndices;
     }

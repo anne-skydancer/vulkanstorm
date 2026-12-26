@@ -1558,6 +1558,44 @@ void LLAppViewer::initMaxHeapSize()
 // externally visible timers
 LLTrace::BlockTimerStatHandle FTM_FRAME("Frame");
 
+namespace
+{
+// measuring branch only: one CSV row a frame, when VKSTORM_MEASURE_CSV names a file
+void measure_frame_row()
+{
+    using namespace LLMeasure;
+    static FILE* out = []() -> FILE*
+    {
+        const char* name = getenv("VKSTORM_MEASURE_CSV");
+        FILE* file = name ? fopen(name, "w") : nullptr;
+        if (!file) return nullptr;
+        setvbuf(file, nullptr, _IOFBF, 1 << 20);
+        fprintf(file, "utc,frame_ms,x,y,z,ax,ay,az,%s", COUNT_NAMES);
+        for (const char* kind : { "views", "cull", "sort", "shadow" })
+            for (const char* view : VIEW_NAMES) fprintf(file, ",%s_%s", kind, view);
+        fputc('\n', file);
+        return file;
+    }();
+    static auto last = std::chrono::steady_clock::now();
+    const auto now = std::chrono::steady_clock::now();
+    if (out && LLStartUp::getStartupState() == STATE_STARTED)
+    {
+        const LLVector3 pos = LLViewerCamera::getInstance()->getOrigin(), at = LLViewerCamera::getInstance()->getAtAxis();
+        fprintf(out, "%.3f,%.3f,%.2f,%.2f,%.2f,%.4f,%.4f,%.4f", LLTimer::getTotalSeconds().value(), std::chrono::duration<double, std::milli>(now - last).count(),
+            pos.mV[0], pos.mV[1], pos.mV[2], at.mV[0], at.mV[1], at.mV[2]);
+        for (unsigned v : f.n) fprintf(out, ",%u", v);
+        for (unsigned v : f.shadows) fprintf(out, ",%u", v);
+        for (double v : f.cull) fprintf(out, ",%.4f", v);
+        for (double v : f.sort) fprintf(out, ",%.4f", v);
+        for (double v : f.shadow) fprintf(out, ",%.4f", v);
+        fputc('\n', out);
+    }
+    else if (out) fflush(out); // logging out
+    last = now;
+    f = Frame{ {}, {}, {}, {}, {}, 0, -1 };
+}
+}
+
 bool LLAppViewer::frame()
 {
     bool ret = false;
@@ -1997,6 +2035,7 @@ bool LLAppViewer::doFrame()
     // pauses viewer (ex: macOS doesn't call oneFrame),
     // so stop tracking on exit.
     pauseMainloopTimeout();
+    measure_frame_row();
     LL_PROFILER_FRAME_END;
 
     return ! LLApp::isRunning();

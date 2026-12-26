@@ -1846,6 +1846,7 @@ LLVertexBuffer* LLRender::genBuffer(U32 attribute_mask, S32 count)
 
 void LLRender::drawBuffer(LLVertexBuffer* vb, U32 mode, S32 count)
 {
+    LLMeasure::hit(LLMeasure::IMMEDIATE);
     vb->setBuffer();
     vb->drawArrays(mode, 0, count);
 }

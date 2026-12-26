@@ -331,6 +331,7 @@ void LLSpatialGroup::rebuildGeom()
 {
     if (!isDead())
     {
+        LLMeasure::hit(LLMeasure::GROUP_GEOM);
         getSpatialPartition()->rebuildGeom(this);
 
         if (hasState(LLSpatialGroup::MESH_DIRTY))
@@ -344,6 +345,7 @@ void LLSpatialGroup::rebuildMesh()
 {
     if (!isDead())
     {
+        LLMeasure::hit(LLMeasure::GROUP_MESH);
         getSpatialPartition()->rebuildMesh(this);
     }
 }

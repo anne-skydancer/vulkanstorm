@@ -1587,6 +1587,7 @@ void LLViewerRegion::updateVisibleEntries(F32 max_time)
 
 void LLViewerRegion::createVisibleObjects(F32 max_time)
 {
+    LL_PROFILE_ZONE_SCOPED;
     if(mDead)
     {
         return;
@@ -1607,6 +1608,7 @@ void LLViewerRegion::createVisibleObjects(F32 max_time)
 
         if(vo_entry->getState() < LLVOCacheEntry::WAITING)
         {
+            LLMeasure::hit(LLMeasure::OBJECT_NEW);
             addNewObject(vo_entry);
             has_new_obj = true;
             if(throttle > 0 && !(--throttle) && update_timer.getElapsedTimeF32() > max_time)

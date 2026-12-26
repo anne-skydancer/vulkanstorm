@@ -819,6 +819,7 @@ namespace
 inline void bind_skin_palette_to_shader(const LLVOAvatar::MatrixPaletteCache& mpc, U32 count)
 {
     LLGLSLShader* shader = LLGLSLShader::sCurBoundShaderPtr;
+    LLMeasure::hit(LLMeasure::SKIN_UPLOAD);
     const S32 offset = LLSkinPaletteSSBO::upload(mpc, count);
     if (offset >= 0)
     {
@@ -844,7 +845,7 @@ bool LLRenderPass::uploadMatrixPalette(LLVOAvatar* avatar, const LLMeshSkinInfo*
     {
         return false;
     }
-    const LLVOAvatar::MatrixPaletteCache& mpc = avatar->updateSkinInfoMatrixPalette(skinInfo);
+    const LLVOAvatar::MatrixPaletteCache& mpc = (LLMeasure::hit(LLMeasure::SKIN_LOOKUP), avatar->updateSkinInfoMatrixPalette(skinInfo));
     U32 count = static_cast<U32>(mpc.mMatrixPalette.size());
 
     if (count == 0)
@@ -877,7 +878,7 @@ bool LLRenderPass::uploadMatrixPalette(LLVOAvatar* avatar, const LLMeshSkinInfo*
         return !skipLastSkin;
     }
 
-    const LLVOAvatar::MatrixPaletteCache& mpc = avatar->updateSkinInfoMatrixPalette(skinInfo);
+    const LLVOAvatar::MatrixPaletteCache& mpc = (LLMeasure::hit(LLMeasure::SKIN_LOOKUP), avatar->updateSkinInfoMatrixPalette(skinInfo));
     U32 count = static_cast<U32>(mpc.mMatrixPalette.size());
     // skipLastSkin -> skin info not loaded yet, don't render
     skipLastSkin = !bool(count);
@@ -911,7 +912,7 @@ bool LLRenderPass::uploadMatrixPalette(LLVOAvatar* avatar, const LLMeshSkinInfo*
         return !skipLastSkin;
     }
 
-    const LLVOAvatar::MatrixPaletteCache& mpc = avatar->updateSkinInfoMatrixPalette(skinInfo);
+    const LLVOAvatar::MatrixPaletteCache& mpc = (LLMeasure::hit(LLMeasure::SKIN_LOOKUP), avatar->updateSkinInfoMatrixPalette(skinInfo));
     U32 count = static_cast<U32>(mpc.mMatrixPalette.size());
     // skipLastSkin -> skin info not loaded yet, don't render
     skipLastSkin = !bool(count);
@@ -993,6 +994,7 @@ void LLRenderPass::pushUntexturedGLTFBatches(U32 type)
 // static
 void LLRenderPass::pushGLTFBatch(LLDrawInfo& params)
 {
+    LLMeasure::hit(LLMeasure::PBR_DRAW);
     auto& mat = params.mGLTFMaterial;
 
     if (mat.notNull())
@@ -1087,6 +1089,7 @@ void LLRenderPass::pushUntexturedRiggedGLTFBatches(U32 type)
 // static
 void LLRenderPass::pushRiggedGLTFBatch(LLDrawInfo& params, const LLVOAvatar*& lastAvatar, U64& lastMeshId, bool& skipLastSkin)
 {
+    LLMeasure::hit(LLMeasure::PBR_DRAW);
     if (uploadMatrixPalette(params.mAvatar, params.mSkinInfo, lastAvatar, lastMeshId, skipLastSkin))
     {
         pushGLTFBatch(params);

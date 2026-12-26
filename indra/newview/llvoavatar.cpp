@@ -12364,6 +12364,7 @@ U32 LLVOAvatar::getPartitionType() const
 //static
 void LLVOAvatar::updateImpostors()
 {
+    LL_PROFILE_ZONE_NAMED_CATEGORY_PIPELINE("updateImpostors");
     LLViewerCamera::sCurCameraID = LLViewerCamera::CAMERA_WORLD;
 
     for (LLCharacter* character : LLCharacter::sInstances)

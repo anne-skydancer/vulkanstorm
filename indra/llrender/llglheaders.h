@@ -1092,4 +1092,6 @@ extern void glGetBufferPointervARB (GLenum, GLenum, GLvoid* *);
 #endif
 
 
+#include "llmeasure.h" // measuring branch only
+
 #endif // LL_LLGLHEADERS_H
