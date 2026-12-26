@@ -52,6 +52,8 @@
 //#include "imdebug.h"
 #include "llfontbitmapcache.h"
 #include "llgl.h"
+#include "llimagegl.h"
+#include "llrender.h"
 
 #define ENABLE_OT_SVG_SUPPORT
 
@@ -688,7 +690,15 @@ LLFontGlyphInfo* LLFontFreetype::addGlyphFromFont(const LLFontFreetype *fontp, l
     LLImageRaw *image_raw = mFontBitmapCachep->getImageRaw(bitmap_glyph_type, bitmap_num);
     if (image_gl && image_raw)
     {
-        image_gl->setSubImage(image_raw, 0, 0, image_gl->getWidth(), image_gl->getHeight());
+        // <Vulkanstorm> the new glyph's rectangle only; the rest of the page is uploaded already. A partial upload
+        // ends with unit 0 unbound, and LLFontGL::render draws its queued glyphs before it binds again, so the page
+        // is bound afterwards, as the whole-page upload left it. Clamped to the page: a part outside it is an error
+        // to setSubImage, and the whole-page upload never sent one.
+        gGL.getTexUnit(0)->activate();
+        image_gl->setSubImage(image_raw, pos_x, pos_y, llmin(width, image_gl->getWidth() - pos_x),
+                              llmin(height, image_gl->getHeight() - pos_y));
+        gGL.getTexUnit(0)->bind(image_gl);
+        // </Vulkanstorm>
     }
     else
     {

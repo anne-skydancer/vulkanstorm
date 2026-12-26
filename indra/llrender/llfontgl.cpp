@@ -196,7 +196,17 @@ S32 LLFontGL::render(const LLWString &wstr, S32 begin_offset, F32 x, F32 y, cons
 
     // Depth translation, so that floating text appears 'in-world'
     // and is correctly occluded.
-    gGL.translatef(0.f,0.f,sCurDepth);
+    // <Vulkanstorm> no translate by zero: it leaves the matrix as it is and only makes it be sent again. The flush
+    // it did stays.
+    if (sCurDepth != 0.f)
+    {
+        gGL.translatef(0.f,0.f,sCurDepth);
+    }
+    else
+    {
+        gGL.flush();
+    }
+    // </Vulkanstorm>
 
     S32 chars_drawn = 0;
     S32 i;

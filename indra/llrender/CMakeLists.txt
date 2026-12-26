@@ -64,6 +64,7 @@ set(llrender_HEADER_FILES
     lltexture.h
     lltexturemanagerbridge.h
     lluiimage.h
+    lluniformvaluecache.h
     lluiimage.inl
     llvertexbuffer.h
     llglcommonfunc.h

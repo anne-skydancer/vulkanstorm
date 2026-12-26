@@ -6498,7 +6498,24 @@ void LLPipeline::calcNearbyLights(LLCamera& camera)
             }
             cur_nearby_lights.insert(Light(drawable, dist, fade));
         }
-        mNearbyLights = cur_nearby_lights;
+        mNearbyLights.swap(cur_nearby_lights);
+
+        // <Vulkanstorm> the search through all lights runs once a frame for the impostors, not once per impostor:
+        // they look from the same eye in the same frame, so it would add nothing. The list's upkeep above (fades,
+        // drops) still runs every time, as does the main view's search. Both frame counters are compared: a preview
+        // impostor renders before the drawables' frame advances.
+        static U32       searched_frame = U32_MAX;
+        static U32       searched_drawable_frame = U32_MAX;
+        static LLVector3 searched_eye;
+        if (sImpostorRender && searched_frame == gFrameCount && searched_drawable_frame == LLDrawable::getCurrentFrame() &&
+            searched_eye == cam_pos)
+        {
+            return; // the lights left in the list were marked visible by that search
+        }
+        searched_frame = gFrameCount;
+        searched_drawable_frame = LLDrawable::getCurrentFrame();
+        searched_eye = cam_pos;
+        // </Vulkanstorm>
 
         // FIND NEW LIGHTS THAT ARE IN RANGE
         light_set_t new_nearby_lights;

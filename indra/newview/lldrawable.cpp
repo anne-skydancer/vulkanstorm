@@ -28,6 +28,8 @@
 
 #include "lldrawable.h"
 
+#include <optional>
+
 // library includes
 #include "material_codes.h"
 
@@ -1618,9 +1620,16 @@ void LLSpatialBridge::setVisible(LLCamera& camera_in, std::vector<LLDrawable*>* 
         }
         else
         {
-            LLCamera trans_camera = transformCamera(camera_in);
-            LLOctreeMarkNotCulled culler(&trans_camera);
+            // <Vulkanstorm> the culler hands the camera to markNotCulled only, which reads it for the world camera's
+            // id alone (impostors use that id). The shadow views do not pay for the transform.
+            std::optional<LLCamera> trans_camera;
+            if (LLViewerCamera::sCurCameraID == LLViewerCamera::CAMERA_WORLD)
+            {
+                trans_camera.emplace(transformCamera(camera_in));
+            }
+            LLOctreeMarkNotCulled culler(trans_camera ? &*trans_camera : &camera_in);
             culler.traverse(mOctree);
+            // </Vulkanstorm>
         }
     }
 }

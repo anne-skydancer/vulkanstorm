@@ -30,6 +30,7 @@
 #include "llgl.h"
 #include "llrender.h"
 #include "llstaticstringtable.h"
+#include "lluniformvaluecache.h"
 #include <boost/json.hpp>
 #include <unordered_map>
 
@@ -311,47 +312,9 @@ public:
     U32 mAttributeMask;  //mask of which reserved attributes are set (lines up with LLVertexBuffer::getTypeMask())
     std::vector<GLint> mUniform;   //lookup table of uniform enum to uniform location
     LLStaticStringTable<GLint> mUniformMap; //lookup map of uniform name to uniform location
-    // <Vulkanstorm> Stage 1: flat vector uniform value cache indexed by GL uniform location (replaces std::unordered_map)
-    struct UniformValueCache
-    {
-        std::vector<LLVector4> values;
-        std::vector<U8>        valid;
-
-        void clear()
-        {
-            std::fill(valid.begin(), valid.end(), 0);
-        }
-
-        inline void invalidate(GLint loc)
-        {
-            if (loc >= 0 && static_cast<size_t>(loc) < valid.size())
-            {
-                valid[static_cast<size_t>(loc)] = 0;
-            }
-        }
-
-        inline bool checkAndSet(GLint loc, const LLVector4& v)
-        {
-            if (loc < 0) return false;
-            const size_t idx = static_cast<size_t>(loc);
-            if (idx < valid.size() && valid[idx])
-            {
-                const LLVector4& cur = values[idx];
-                if (cur.mV[0] == v.mV[0] && cur.mV[1] == v.mV[1] && cur.mV[2] == v.mV[2] && cur.mV[3] == v.mV[3])
-                {
-                    return false;
-                }
-            }
-            else if (idx >= valid.size())
-            {
-                values.resize(idx + 1);
-                valid.resize(idx + 1, 0);
-            }
-            values[idx] = v;
-            valid[idx] = 1;
-            return true;
-        }
-    };
+    // <Vulkanstorm> Stage 1: flat vector uniform value cache indexed by GL uniform location (replaces std::unordered_map);
+    // short arrays have their own table (lluniformvaluecache.h)
+    using UniformValueCache = LLUniformValueCache<LLVector4>;
     UniformValueCache mValue; // flat cache of uniform location to last known value
     // </Vulkanstorm>
     std::vector<GLint> mTexture;

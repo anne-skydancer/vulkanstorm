@@ -224,7 +224,12 @@ void LLFontVertexBuffer::renderBuffers()
 
     // Depth translation, so that floating text appears 'in-world'
     // and is correctly occluded.
-    gGL.translatef(0.f, 0.f, LLFontGL::sCurDepth);
+    // <Vulkanstorm> no translate by zero (as LLFontGL::render); the pending vertices were flushed above
+    if (LLFontGL::sCurDepth != 0.f)
+    {
+        gGL.translatef(0.f, 0.f, LLFontGL::sCurDepth);
+    }
+    // </Vulkanstorm>
     gGL.setSceneBlendType(LLRender::BT_ALPHA);
 
     // Note: ellipses should technically be covered by push/load/translate of their own
