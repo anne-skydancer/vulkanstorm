@@ -37,6 +37,7 @@
 #include "fsfloateravataralign.h" // <FS:Chanayane> Compass floater
 #include "llfocusmgr.h"
 #include "lllocalcliprect.h"
+#include "llimagegl.h"
 #include "llrender.h"
 #include "llresmgr.h"
 #include "llui.h"
@@ -116,6 +117,19 @@ const S32 CIRCLE_STEPS = 100;
 
 LLNetMap::avatar_marks_map_t LLNetMap::sAvatarMarksMap; // <FS:Ansariel>
 F32 LLNetMap::sScale; // <FS:Ansariel> Synchronizing netmaps throughout instances
+
+// <Vulkanstorm> the minimap images are rewritten in place: a whole-image setSubImage would specify the storage again.
+// A compressed texture (RenderCompressTextures) keeps that path, as a sub-image of it is compressed differently.
+namespace
+{
+    void update_map_image(LLViewerTexture* texture, const LLImageRaw* raw)
+    {
+        gGL.getTexUnit(0)->activate(); // the in-place path uploads to the active unit
+        texture->getGLTexture()->setSubImage(raw, 0, 0, texture->getWidth(), texture->getHeight(),
+                                             !LLImageGL::sCompressTextures);
+    }
+}
+// </Vulkanstorm>
 
 LLNetMap::LLNetMap (const Params & p)
 :   LLUICtrl (p),
@@ -570,7 +584,7 @@ void LLNetMap::draw()
             // Draw objects
             gObjectList.renderObjectsForMap(*this);
 
-            mObjectImagep->setSubImage(mObjectRawImagep, 0, 0, mObjectImagep->getWidth(), mObjectImagep->getHeight());
+            update_map_image(mObjectImagep, mObjectRawImagep); // <Vulkanstorm/>
 
             map_timer.reset();
         }
@@ -597,7 +611,7 @@ void LLNetMap::draw()
                 renderPropertyLinesForRegion(pRegion, clrOverlay);
             }
 
-            mParcelImagep->setSubImage(mParcelRawImagep, 0, 0, mParcelImagep->getWidth(), mParcelImagep->getHeight());
+            update_map_image(mParcelImagep, mParcelRawImagep); // <Vulkanstorm/>
         }
 // [/SL:KB]
 
