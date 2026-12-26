@@ -5,10 +5,11 @@
 // decomposition), and the record of what was given up.  Pure functions only (no viewer libraries), so that a
 // standalone test can check them, see indra/newview/tests/llmeshretry_test.cpp.
 //
-// Rule (owner, 2026-12-25): an ask that fails with a transient failure is asked again up to 8 times, the wait
-// doubling from 0.5 s to 64 s (127.5 s of waiting in all, the schedule of Firestorm's RequestStats), each wait
+// Rule (owner, 2026-12-25; three minutes instead of two since 2026-12-26, for crowds of 70 and more): an ask that
+// fails with a transient failure is asked again up to 9 times, the wait doubling from 0.5 s to 64 s and then 64 s
+// once more (191.5 s of waiting in all; the first 8 are the schedule of Firestorm's RequestStats), each wait
 // +-20 %; the time the asks themselves take comes on top.  This is the only retry: llcorehttp is told not to
-// retry the mesh GETs.  No further ask is made once 127.5 s have passed since the first failure, so that stalled
+// retry the mesh GETs.  No further ask is made once 180 s have passed since the first failure, so that stalled
 // transfers cannot stretch the chain.  Then the ask is given up with one warning in the log (no notice on screen).
 // A worn mesh (header, LOD, skin) given up that way is asked for again when the wanted LOD of a worn object goes
 // up, when the camera is focused on the wearer, after a teleport, when the item is worn again, from Reset Mesh LOD,
@@ -20,10 +21,11 @@
 
 namespace LLMeshRetry
 {
-    constexpr unsigned MAX_REASKS = 8;          // asks after the first one
-    constexpr double FIRST_REASK_SECONDS = 0.5; // doubles with every further ask
+    constexpr unsigned MAX_REASKS = 9;          // asks after the first one
+    constexpr double FIRST_REASK_SECONDS = 0.5; // doubles with every further ask ...
+    constexpr double MAX_REASK_SECONDS = 64.0;  // ... up to this
     constexpr double REASK_JITTER = 0.2;        // +-20 % of the wait
-    constexpr double REASK_LIMIT_SECONDS = 127.5; // the schedule's total: no re-ask this long after the first failure
+    constexpr double REASK_LIMIT_SECONDS = 180.0; // no re-ask is planned this long after the first failure
 
     // The HTTP answers that are final: the simulator has no (usable) data and will not have it a moment later.
     // 404 (not found), 410 (gone), and any other 4xx that is not in the transient list below.
@@ -55,7 +57,8 @@ namespace LLMeshRetry
     // in [0, 1]
     constexpr double reaskDelay(unsigned failures, double unit)
     {
-        return FIRST_REASK_SECONDS * static_cast<double>(1u << (failures - 1)) * (1.0 + REASK_JITTER * (2.0 * unit - 1.0));
+        const double wait = FIRST_REASK_SECONDS * static_cast<double>(1u << (failures - 1));
+        return (wait < MAX_REASK_SECONDS ? wait : MAX_REASK_SECONDS) * (1.0 + REASK_JITTER * (2.0 * unit - 1.0));
     }
 
     // What of a mesh was given up after transient failures, as bits

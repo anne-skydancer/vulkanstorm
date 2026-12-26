@@ -3,8 +3,8 @@
 //
 // Standalone checks of llmeshretry.h (no viewer libraries):
 //   g++ -std=c++20 -Wall -Wextra -Werror -I indra/newview indra/newview/tests/llmeshretry_test.cpp
-// The status classifiers of the mesh repository (final answer, transient answer) and the retry rule (8 asks
-// after the first, the wait doubling from 0.5 s with 20 % jitter, none after 127.5 s) and the record of what was
+// The status classifiers of the mesh repository (final answer, transient answer) and the retry rule (9 asks
+// after the first, the wait doubling from 0.5 s to 64 s with 20 % jitter, none after 180 s) and the record of what was
 // given up.  Transport errors are transient through
 // HttpStatus::isRetryable(), which this standalone test does not link; the classifiers here cover HTTP codes.
 
@@ -70,29 +70,29 @@ int main()
     check(LLMeshRetry::isTransientHttpCode(500) && LLMeshRetry::isTransientHttpCode(503)
           && LLMeshRetry::isTransientHttpCode(499), "500, 503 and 499 are transient");
 
-    // 8 asks after the first one: failures 1 to 8 are asked again, the 9th is given up
+    // 9 asks after the first one: failures 1 to 9 are asked again, the 10th is given up
     check(!LLMeshRetry::mayReask(0), "no failure, no ask");
-    for (unsigned n = 1; n <= 8; ++n)
+    for (unsigned n = 1; n <= 9; ++n)
     {
-        check(LLMeshRetry::mayReask(n), "failures 1 to 8 ask again");
+        check(LLMeshRetry::mayReask(n), "failures 1 to 9 ask again");
     }
-    check(!LLMeshRetry::mayReask(9) && !LLMeshRetry::mayReask(100), "the 9th failure gives up");
+    check(!LLMeshRetry::mayReask(10) && !LLMeshRetry::mayReask(100), "the 10th failure gives up");
 
-    // the wait: 0.5 s, 1 s, 2 s ... 64 s, 127.5 s in all
+    // the wait: 0.5 s, 1 s, 2 s ... 64 s, 64 s, 191.5 s in all
     double total = 0.0;
     double expected = 0.5;
     for (unsigned n = 1; LLMeshRetry::mayReask(n); ++n)
     {
-        check(near(LLMeshRetry::reaskDelay(n, 0.5), expected), "the wait doubles from 0.5 s");
+        check(near(LLMeshRetry::reaskDelay(n, 0.5), expected), "the wait doubles from 0.5 s to 64 s");
         total += LLMeshRetry::reaskDelay(n, 0.5);
-        expected *= 2.0;
+        expected = expected < 64.0 ? expected * 2.0 : 64.0;
     }
-    check(near(total, 127.5), "127.5 s in all");
-    check(near(LLMeshRetry::reaskDelay(8, 0.5), 64.0), "the last re-ask waits 64 s");
+    check(near(total, 191.5), "191.5 s in all");
+    check(near(LLMeshRetry::reaskDelay(9, 0.5), 64.0), "the last re-ask waits 64 s");
     check(near(LLMeshRetry::reaskDelay(1, 0.0), 0.4) && near(LLMeshRetry::reaskDelay(1, 1.0), 0.6), "+-20 % on the first");
-    check(near(LLMeshRetry::reaskDelay(8, 0.0), 51.2) && near(LLMeshRetry::reaskDelay(8, 1.0), 76.8), "+-20 % on the last");
+    check(near(LLMeshRetry::reaskDelay(9, 0.0), 51.2) && near(LLMeshRetry::reaskDelay(9, 1.0), 76.8), "+-20 % on the last");
 
-    // the limit by elapsed time: quick failures get all 8 re-asks even with every wait at its longest ...
+    // the limit by elapsed time: quick failures get all 9 re-asks even with every wait at its longest ...
     for (const double unit : { 0.0, 0.5, 1.0 })
     {
         double elapsed = 0.0;
@@ -102,12 +102,12 @@ int main()
             ++reasks;
             elapsed += LLMeshRetry::reaskDelay(reasks, unit);
         }
-        check(reasks == 8, "the plain schedule is not cut short by the time limit");
+        check(reasks == 9, "the plain schedule is not cut short by the time limit");
     }
-    // ... and stalled ones get no further ask once 127.5 s have passed
-    check(LLMeshRetry::mayReask(1, 0.0) && LLMeshRetry::mayReask(2, 127.4), "below the limit");
-    check(!LLMeshRetry::mayReask(2, 127.5) && !LLMeshRetry::mayReask(2, 1000.0), "the limit ends the chain");
-    check(!LLMeshRetry::mayReask(9, 1.0), "the count still ends the chain");
+    // ... and stalled ones get no further ask once 180 s have passed
+    check(LLMeshRetry::mayReask(1, 0.0) && LLMeshRetry::mayReask(2, 179.9), "below the limit");
+    check(!LLMeshRetry::mayReask(2, 180.0) && !LLMeshRetry::mayReask(2, 1000.0), "the limit ends the chain");
+    check(!LLMeshRetry::mayReask(10, 1.0), "the count still ends the chain");
 
     // the record of what was given up
     using namespace LLMeshRetry;

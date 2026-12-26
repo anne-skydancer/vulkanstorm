@@ -385,8 +385,8 @@ constexpr long SMALL_MESH_XFER_TIMEOUT = 120L;              // Seconds to comple
 constexpr long LARGE_MESH_XFER_TIMEOUT = 600L;              // Seconds to complete xfer, large downloads
 
 // Every mesh request (header, LOD, skin, physics shape and decomposition) is retried by the one rule in
-// llmeshretry.h (owner, 2026-12-25): after a transient failure up to 8 more times, the wait doubling from 0.5 s to
-// 64 s, none once 127.5 s have passed since the first failure, then given up.  It is the only retry: the mesh GETs
+// llmeshretry.h (owner, 2026-12-25): after a transient failure up to 9 more times, the wait doubling from 0.5 s to
+// 64 s, none once 180 s have passed since the first failure, then given up.  It is the only retry: the mesh GETs
 // tell llcorehttp not to retry (see LLMeshRepoThread's HTTP options), so a round is one attempt.
 // A random number in [0, 1] for the wait jitter, from any thread
 static double mesh_retry_jitter_unit()
