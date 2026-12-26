@@ -115,7 +115,7 @@ struct LLVOVolume
     LLHandle<LLVOVolume> handle{std::make_shared<LLVOVolume*>(this)};
     LLVolume* volume = nullptr;
     int requested = 3, loaded = 0, skins = 0, missing = 0, retried = 0;
-    bool noSkin = false, worn = true;
+    bool worn = true;
     bool dead = false;
     LLMeshSkinInfo* skin = nullptr;
     std::function<void()> changed;
@@ -127,7 +127,7 @@ struct LLVOVolume
     int getLOD() const { return requested; }
     bool isAttachment() const { return worn; }
     bool isAnimatedObject() const { return false; }
-    bool isSkinInfoUnavaliable() const { return noSkin; }
+    bool isSkinInfoUnavaliable() const { return false; }
     template<class Avatar> int firstWornLOD(Avatar&) const { return requested; }
     void forceLOD(int lod) { requested = lod; }
     LLMeshSkinInfo* getSkinInfo() const { return skin; }
@@ -528,17 +528,18 @@ static void asked()
     repo.deliverMeshInstances();
     assert(second.skins == 1 && !repo.isAskedFor(second));
 
-    // The mesh comes after its skin was given up: the skin is asked for again.
-    auto* late = LLPrimitive::getVolumeManager()->refVolume({72}, 3);
-    LLVOVolume bare(late), skinned(late), inworld(late);
-    bare.noSkin = inworld.noSkin = true;
+    // The skin comes after its worn mesh was given up: the mesh is asked for again.
+    LLVolume lost{{72}}, there{{72}};
+    lost.missing = there.loaded = true;
+    LLMeshSkinInfo late{72};
+    LLVOVolume bare(&lost), dressed(&there), inworld(&lost);
     inworld.worn = false;
-    assert(repo.add(bare) && repo.add(skinned) && repo.add(inworld));
-    worker.complete(*late);
+    assert(repo.add(bare, -1) && repo.add(dressed, -1) && repo.add(inworld, -1));
+    worker.mSkinInfoQ.push_back(&late);
     worker.notifyLoadedMeshes();
     while (!repo.mDeliveries.empty()) repo.deliverMeshInstances();
-    assert(bare.loaded == 1 && bare.retried == 1 && skinned.loaded == 1 && !skinned.retried);
-    assert(inworld.loaded == 1 && !inworld.retried);
+    assert(bare.skins == 1 && dressed.skins == 1 && inworld.skins == 1);
+    assert(bare.retried == 1 && !dressed.retried && !inworld.retried);
 
     // The wanted level fails for good while a lower one is shown: the wearer is not held for it.
     Wearer wearer;

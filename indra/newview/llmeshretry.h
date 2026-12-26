@@ -12,7 +12,8 @@
 // transfers cannot stretch the chain.  Then the ask is given up with one warning in the log (no notice on screen).
 // A worn mesh (header, LOD, skin) given up that way is asked for again when the wanted LOD of a worn object goes
 // up, when the camera is focused on the wearer, after a teleport, when the item is worn again, from Reset Mesh LOD,
-// and when the mesh itself arrives after its skin was given up.  Physics shapes and decompositions stay given up for the session.  A final failure is not asked again at all.
+// and when one of the mesh and its skin arrives after the other was given up (owner, 2026-12-26).  Physics shapes and
+// decompositions stay given up for the session.  A final failure is not asked again at all.
 
 #ifndef LL_LLMESHRETRY_H
 #define LL_LLMESHRETRY_H
