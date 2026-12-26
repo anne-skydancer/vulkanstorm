@@ -178,8 +178,8 @@ namespace LLTextureFetchPolicy
         return (face_area > 0.f && avatar_area > 0.f) ? std::max(face_area, avatar_area) : 0.f;
     }
 
-    // Whether an unboosted texture of this size on screen (mMaxVirtualSize) is too small to be asked for. Under memory
-    // pressure a rigged eye or lip layer shrinks to that size a few metres away. One that has no version yet would be
+    // Whether an unboosted texture of this size on screen (mMaxVirtualSize) is too small to be asked for. A rigged eye or
+    // lip layer gets that small far away, and under memory pressure a few metres away. One with no version yet would be
     // drawn as a grey patch until the camera comes close, so while its worn size is above the limit it still gets its
     // coarsest version; once it has one, the limit applies to it as to any other texture.
     constexpr float UNWANTED_SIZE = 10.f;

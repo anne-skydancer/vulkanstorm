@@ -1744,6 +1744,8 @@ S32 LLVOVolume::lateWornLOD()
     if (!isAttachment() || mSkinInfo || mSkinInfoUnavaliable || !isMesh() || isHUDAttachment() || isAnimatedObject() || isNoLOD()) return -1;
     LLVOAvatar* wearer = getAvatar();
     if (!wearer || wearer->isUIAvatar() || wearer->isControlAvatar() || !wearer->isFullyLoaded()) return -1;
+    const LLUUID mesh_id = getSculptParams()->getSculptTexture();
+    if (gMeshRepo.hasHeader(mesh_id) && !gMeshRepo.hasSkinInfo(mesh_id)) return -1; // known to have no skin
     return firstWornLOD(*wearer, true);
 }
 
