@@ -161,16 +161,6 @@ void LLDrawPoolMaterials::renderDeferred(S32 pass)
     LLCullResult::drawinfo_iterator begin = gPipeline.beginRenderMap(type);
     LLCullResult::drawinfo_iterator end = gPipeline.endRenderMap(type);
 
-    F32 lastIntensity = 0.f;
-    F32 lastFullbright = 0.f;
-    F32 lastMinimumAlpha = 0.f;
-    LLVector4 lastSpecular = LLVector4(0, 0, 0, 0);
-
-    GLint intensity = mShader->getUniformLocation(LLShaderMgr::ENVIRONMENT_INTENSITY);
-    GLint brightness = mShader->getUniformLocation(LLShaderMgr::EMISSIVE_BRIGHTNESS);
-    GLint minAlpha = mShader->getUniformLocation(LLShaderMgr::MINIMUM_ALPHA);
-    GLint specular = mShader->getUniformLocation(LLShaderMgr::SPECULAR_COLOR);
-
     GLint diffuseChannel = mShader->enableTexture(LLShaderMgr::DIFFUSE_MAP);
     GLint specChannel = mShader->enableTexture(LLShaderMgr::SPECULAR_MAP);
     GLint normChannel = mShader->enableTexture(LLShaderMgr::BUMP_MAP);
@@ -181,25 +171,11 @@ void LLDrawPoolMaterials::renderDeferred(S32 pass)
 
     gGL.getTexUnit(diffuseChannel)->unbindFast(LLTexUnit::TT_TEXTURE);
 
-    if (intensity > -1)
-    {
-        glUniform1f(intensity, lastIntensity);
-    }
-
-    if (brightness > -1)
-    {
-        glUniform1f(brightness, lastFullbright);
-    }
-
-    if (minAlpha > -1)
-    {
-        glUniform1f(minAlpha, lastMinimumAlpha);
-    }
-
-    if (specular > -1)
-    {
-        glUniform4fv(specular, 1, lastSpecular.mV);
-    }
+    // through the shader, never raw: its value cache skips what the program already has
+    mShader->uniform1f(LLShaderMgr::ENVIRONMENT_INTENSITY, 0.f);
+    mShader->uniform1f(LLShaderMgr::EMISSIVE_BRIGHTNESS, 0.f);
+    mShader->uniform1f(LLShaderMgr::MINIMUM_ALPHA, 0.f);
+    mShader->uniform4fv(LLShaderMgr::SPECULAR_COLOR, 1, LLVector4(0, 0, 0, 0).mV);
 
     const LLVOAvatar* lastAvatar = nullptr;
     U64 lastMeshId = 0;
@@ -212,30 +188,10 @@ void LLDrawPoolMaterials::renderDeferred(S32 pass)
 
         LLCullResult::increment_iterator(i, end);
 
-        if (specular > -1 && params.mSpecColor != lastSpecular)
-        {
-            lastSpecular = params.mSpecColor;
-            glUniform4fv(specular, 1, lastSpecular.mV);
-        }
-
-        if (intensity != -1 && lastIntensity != params.mEnvIntensity)
-        {
-            lastIntensity = params.mEnvIntensity;
-            glUniform1f(intensity, lastIntensity);
-        }
-
-        if (minAlpha > -1 && lastMinimumAlpha != params.mAlphaMaskCutoff)
-        {
-            lastMinimumAlpha = params.mAlphaMaskCutoff;
-            glUniform1f(minAlpha, lastMinimumAlpha);
-        }
-
-        F32 fullbright = params.mFullbright ? 1.f : 0.f;
-        if (brightness > -1 && lastFullbright != fullbright)
-        {
-            lastFullbright = fullbright;
-            glUniform1f(brightness, lastFullbright);
-        }
+        mShader->uniform4fv(LLShaderMgr::SPECULAR_COLOR, 1, params.mSpecColor.mV);
+        mShader->uniform1f(LLShaderMgr::ENVIRONMENT_INTENSITY, params.mEnvIntensity);
+        mShader->uniform1f(LLShaderMgr::MINIMUM_ALPHA, params.mAlphaMaskCutoff);
+        mShader->uniform1f(LLShaderMgr::EMISSIVE_BRIGHTNESS, params.mFullbright ? 1.f : 0.f);
 
         if (normChannel > -1 && params.mNormalMap != lastNormalMap)
         {

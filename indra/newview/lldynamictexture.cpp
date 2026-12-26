@@ -205,8 +205,10 @@ bool LLViewerDynamicTexture::updateAllInstances()
     llassert(bake_target.getWidth() >= (U32) LLAvatarAppearanceDefines::SCRATCH_TEX_WIDTH);
     llassert(bake_target.getHeight() >= (U32) LLAvatarAppearanceDefines::SCRATCH_TEX_HEIGHT);
 
-    preview_target.bindTarget();
-    preview_target.clear();
+    // <Vulkanstorm> a target is bound and cleared for the first instance that renders, and not at all when none does:
+    // both are scratch surfaces that nothing reads outside their own render
+    LLRenderTarget* bound_target = nullptr;
+    // </Vulkanstorm>
 
     LLGLSLShader::unbind();
     LLVertexBuffer::unbind();
@@ -221,6 +223,13 @@ bool LLViewerDynamicTexture::updateAllInstances()
                 LL_PROFILE_ZONE_NAMED_CATEGORY_TEXTURE("needsRender");
                 llassert(dynamicTexture->getFullWidth() <= width);
                 llassert(dynamicTexture->getFullHeight() <= height);
+
+                if (bound_target != &renderTarget) // <Vulkanstorm/>
+                {
+                    renderTarget.bindTarget();
+                    renderTarget.clear();
+                    bound_target = &renderTarget;
+                }
 
                 glClear(GL_DEPTH_BUFFER_BIT);
 
@@ -255,12 +264,12 @@ bool LLViewerDynamicTexture::updateAllInstances()
             update_func(dynamicTexture, preview_target, LLPipeline::MAX_PREVIEW_WIDTH, LLPipeline::MAX_PREVIEW_WIDTH);
         }
     }
-    preview_target.flush();
+    if (bound_target == &preview_target)
+    {
+        preview_target.flush();
+    }
 
     // ORDER_LAST is baked skin preview, ORDER_RESET resets appearance parameters and does not render.
-    bake_target.bindTarget();
-    bake_target.clear();
-
     result = false;
     ret = false;
     for (S32 order = ORDER_LAST; order < ORDER_COUNT; ++order)
@@ -270,7 +279,10 @@ bool LLViewerDynamicTexture::updateAllInstances()
             update_func(dynamicTexture, bake_target, LLAvatarAppearanceDefines::SCRATCH_TEX_WIDTH, LLAvatarAppearanceDefines::SCRATCH_TEX_HEIGHT);
         }
     }
-    bake_target.flush();
+    if (bound_target == &bake_target)
+    {
+        bake_target.flush();
+    }
 
     gGL.flush();
 
