@@ -31,6 +31,13 @@ Clean-up comes first. The first two items below can run alongside the main path.
 - [ ] **Multi-threading:** most of the work runs on a single thread, and that throttles the viewer. Find what can move to other cores and what must stay on the main thread.
 - [ ] **SIMD:** find where vector instructions could help.
 
+## For later study: image details
+
+Seen by the owner in 82829 (2026-12-26). Not blocking.
+
+- [ ] **Leaves in front of a pendant lamp** show a bright edge where there should be none.
+- [ ] **Brightness changes with camera distance** on a lamp, hair and a table. It should stay the same.
+
 ## Open decisions
 
 These come from the legacy OpenGL survey of 2026-12-22. The cutoff already answers two of them: 4.6 is the minimum, and there is no GLSL fallback when a driver rejects a shader.
