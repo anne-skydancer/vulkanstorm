@@ -85,7 +85,13 @@ def extract(work):
         region, 'void LLViewerRegion::updateInterestListMode()', '\n}')
     agent = (VIEWER / 'llagent.cpp').read_text(encoding='utf-8-sig')
     assert 'regionp->updateInterestListMode();' in section(agent, 'void LLAgent::changeInterestListMode(', '\n}')
-    assert 'mListedWait.waiting(' in section(avatar, 'bool LLVOAvatar::updateIsFullyLoaded()', '\n}')
+    assert ('mListedWait.waiting(getAttachmentCount(), getSimAttachmentCount(), mFirstAppearanceMessageReceived,'
+            in section(avatar, 'bool LLVOAvatar::updateIsFullyLoaded()', '\n}'))
+    app = (VIEWER / 'llappviewer.cpp').read_text(encoding='utf-8-sig')
+    assert 'LLWornCompletion::getInstance()->update();' in section(app, '    if (gTeleportDisplay)\n', '\n    }')
+    objects = (VIEWER / 'llviewerobjectlist.cpp').read_text(encoding='utf-8-sig')
+    assert objects.index('processUpdateCore(objectp, user_data, i, update_type, NULL') < objects.index(
+        'if (justCreated && !objectp->flagTemporaryOnRez())')
     gate = avatar[avatar.index('bool LLVOAvatar::hasPendingAttachedMeshes()'):]
     (work / 'wearer.inc').write_text(avatar[:avatar.index('*/') + 2] + '\n' + section(
         gate, '        const int resident =', '\n    };'
@@ -103,8 +109,9 @@ def main():
         for test in ('mesh_delivery', 'first_mesh', 'mesh_order', 'worn_skin', 'worn_complete'):
             exe = work / (test + '.exe')
             if Path(cc).stem.lower() in ('cl', 'clang-cl'):
-                flags = ['/nologo', '/std:c++20', '/O2', '/EHsc', '/W4', '/WX', '/wd4244', '/wd4456',
-                         '/I' + name, '/I' + str(VIEWER), '/Fe:' + str(exe)]
+                viewer_code = ['/wd4244', '/wd4456'] if test == 'mesh_delivery' else []  # it holds functions of the viewer
+                flags = ['/nologo', '/std:c++20', '/O2', '/EHsc', '/W4', '/WX', *viewer_code, '/I' + name,
+                         '/I' + str(VIEWER), '/Fe:' + str(exe)]
             else:
                 flags = ['-std=c++20', '-O2', '-Wall', '-Wextra', '-Werror',
                          '-I', name, '-I', VIEWER, '-o', exe]

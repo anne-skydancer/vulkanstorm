@@ -355,7 +355,7 @@ private:
 };
 
 // The time a frame gives the messages: less while a region answers a request, so that the picture does not freeze.
-// usual: the time it would give; normal: what it gives when nothing piles up; backlog: since when messages are waiting.
+// usual: the time it would give; normal: what it gives when nothing piles up; backlog: for how long messages have been waiting.
 inline float messageTime(float usual, float normal, bool rush, double backlog)
 {
     return rush && backlog < RUSH_LAG && usual <= normal ? std::min(usual, RUSH_TIME) : usual;

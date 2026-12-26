@@ -709,7 +709,6 @@ void LLViewerObjectList::processObjectUpdate(LLMessageSystem *mesgsys,
 
             justCreated = true;
             mNumNewObjects++;
-            regionp->countObjectReceived();
         }
 
         // Gah, why bother spamming the log with messages we can't do
@@ -756,6 +755,10 @@ void LLViewerObjectList::processObjectUpdate(LLMessageSystem *mesgsys,
                 objectp->mLocalID = local_id;
             }
             processUpdateCore(objectp, user_data, i, update_type, NULL, justCreated);
+        }
+        if (justCreated && !objectp->flagTemporaryOnRez()) // a rezzer never stops sending those
+        {
+            regionp->countObjectReceived();
         }
         recorder.objectUpdateEvent(update_type);
         objectp->setLastUpdateType(update_type);

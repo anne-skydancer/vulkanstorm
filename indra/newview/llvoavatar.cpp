@@ -9801,8 +9801,8 @@ bool LLVOAvatar::updateIsFullyLoaded()
         }
 
         // the worn objects the simulator lists, against those that came
-        if (!isSelf() && mListedWait.waiting(getAttachmentCount(), getSimAttachmentCount(), rez_status >= 2, mWornAwaited,
-                                             LLFrameTimer::getTotalSeconds()))
+        if (!isSelf() && mListedWait.waiting(getAttachmentCount(), getSimAttachmentCount(), mFirstAppearanceMessageReceived,
+                                             mWornAwaited, LLFrameTimer::getTotalSeconds()))
         {
             loading = true;
         }

@@ -6239,6 +6239,7 @@ void LLAppViewer::idle()
 
     if (gTeleportDisplay)
     {
+        LLWornCompletion::getInstance()->update(); // a teleport ends what it asked for
         if (gAgent.getTeleportState() == LLAgent::TELEPORT_ARRIVING)
         {
             // Teleported, but waiting for things to load, start processing surface data

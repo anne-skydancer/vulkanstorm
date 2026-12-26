@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026, Anne Skydancer (Vulkanstorm)
+// Ported from Aurora Viewer's app/worn_complete.rs as of 2026-12-22 (PR 5497, Rohacan Hirons and the Aurora Viewer
+// contributors, GPL-3.0-or-later).
 /**
  * @file llworncompletion.cpp
  * @brief Has the simulator send what the people around wear and did not get (the rules: llworncomplete.h).
@@ -104,24 +106,26 @@ void LLWornCompletion::update()
 
     const LLVector3 eye = LLViewerCamera::getInstance()->getOrigin();
     std::vector<llworncomplete::Person<LLUUID>> around;
+    std::vector<llworncomplete::Person<LLUUID>> later; // their region cannot be asked yet
     std::unordered_set<LLUUID> awaited;
     for_each_person([&](LLVOAvatar& avatar)
     {
         std::vector<LLUUID> missing = missing_objects(avatar);
         const LLViewerRegion* region = avatar.getRegion();
         const F32 distance = (avatar.getPositionAgent() - eye).magVec();
-        if (distance <= gAgentCamera.mDrawDistance && region->capabilitiesReceived())
+        if (distance <= gAgentCamera.mDrawDistance)
         {
-            around.push_back({ avatar.getID(), region->getHandle(), std::move(missing) });
+            (region->capabilitiesReceived() ? around : later).push_back({ avatar.getID(), region->getHandle(), std::move(missing) });
         }
         else if (!missing.empty())
         {
-            awaited.insert(avatar.getID()); // not drawn, or not to be asked for yet: not given up either
+            awaited.insert(avatar.getID()); // not drawn: not given up, it may come closer
         }
     });
 
     const auto change = mCompletion.look(around, [](const LLUUID& id) { return gObjectList.findObject(id) != nullptr; },
         worn_prims, objects_received, gAgent.getInterestListMode() == IL_MODE_360, now);
+    around.insert(around.end(), std::make_move_iterator(later.begin()), std::make_move_iterator(later.end()));
     awaited.merge(mCompletion.awaited(around, now));
     for_each_person([&](LLVOAvatar& avatar) { avatar.mWornAwaited = awaited.contains(avatar.getID()); });
     tellRegions();
