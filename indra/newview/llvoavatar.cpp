@@ -759,6 +759,7 @@ LLVOAvatar::LLVOAvatar(const LLUUID& id,
     mFullyLoaded(false),
     mPreviousFullyLoaded(false),
     mFullyLoadedInitialized(false),
+    mSimAttachmentsUnnamed(0),
     mLastCloudAttachmentCount(-1),
     mFullyLoadedFrameCounter(0),
     mVisualComplexity(VISUAL_COMPLEXITY_UNKNOWN),
@@ -1074,7 +1075,7 @@ S32 LLVOAvatar::getRezzedStatus() const
     if (getHasMissingParts()) return 0;
     bool textured = isFullyTextured();
     bool all_baked_loaded = allBakedTexturesCompletelyDownloaded();
-    if (textured && all_baked_loaded && getAttachmentCount() == mSimAttachments.size()) return 4;
+    if (textured && all_baked_loaded && getAttachmentCount() == getSimAttachmentCount()) return 4;
     if (textured && all_baked_loaded) return 3;
     if (textured) return 2;
     llassert(hasGray());
@@ -3815,7 +3816,7 @@ void LLVOAvatar::idleUpdateLoadingEffect()
             if (mFirstFullyVisible)
             {
                 mFirstFullyVisible = false;
-                mLastCloudAttachmentCount = (S32)mSimAttachments.size();
+                mLastCloudAttachmentCount = getSimAttachmentCount();
                 mFirstDecloudTime = mFirstAppearanceMessageTimer.getElapsedTimeF32();
                 if (isSelf())
                 {
@@ -9805,13 +9806,13 @@ bool LLVOAvatar::updateIsFullyLoaded()
         }
 
         // compare amount of attachments to one reported by simulator
-        if (!isSelf() && mLastCloudAttachmentCount < mSimAttachments.size() && mSimAttachments.size() > 0)
+        if (!isSelf() && mLastCloudAttachmentCount < getSimAttachmentCount() && getSimAttachmentCount() > 0)
         {
             S32 attachment_count = getAttachmentCount();
             if (mLastCloudAttachmentCount != attachment_count)
             {
                 mLastCloudAttachmentCount = attachment_count;
-                if (attachment_count != mSimAttachments.size())
+                if (attachment_count != getSimAttachmentCount())
                 {
                     // attachment count changed, but still below desired, wait for more updates
                     mLastCloudAttachmentChangeTime.reset();
@@ -9826,7 +9827,7 @@ bool LLVOAvatar::updateIsFullyLoaded()
             else if (!loading)
             {
                 // for hasFirstFullAttachmentData
-                mLastCloudAttachmentCount = (S32)mSimAttachments.size();
+                mLastCloudAttachmentCount = getSimAttachmentCount();
             }
         }
     }
@@ -9949,7 +9950,7 @@ bool LLVOAvatar::isFullyLoaded() const
 bool LLVOAvatar::hasFirstFullAttachmentData() const
 {
     return !mFirstFullyVisible // Avatar is fully visible, have all data
-        || mLastCloudAttachmentCount >= (S32)mSimAttachments.size();
+        || mLastCloudAttachmentCount >= getSimAttachmentCount();
 }
 
 bool LLVOAvatar::isTooComplex() const
@@ -10977,8 +10978,9 @@ void LLVOAvatar::parseAppearanceMessage(LLMessageSystem* mesgsys, LLAppearanceMe
     S32    attach_count = mesgsys->getNumberOfBlocksFast(_PREHASH_AttachmentBlock);
     LL_DEBUGS("AVAppearanceAttachments") << "Agent " << getID() << " has "
                                          << attach_count << " attachments" << LL_ENDL;
-    size_t old_size = mSimAttachments.size();
+    const S32 old_size = getSimAttachmentCount();
     mSimAttachments.clear();
+    mSimAttachmentsUnnamed = 0;
     for (S32 attach_i = 0; attach_i < attach_count; attach_i++)
     {
         mesgsys->getUUIDFast(_PREHASH_AttachmentBlock, _PREHASH_ID, attachment_id, attach_i);
@@ -10993,15 +10995,14 @@ void LLVOAvatar::parseAppearanceMessage(LLMessageSystem* mesgsys, LLAppearanceMe
         }
         else
         {
-            // at the moment viewer is only interested in non-null attachments
-            LL_DEBUGS("AVAppearanceAttachments") << "AV " << getID()
-                << " has null attachment on point " << (S32)attach_point
-                << ", discarding" << LL_ENDL;
+            // Worn, but the simulator has no id for it yet: a later list names it. It counts as still to come,
+            // so the cloud does not end on a list that looks empty.
+            ++mSimAttachmentsUnnamed;
         }
     }
 
     // todo? Doesn't detect if attachments were switched
-    if (old_size != mSimAttachments.size())
+    if (old_size != getSimAttachmentCount())
     {
         mLastCloudAttachmentCount = 0;
         mLastCloudAttachmentChangeTime.reset();
