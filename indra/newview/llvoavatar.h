@@ -92,6 +92,7 @@ class LLVOAvatar :
 {
     LL_ALIGN_NEW;
     LOG_CLASS(LLVOAvatar);
+    friend void wornProbe(LLVOAvatar* av); // TEMPORARY
 
 public:
     friend class LLVOAvatarSelf;

@@ -3200,6 +3200,129 @@ S32 LLVOAvatar::getExtentUpdatePeriod()
     return sExtentUpdateFrequency > 0 ? sExtentUpdateFrequency : 4; // 4: the AvatarExtentRefreshPeriodBatch default, before the first update
 }
 
+// TEMPORARY diagnostic (branch codex/worn-probe, never merged): every 20 s, what each person near the camera wears, and for
+// every worn mesh whether the viewer holds it, has its mesh and skin, and put its faces in a draw list.
+void wornProbe(LLVOAvatar* av)
+{
+    static F64 next = 30.;
+    static U32 frame = 0;
+    static S32 round = 0;
+    const F64 now = LLFrameTimer::getTotalSeconds() - 0.;
+    static const F64 start = now;
+    if (now - start < next && gFrameCount != frame) return;
+    if (gFrameCount != frame) { frame = gFrameCount; next = now - start + 20.; ++round; }
+    if (av->isControlAvatar() || av->isDead()) return;
+    const LLVector3 head = av->mHeadp ? av->mHeadp->getWorldPosition() : av->getPositionAgent();
+    const F32 dist = (head - LLViewerCamera::getInstance()->getOrigin()).length();
+    if (dist > 40.f) return;
+    LLCoordGL px(-1, -1);
+    const bool on = LLViewerCamera::getInstance()->projectPosAgentToScreen(head, px, false);
+    S32 roots = 0, children = 0, meshes = 0, drawn = 0, bakeHead = 0, bakeUpper = 0, bakeLower = 0, scanAsked = 0, notLoaded = 0, noSkin = 0, lowLod = 0;
+    const bool all = dist < 12.f; // every piece for the nearest, only the suspicious ones for the others
+    std::ostringstream bad;
+    auto piece = [&](LLViewerObject* o, S32 point, bool root)
+    {
+        if (!o || o->isDead()) { bad << " [" << point << (root ? "R" : "c") << " dead]"; return; }
+        LLDrawable* d = o->mDrawable;
+        LLVOVolume* v = d ? d->getVOVolume() : nullptr;
+        LLVolume* vol = o->getVolume();
+        const bool mesh = o->isMesh();
+        S32 faces = 0, geom = 0, listed = 0, clear = 0, real = 0;
+        bool bh = false, bu = false, bl = false;
+        for (S32 i = 0; i < o->getNumTEs(); ++i) if (const LLTextureEntry* te = o->getTE(i))
+        {
+            bh |= te->getID() == IMG_USE_BAKED_HEAD; bu |= te->getID() == IMG_USE_BAKED_UPPER; bl |= te->getID() == IMG_USE_BAKED_LOWER;
+        }
+        bakeHead += bh; bakeUpper += bu; bakeLower += bl;
+        if (vol) for (S32 i = 0; i < vol->getNumVolumeFaces(); ++i) if (vol->getVolumeFace(i).mNumVertices >= 3 && vol->getVolumeFace(i).mNumIndices >= 3) ++real;
+        if (d)
+        {
+            faces = d->getNumFaces();
+            for (S32 i = 0; i < faces; ++i)
+            {
+                LLFace* f = d->getFace(i);
+                if (!f) continue;
+                if (f->getGeomCount() > 0 && f->getVertexBuffer()) ++geom;
+                if (f->mDrawInfo) ++listed;
+                const LLTextureEntry* te = f->getTextureEntry();
+                if (te && te->getAlpha() < 0.01f) ++clear;
+            }
+        }
+        if (mesh)
+        {
+            ++meshes;
+            if (vol && !vol->isMeshAssetLoaded()) ++notLoaded;
+            if (v && !v->getSkinInfo() && !v->isSkinInfoUnavaliable()) ++noSkin;
+            if (v && gMeshRepo.isAskedFor(*v)) ++scanAsked;
+            if (v && vol && vol->isMeshAssetLoaded() && LLVolumeLODGroup::getVolumeDetailFromScale(vol->getDetail()) < v->firstWornLOD(*av)) ++lowLod;
+        }
+        if (listed > 0) ++drawn;
+        if (!all && ((listed > 0 && (!mesh || listed + clear >= faces)) || (faces > 0 && clear == faces))) return;
+        LLSpatialGroup* g = d ? d->getSpatialGroup() : nullptr;
+        LLSpatialBridge* b = nullptr;
+        if (LLViewerObject* r = o->getRootEdit()) if (r->mDrawable) b = r->mDrawable->getSpatialBridge();
+        bad << " [" << point << (root ? "R" : "c") << (mesh ? " mesh" : " prim") << " draw" << (d ? 1 : 0) << " vol" << (v ? 1 : 0);
+        if (vol)
+        {
+            bad << " lod" << (v ? v->getLOD() : -1) << "/" << LLVolumeLODGroup::getVolumeDetailFromScale(vol->getDetail())
+                << " want" << (v && mesh ? v->firstWornLOD(*av) : -9) << " loaded" << vol->isMeshAssetLoaded() << " unav" << vol->isMeshAssetUnavaliable();
+        }
+        if (v && mesh)
+        {
+            const LLMeshSkinInfo* skin = v->getSkinInfo();
+            bad << " skin" << (skin ? (S32)skin->mJointNames.size() : 0) << " skinunav" << v->isSkinInfoUnavaliable()
+                << " asked" << gMeshRepo.isAskedFor(*v) << " animated" << v->isAnimatedObject();
+        }
+        bad << " te" << (S32)o->getNumTEs() << " real" << real << " bake" << bh << bu << bl << " links" << (root ? (S32)o->getChildren().size() : -1);
+        bad << " faces" << faces << " geom" << geom << " listed" << listed << " clear" << clear << " bridge" << (b ? 1 : 0);
+        if (b) bad << " btype" << b->mDrawableType << " bseen" << (S32)(LLDrawable::getCurrentFrame() - b->getVisible());
+        if (d) bad << " state" << std::hex << (U32)d->getState() << std::dec;
+        if (g) bad << " group" << std::hex << (U32)g->getState() << std::dec;
+        else bad << " nogroup";
+        bad << "]";
+    };
+    std::set<LLUUID> held;
+    for (const auto& [point, joint] : av->mAttachmentPoints)
+    {
+        if (!joint || joint->getIsHUDAttachment()) continue;
+        for (const auto& a : joint->mAttachedObjects)
+        {
+            LLViewerObject* o = a.get();
+            ++roots;
+            piece(o, point, true);
+            if (!o || o->isDead()) continue;
+            held.insert(o->getID());
+            for (LLViewerObject* c : o->getChildren()) { if (c && !c->isAvatar()) { ++children; piece(c, point, false); } }
+        }
+    }
+    S32 absent = 0, known = 0;
+    std::ostringstream lost;
+    for (const auto& [id, point] : av->mSimAttachments)
+    {
+        if (held.count(id)) continue;
+        ++absent;
+        LLViewerObject* o = gObjectList.findObject(id);
+        if (o) ++known;
+        lost << " " << point << (o ? (o->mDrawable.isNull() ? "k-nodraw" : "k") : "u");
+    }
+    std::ostringstream body;
+    for (S32 i = 0; i < LLAvatarAppearanceDefines::MESH_ID_NUM_INDICES; ++i) if (const auto* j = av->getMeshLODGroup((LLAvatarAppearanceDefines::EMeshIndex)i))
+        body << (j->mMeshParts.empty() ? '-' : j->mMeshParts[0]->isMeshVisible() ? '1' : '0');
+    LL_INFOS("WornProbe") << "round " << round << " t " << (S32)(now - start) << " person " << av->getID().asString().substr(0, 4) << " dist " << dist
+        << " screen " << (on ? 1 : 0) << " " << px.mX << "," << px.mY << " full" << av->isFullyLoaded() << " cloud " << av->getFirstDecloudTime()
+        << " seen" << av->isVisible() << " look" << (S32)av->getOverallAppearance() << " complex" << av->isTooComplex() << " slow" << av->isTooSlow()
+        << " impostor" << av->isImpostor() << " self" << av->isSelf() << " | listed " << av->mSimAttachments.size() << " roots " << roots
+        << " pending " << av->mPendingAttachment.size() << " children " << children << " meshes " << meshes << " drawn " << drawn
+        << " absent " << absent << " known " << known << ":" << lost.str()
+        << " | why status" << av->getRezzedStatus() << " bakedcb " << av->mLoadedCallbackTextures << "/" << av->mCallbackTextureList.size() << " fullybaked" << av->isFullyBaked()
+        << " waitmesh" << av->mWaitingForMeshes << " gate w" << av->mFirstMesh.last.waiting << " f" << av->mFirstMesh.last.failed << " a" << av->mFirstMesh.last.asked << " low" << av->mFirstMesh.last.lower
+        << " req" << av->mFirstMesh.last.requests << " exp" << av->mFirstMesh.expired << " since " << (av->mFirstMesh.start < 0. ? -1. : LLFrameTimer::getTotalSeconds() - av->mFirstMesh.start)
+        << " now notloaded" << notLoaded << " noskin" << noSkin << " asked" << scanAsked << " lowlod" << lowLod
+        << " rank" << av->mVisibilityRank << " period" << av->mUpdatePeriod << " impage " << (gFrameTimeSeconds - av->mLastImpostorUpdateFrameTime) << " meshvalid" << av->mMeshValid
+        << " bakes " << bakeHead << "/" << bakeUpper << "/" << bakeLower
+        << " | body " << body.str() << " | pieces:" << bad.str() << LL_ENDL;
+}
+
 void LLVOAvatar::idleUpdate(LLAgent &agent, const F64 &time)
 {
     LL_PROFILE_ZONE_SCOPED_CATEGORY_AVATAR;
@@ -3212,6 +3335,8 @@ void LLVOAvatar::idleUpdate(LLAgent &agent, const F64 &time)
         LL_INFOS() << "Warning!  Idle on dead avatar" << LL_ENDL;
         return;
     }
+
+    wornProbe(this); // TEMPORARY
 
     // <Vulkanstorm> drop the skin palettes no draw has asked for lately: the cache kept every skin the avatar ever drew
     if (LLSkinPaletteCache::pruneDue(gFrameCount, mMatrixPalettePruneFrame))
