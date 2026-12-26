@@ -1252,7 +1252,7 @@ LLDrawable *LLVOVolume::createDrawable(LLPipeline *pipeline)
 }
 
 // Inverse of gMeshRepo.loadMesh and gMeshRepo.getSkinInfo, combined into one function
-// Assume a Collada mesh never changes after being set.
+// Called when the mesh changes and when the object is deleted.
 void LLVOVolume::unregisterOldMeshAndSkin()
 {
     if (mVolumep)
@@ -1260,8 +1260,7 @@ void LLVOVolume::unregisterOldMeshAndSkin()
         const LLVolumeParams& params = mVolumep->getParams();
         if ((params.getSculptType() & LL_SCULPT_TYPE_MASK) == LL_SCULPT_TYPE_MESH)
         {
-            // object is being deleted, so it will no longer need to request
-            // meshes.
+            // the object no longer needs what it asked for of this mesh
             for (S32 lod = 0; lod != LLVolumeLODGroup::NUM_LODS; ++lod)
             {
                 gMeshRepo.unregisterMesh(this, params, lod);
@@ -1337,6 +1336,15 @@ bool LLVOVolume::setVolume(const LLVolumeParams &params_in, const S32 detail, bo
         //render prim proxy when mesh loading attempts give up
         volume_params.setSculptID(LLUUID::null, LL_SCULPT_TYPE_NONE);
 
+    }
+
+    // Leave the waiting lists of the old mesh: the destructor only knows the current one, and the lists would keep a
+    // pointer to a deleted object.
+    if (mVolumep.notNull() &&
+        (mVolumep->getParams().getSculptID() != volume_params.getSculptID() ||
+         mVolumep->getParams().getSculptType() != volume_params.getSculptType()))
+    {
+        unregisterOldMeshAndSkin();
     }
 
     if ((LLPrimitive::setVolume(volume_params, lod, (mVolumeImpl && mVolumeImpl->isVolumeUnique()))) || mSculptChanged)

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// The generated includes come from llmeshrepository.{h,cpp} and llvoavatar.cpp.
+// The generated includes come from llmeshrepository.{h,cpp}, llvovolume.cpp and llvoavatar.cpp.
 #include "llfirstmesh.h"
+#include <algorithm>
 #include <atomic>
 #include <cassert>
 #include <cstdio>
@@ -18,10 +19,24 @@
 
 #define LL_PROFILE_ZONE_SCOPED
 #define LL_PROFILE_ZONE_NAMED(name)
+#define LL_PROFILE_ZONE_SCOPED_CATEGORY_NETWORK
+#define LL_PROFILE_ZONE_SCOPED_CATEGORY_VOLUME
+#define LL_PROFILE_ZONE_SCOPED_CATEGORY_AVATAR
 #define LL_WARNS(tag) Sink{}
+#define LL_ERRS() Sink{}
+#define llassert(what)
 #define LL_ENDL 0
 struct Sink { template<class T> Sink& operator<<(T) { return *this; } };
-using LLUUID = int;
+struct LLUUID
+{
+    int value;
+    LLUUID(int id = 0) : value(id) {}
+    operator int() const { return value; }
+    bool notNull() const { return value != 0; }
+};
+template<> struct std::hash<LLUUID> { std::size_t operator()(const LLUUID& id) const { return std::hash<int>()(id.value); } };
+template<class T> T llmax(T a, T b) { return std::max(a, b); }
+template<class T> T llmin(T a, T b) { return std::min(a, b); }
 using S32 = int;
 using U32 = unsigned;
 using F32 = float;
@@ -32,28 +47,40 @@ struct LLTimer
     inline static double now = 0;
     double start = now;
     double getElapsedTimeF32() const { return now - start; }
+    void reset() { start = now; }
     static double getTotalSeconds() { return now; }
 };
 using LLFrameTimer = LLTimer;
-#include "requests.inc"
+enum EMeshRequestType { MESH_REQUEST_LOD, MESH_REQUEST_SKIN };
 struct LLMutexLock
 {
     bool* busy;
     explicit LLMutexLock(bool* flag) : busy(flag) { assert(!*busy); *busy = true; }
     ~LLMutexLock() { *busy = false; }
 };
+// counts for objects that have a count, and deletes those made with new
 template<class T> struct LLPointer
 {
-    T* value;
-    LLPointer(T* ptr = nullptr) : value(ptr) {}
+    T* value = nullptr;
+    LLPointer(T* ptr = nullptr) : value(ptr) { hold(); }
+    LLPointer(const LLPointer& other) : value(other.value) { hold(); }
+    LLPointer& operator=(LLPointer other) { std::swap(value, other.value); return *this; }
+    ~LLPointer()
+    {
+        if constexpr (requires { value->refs; }) if (value && !--value->refs && value->heap) delete value;
+    }
+    void hold() { if constexpr (requires { value->refs; }) if (value) ++value->refs; }
     operator T*() const { return value; }
     T* get() const { return value; }
     T* operator->() const { return value; }
+    bool notNull() const { return value; }
 };
+enum { LL_SCULPT_TYPE_MESH = 5, LL_SCULPT_TYPE_MASK = 7 };
 struct LLVolumeParams
 {
     LLUUID id = 0;
     LLUUID getSculptID() const { return id; }
+    int getSculptType() const { return id > 0 ? LL_SCULPT_TYPE_MESH : 0; }
     bool isMeshSculpt() const { return id > 0; }
     bool operator==(const LLVolumeParams& rhs) const { return id == rhs.id; }
 };
@@ -102,14 +129,28 @@ struct LLModel { struct Decomposition { unsigned sizeBytes() const { return 32; 
 static bool meshLock = false, resultLock = false;
 struct LLVOVolume
 {
-    LLVolume* volume = nullptr;
+    inline static int alive = 0;
+    int refs = 0;
+    bool heap = false;
+    LLPointer<LLVolume> mVolumep;
+    LLPointer<LLVolume>& volume = mVolumep;
+    float urgency = 1.f;
     int requested = 3, loaded = 0, skins = 0, missing = 0, retried = 0;
     int skinPending = -1;
     bool worn = true;
     bool dead = false;
     LLMeshSkinInfo* skin = nullptr;
     std::function<void()> changed;
-    explicit LLVOVolume(LLVolume* data = nullptr) : volume(data) {}
+    explicit LLVOVolume(LLVolume* data = nullptr) : mVolumep(data) { ++alive; }
+    LLVOVolume(const LLVOVolume&) = delete;
+    ~LLVOVolume() { unregisterOldMeshAndSkin(); --alive; }
+    void unregisterOldMeshAndSkin();
+    void change(LLVolume& next) // what setVolume() does when the shape becomes another one
+    {
+        const LLVolumeParams volume_params = next.params;
+#include "change.inc"
+        mVolumep = &next;
+    }
     bool isDead() const { return dead; }
     LLVolume* getVolume() const { return volume; }
     int getMeshID() const { return volume->params.id; }
@@ -136,23 +177,30 @@ struct LLVOVolume
         if (changed) changed();
     }
 };
-struct PendingRequestBase
-{
-    void trackData(void*) {}
-    void untrackData() {}
-    void setScoreDirty() {}
-};
+#ifdef __GNUC__
+#pragma GCC diagnostic ignored "-Wreorder" // the order of the members in PendingRequestBase
+#endif
+#include "requests.inc"
 #include "waiting.inc"
 struct LLMeshRepository
 {
     using mesh_load_map = std::unordered_map<LLUUID, MeshLoadData>;
     using skin_load_map = mesh_load_map;
     mesh_load_map mLoadingMeshes[4], mLoadingSkins;
-    std::map<int, LLPointer<LLMeshSkinInfo>> mSkinMap;
+    using skin_map = std::map<int, LLPointer<LLMeshSkinInfo>>;
+    skin_map mSkinMap;
     std::set<int> mLoadingPhysicsShapes, mLoadingDecompositions;
     bool* mMeshMutex = &meshLock;
     unsigned sCacheBytesSkins = 0, decomp = 0, physics = 0;
     MeshDemand mLastDemand = 0;
+    inline static int sLODPending = 0;
+    std::vector<std::shared_ptr<PendingRequestBase>> mPendingRequests;
+    struct LLMeshRepoThread* mThread = nullptr;
+    void unregisterMesh(LLVOVolume*, const LLVolumeParams&, S32);
+    void unregisterSkinInfo(const LLUUID&, LLVOVolume*);
+    S32 loadMesh(LLVOVolume*, const LLVolumeParams&, S32, S32);
+    const LLMeshSkinInfo* getSkinInfo(const LLUUID&, LLVOVolume*);
+    void dispatch(S32 active_count, S32 request_high_water);
     void notifyMeshLoaded(const LLVolumeParams&, LLVolume*, int);
     void notifyMeshUnavailable(const LLVolumeParams&, int, int, MeshDemand);
     void notifySkinInfoReceived(LLMeshSkinInfo*);
@@ -163,29 +211,20 @@ struct LLMeshRepository
     bool headerGaveUp(int) const { return false; }
     int getActualMeshLOD(const LLVolumeParams&, int requested) const { return requested; }
     static void metricsProgress(int) {}
-    // as loadMesh() and getSkinInfo() do
+    // true when the object was not on the list
     bool add(LLVOVolume& object, int lod = 3)
     {
         auto& loads = lod < 0 ? mLoadingSkins : mLoadingMeshes[lod];
-        const auto entry = loads.find(object.getMeshID());
-        if (entry == loads.end())
-        {
-            auto request = std::make_shared<PendingRequestBase>();
-            loads[object.getMeshID()].initData(&object, request, ++mLastDemand);
-            return true;
-        }
-        if (entry->second.mVolumes.count(&object)) return false;
-        entry->second.addVolume(&object);
-        return true;
+        const LLUUID id = object.getMeshID();
+        const std::size_t before = loads.count(id) ? loads.at(id).mVolumes.size() : 0;
+        if (lod < 0) getSkinInfo(id, &object);
+        else loadMesh(&object, object.getVolume()->getParams(), lod, -1);
+        return loads.count(id) && loads.at(id).mVolumes.size() > before;
     }
-    // as unregisterMesh() and unregisterSkinInfo() do
     void remove(LLVOVolume& object, int lod = 3)
     {
-        auto& loads = lod < 0 ? mLoadingSkins : mLoadingMeshes[lod];
-        const auto entry = loads.find(object.getMeshID());
-        if (entry == loads.end()) return;
-        entry->second.mVolumes.erase(&object);
-        if (entry->second.mVolumes.empty()) loads.erase(entry);
+        if (lod < 0) unregisterSkinInfo(object.getMeshID(), &object);
+        else unregisterMesh(&object, object.getVolume()->getParams(), lod);
     }
     MeshDemand demand(int id, int lod = 3) const
     {
@@ -197,6 +236,9 @@ struct LLMeshRepository
 struct LLMeshRepoThread
 {
 #include "results.inc"
+    std::vector<std::pair<int, MeshDemand>> asked; // level (-1: skin) and number, in the order of dispatch
+    void loadMeshLOD(const LLVolumeParams&, S32 lod, MeshDemand demand) { asked.emplace_back(lod, demand); }
+    void loadMeshSkinInfo(const LLUUID&, MeshDemand demand) { asked.emplace_back(-1, demand); }
     struct FailedAsk { int mId; bool mPhysics; double mAskAgainAt; };
     bool mMutex = true;
     bool* mLoadedMutex = &resultLock;
@@ -217,7 +259,14 @@ struct LLMeshRepoThread
     }
     void failSkin(int id) { mSkinUnavailableQ.emplace_back(id, gMeshRepo.demand(id, -1)); }
 };
+F32 calculate_score(LLVOVolume* object) { return object->urgency; }
+#include "asking.inc"
 #include "intake.inc"
+#include "leaving.inc"
+void LLMeshRepository::dispatch(S32 active_count, S32 request_high_water)
+{
+#include "dispatch.inc"
+}
 
 struct Wearer
 {
@@ -244,6 +293,7 @@ static void intake()
     auto& repo = gMeshRepo;
     LLMeshRepoThread worker;
     std::vector<LLVolume> meshes(1000);
+    LLVolume other{{9}};
     std::vector<LLVOVolume> crowd(10000);
     for (unsigned i = 0; i < meshes.size(); ++i) meshes[i].params.id = 1000 + i;
     for (unsigned i = 0; i < crowd.size(); ++i)
@@ -252,8 +302,7 @@ static void intake()
         assert(repo.add(crowd[i]) && !repo.add(crowd[i]));
     }
     crowd[1].dead = true; // still registered
-    LLVolume other{{9}};
-    crowd[2].volume = &other;
+    crowd[2].change(other);
     for (auto& mesh : meshes) worker.complete(mesh);
     worker.complete(meshes[0]); // a duplicate does not copy the faces again
     LLModel::Decomposition data;
@@ -329,6 +378,7 @@ static void lodAndSkin()
     worker.mSkinInfoQ.push_back(&skin);
     worker.notifyLoadedMeshes();
     assert(object.skins == 1 && object.skin == &skin);
+    repo.mSkinMap.erase(41); // aged out
     assert(repo.add(object, -1));
     worker.failSkin(41);
     worker.notifyLoadedMeshes();
@@ -464,6 +514,77 @@ static void asked()
     assert(!meshLock);
 }
 
+// An object can become another mesh, or go, while it waits.
+static void leaving()
+{
+    auto& repo = gMeshRepo;
+    LLMeshRepoThread worker;
+    LLVolume before{{81}}, after{{82}};
+    const int alive = LLVOVolume::alive;
+    LLPointer<LLVOVolume> object(new LLVOVolume(&before));
+    object->heap = true;
+    assert(repo.add(*object) && repo.add(*object, 0) && repo.add(*object, -1));
+    object->change(after);
+    assert(!repo.demand(81) && !repo.demand(81, 0) && !repo.demand(81, -1) && !repo.isAskedFor(*object));
+    assert(repo.add(*object) && repo.add(*object, -1));
+    object->change(after); // the same mesh: it stays on the lists
+    assert(repo.isAskedFor(*object) && repo.demand(82) && repo.demand(82, -1));
+    object = nullptr;
+    assert(LLVOVolume::alive == alive && !repo.demand(82) && !repo.demand(82, -1));
+
+    // the first to be told lets both go: they last until everyone is told
+    LLPointer<LLVOVolume> one(new LLVOVolume(&before)), two(new LLVOVolume(&before));
+    int told = 0;
+    for (auto* obj : {one.get(), two.get()})
+    {
+        obj->heap = true;
+        obj->changed = [&]() { one = nullptr; two = nullptr; ++told; assert(LLVOVolume::alive == alive + 2); };
+        assert(repo.add(*obj));
+    }
+    worker.complete(before);
+    worker.notifyLoadedMeshes();
+    assert(told == 2 && LLVOVolume::alive == alive);
+}
+
+// The most urgent of the whole queue go first, wherever they stand in it.
+static void dispatch()
+{
+    auto& repo = gMeshRepo;
+    LLMeshRepoThread worker;
+    repo.mThread = &worker;
+    repo.mPendingRequests.clear();
+    repo.sLODPending = 0;
+    std::vector<LLVolume> meshes(10000);
+    std::vector<LLVOVolume> crowd(10000);
+    for (unsigned i = 0; i < crowd.size(); ++i)
+    {
+        meshes[i].params.id = 100000 + i;
+        crowd[i].volume = &meshes[i];
+        crowd[i].urgency = i % 100;
+        assert(repo.add(crowd[i]));
+    }
+    crowd[9999].urgency = 1000;
+    crowd[9998].urgency = 999;
+    repo.remove(crowd[9998]); // nothing waits for it any more: not asked for, and no place taken
+    assert(repo.add(crowd[5000], -1));
+    crowd[5000].urgency = 998; // its mesh and its skin
+    repo.dispatch(90, 90);
+    assert(worker.asked.empty());
+    repo.dispatch(90, 100);
+    assert(worker.asked.size() == 10 && worker.asked[0].first == 3 && worker.asked[0].second == repo.demand(109999));
+    assert(worker.asked[1].first != worker.asked[2].first);
+    for (int i : {1, 2}) assert(worker.asked[i].second == repo.demand(105000, worker.asked[i].first));
+    assert(repo.mPendingRequests.size() == 9990 && repo.sLODPending == 9990);
+    LLVOVolume close(&meshes[7]); // someone near joins a waiting request
+    close.urgency = 2000;
+    assert(repo.add(close));
+    repo.dispatch(0, 1);
+    assert(worker.asked.back().second == repo.demand(100007));
+    repo.dispatch(0, 100000);
+    assert(repo.mPendingRequests.empty() && !repo.sLODPending && worker.asked.size() == 10000);
+    repo.mThread = nullptr;
+}
+
 int main()
 {
     intake();
@@ -471,5 +592,7 @@ int main()
     lodAndSkin();
     failureGenerations();
     asked();
-    std::puts("PASS mesh delivery: all at once, asking again while told, failures of old requests, skin, the wearer's gate");
+    leaving();
+    dispatch();
+    std::puts("PASS mesh delivery: all at once, asking again while told, failures of old requests, skin, the wearer's gate, leaving, order of dispatch");
 }

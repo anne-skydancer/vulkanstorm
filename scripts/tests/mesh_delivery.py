@@ -23,7 +23,7 @@ def extract(work):
 
     license_text = source[:source.index('*/') + 2] + '\n'
     (work / 'requests.inc').write_text(license_text + section(
-        header, 'typedef U64 MeshDemand;', 'class MeshLoadData;'
+        header, 'typedef U64 MeshDemand;', 'class MeshLoadData\n'
     ), encoding='utf-8')
     (work / 'results.inc').write_text(license_text + section(
         header, '    class LODRequest : public RequestStats\n', '    //set of requested skin info'
@@ -38,6 +38,18 @@ def extract(work):
     ) + section(
         source, 'void LLMeshRepository::notifyMeshLoaded(', 'S32 LLMeshRepository::getActualMeshLOD('
     ), encoding='utf-8')
+    (work / 'asking.inc').write_text(license_text + section(
+        source, 'MeshDemand PendingRequestBase::demand() const', 'LLViewerFetchedTexture* LLMeshUploadThread::FindViewerTexture'
+    ) + section(
+        source, 'void LLMeshRepository::unregisterMesh(', '// Lots of dead objects make expensive calls'
+    ) + section(
+        source, 'S32 LLMeshRepository::loadMesh(', '    //do a quick search to see'
+    ) + '    (void)last_lod;\n    return new_lod;\n}\n' + section(
+        source, 'const LLMeshSkinInfo* LLMeshRepository::getSkinInfo(', 'void LLMeshRepository::fetchPhysicsShape('
+    ), encoding='utf-8')
+    (work / 'dispatch.inc').write_text(license_text + section(
+        source, '        if (active_count < request_high_water)\n', '        //send decomposition requests'
+    ), encoding='utf-8')
     volume = (VIEWER / 'llvovolume.cpp').read_text(encoding='utf-8-sig')
     (work / 'score.inc').write_text(license_text + section(
         source, 'F32 calculate_score(LLVOVolume* object)', 'MeshDemand PendingRequestBase::demand()'
@@ -45,6 +57,12 @@ def extract(work):
     (work / 'worn.inc').write_text(volume[:volume.index('*/') + 2] + '\n' + section(
         volume, 'S32 LLVOVolume::skinPendingLOD()', '\n}'
     ) + '}\n', encoding='utf-8')
+    (work / 'leaving.inc').write_text(volume[:volume.index('*/') + 2] + '\n' + section(
+        volume, 'void LLVOVolume::unregisterOldMeshAndSkin()', '\n}'
+    ) + '}\n', encoding='utf-8')
+    (work / 'change.inc').write_text(volume[:volume.index('*/') + 2] + '\n' + section(
+        volume, '    // Leave the waiting lists of the old mesh', '    if ((LLPrimitive::setVolume(volume_params, lod,'
+    ), encoding='utf-8')
     gate = avatar[avatar.index('bool LLVOAvatar::hasPendingAttachedMeshes()'):]
     (work / 'wearer.inc').write_text(avatar[:avatar.index('*/') + 2] + '\n' + section(
         gate, '        const int resident =', '\n    };'
