@@ -37,7 +37,6 @@
 
 #include "llavatarappearance.h"
 #include "llfirstmesh.h"
-#include "llworncomplete.h"
 #include "llchat.h"
 #include "lldrawpoolalpha.h"
 #include "llviewerobject.h"
@@ -420,6 +419,7 @@ public:
     //--------------------------------------------------------------------
 public:
     bool            isFullyLoaded() const;
+    bool            hasFirstFullAttachmentData() const;
     F32             getFirstDecloudTime() const {return mFirstDecloudTime;}
 
     // check and return current state relative to limits
@@ -1131,8 +1131,8 @@ public:
     std::map<LLUUID, S32>                           mSimAttachments;
     S32                                             mSimAttachmentsUnnamed; // worn, but listed without an id so far
     S32                 getSimAttachmentCount() const { return (S32)mSimAttachments.size() + mSimAttachmentsUnnamed; }
-    llworncomplete::ListedWait                      mListedWait;
-    bool                                            mWornAwaited = false; // what is missing may still come (LLWornCompletion)
+    S32                                             mLastCloudAttachmentCount;
+    LLFrameTimer                                    mLastCloudAttachmentChangeTime;
 
     //--------------------------------------------------------------------
     // HUD functions

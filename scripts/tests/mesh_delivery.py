@@ -78,20 +78,6 @@ def extract(work):
     assert (VIEWER / 'llproxygeometry.h').read_text(encoding='utf-8-sig').count('v->lacksSkin()') == 1
     menu = (VIEWER / 'llviewermenu.cpp').read_text(encoding='utf-8-sig')
     assert 'avatar->retryGivenUpMeshes(true);' in section(menu, 'static void reset_mesh_lod(', '\n}')
-    # people left without what they wear: a request and the windows that ask for everything share one switch
-    assert 'LLWornCompletion::getInstance()->reload(*avatar);' in section(menu, 'static void reset_mesh_lod(', '\n}')
-    region = (VIEWER / 'llviewerregion.cpp').read_text(encoding='utf-8-sig')
-    assert 'mWornRequest ? IL_MODE_360 : gAgent.getInterestListMode()' in section(
-        region, 'void LLViewerRegion::updateInterestListMode()', '\n}')
-    agent = (VIEWER / 'llagent.cpp').read_text(encoding='utf-8-sig')
-    assert 'regionp->updateInterestListMode();' in section(agent, 'void LLAgent::changeInterestListMode(', '\n}')
-    assert ('mListedWait.waiting(getAttachmentCount(), getSimAttachmentCount(), mFirstAppearanceMessageReceived,'
-            in section(avatar, 'bool LLVOAvatar::updateIsFullyLoaded()', '\n}'))
-    app = (VIEWER / 'llappviewer.cpp').read_text(encoding='utf-8-sig')
-    assert 'LLWornCompletion::getInstance()->update();' in section(app, '    if (gTeleportDisplay)\n', '\n    }')
-    objects = (VIEWER / 'llviewerobjectlist.cpp').read_text(encoding='utf-8-sig')
-    assert objects.index('processUpdateCore(objectp, user_data, i, update_type, NULL') < objects.index(
-        'if (justCreated && !objectp->flagTemporaryOnRez())')
     gate = avatar[avatar.index('bool LLVOAvatar::hasPendingAttachedMeshes()'):]
     (work / 'wearer.inc').write_text(avatar[:avatar.index('*/') + 2] + '\n' + section(
         gate, '        const int resident =', '\n    };'
@@ -106,12 +92,11 @@ def main():
         work = Path(name)
         extract(work)
         cc = os.environ.get('CXX') or shutil.which('cl.exe') or 'c++'
-        for test in ('mesh_delivery', 'first_mesh', 'mesh_order', 'worn_skin', 'worn_complete'):
+        for test in ('mesh_delivery', 'first_mesh', 'mesh_order', 'worn_skin'):
             exe = work / (test + '.exe')
             if Path(cc).stem.lower() in ('cl', 'clang-cl'):
-                viewer_code = ['/wd4244', '/wd4456'] if test == 'mesh_delivery' else []  # it holds functions of the viewer
-                flags = ['/nologo', '/std:c++20', '/O2', '/EHsc', '/W4', '/WX', *viewer_code, '/I' + name,
-                         '/I' + str(VIEWER), '/Fe:' + str(exe)]
+                flags = ['/nologo', '/std:c++20', '/O2', '/EHsc', '/W4', '/WX',
+                         '/I' + name, '/I' + str(VIEWER), '/Fe:' + str(exe)]
             else:
                 flags = ['-std=c++20', '-O2', '-Wall', '-Wextra', '-Werror',
                          '-I', name, '-I', VIEWER, '-o', exe]

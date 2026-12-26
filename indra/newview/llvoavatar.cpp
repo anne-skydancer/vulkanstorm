@@ -760,6 +760,7 @@ LLVOAvatar::LLVOAvatar(const LLUUID& id,
     mPreviousFullyLoaded(false),
     mFullyLoadedInitialized(false),
     mSimAttachmentsUnnamed(0),
+    mLastCloudAttachmentCount(-1),
     mFullyLoadedFrameCounter(0),
     mVisualComplexity(VISUAL_COMPLEXITY_UNKNOWN),
     mLoadedCallbacksPaused(false),
@@ -3815,6 +3816,7 @@ void LLVOAvatar::idleUpdateLoadingEffect()
             if (mFirstFullyVisible)
             {
                 mFirstFullyVisible = false;
+                mLastCloudAttachmentCount = getSimAttachmentCount();
                 mFirstDecloudTime = mFirstAppearanceMessageTimer.getElapsedTimeF32();
                 if (isSelf())
                 {
@@ -9800,14 +9802,32 @@ bool LLVOAvatar::updateIsFullyLoaded()
             loading = mWaitingForMeshes;
         }
 
-        // the worn objects the simulator lists, against those that came
-        if (!isSelf() && mListedWait.waiting(getAttachmentCount(), getSimAttachmentCount(), mFirstAppearanceMessageReceived,
-                                             mWornAwaited, LLFrameTimer::getTotalSeconds()))
+        // compare amount of attachments to one reported by simulator
+        if (!isSelf() && mLastCloudAttachmentCount < getSimAttachmentCount() && getSimAttachmentCount() > 0)
         {
-            loading = true;
+            S32 attachment_count = getAttachmentCount();
+            if (mLastCloudAttachmentCount != attachment_count)
+            {
+                mLastCloudAttachmentCount = attachment_count;
+                if (attachment_count != getSimAttachmentCount())
+                {
+                    // attachment count changed, but still below desired, wait for more updates
+                    mLastCloudAttachmentChangeTime.reset();
+                    loading = true;
+                }
+            }
+            else if (mLastCloudAttachmentChangeTime.getElapsedTimeF32() < MAX_ATTACHMENT_WAIT_TIME_SEC)
+            {
+                // waiting
+                loading = true;
+            }
+            else if (!loading)
+            {
+                // for hasFirstFullAttachmentData
+                mLastCloudAttachmentCount = getSimAttachmentCount();
+            }
         }
     }
-
     updateRezzedStatusTimers(rez_status);
     updateRuthTimer(loading);
     return processFullyLoadedChange(loading);
@@ -9922,6 +9942,12 @@ bool LLVOAvatar::processFullyLoadedChange(bool loading)
 bool LLVOAvatar::isFullyLoaded() const
 {
     return (mRenderUnloadedAvatar && !isSelf()) || mFullyLoaded;
+}
+
+bool LLVOAvatar::hasFirstFullAttachmentData() const
+{
+    return !mFirstFullyVisible // Avatar is fully visible, have all data
+        || mLastCloudAttachmentCount >= getSimAttachmentCount();
 }
 
 bool LLVOAvatar::isTooComplex() const
@@ -10975,6 +11001,8 @@ void LLVOAvatar::parseAppearanceMessage(LLMessageSystem* mesgsys, LLAppearanceMe
     // todo? Doesn't detect if attachments were switched
     if (old_size != getSimAttachmentCount())
     {
+        mLastCloudAttachmentCount = 0;
+        mLastCloudAttachmentChangeTime.reset();
         if (!isFullyLoaded())
         {
             mFullyLoadedTimer.reset();

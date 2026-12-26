@@ -3631,7 +3631,7 @@ void LLAgent::changeInterestListMode(const std::string &new_mode)
             LLViewerRegion *regionp = *iter;
             if (regionp && regionp->isAlive() && regionp->capabilitiesReceived())
             {
-                regionp->updateInterestListMode();
+                regionp->setInterestListMode(mInterestListMode);
             }
         }
         } // <FS:Beq/>

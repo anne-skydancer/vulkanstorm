@@ -2949,11 +2949,6 @@ LLViewerRegion::eCacheUpdateResult LLViewerRegion::cacheFullUpdate(LLDataPackerB
 
     LLVOCacheEntry* entry = getCacheEntry(local_id, false);
 
-    if (!entry || !entry->isValid())
-    {
-        countObjectReceived();
-    }
-
     if (entry)
     {
         entry->setValid();
@@ -3131,7 +3126,6 @@ bool LLViewerRegion::probeCache(U32 local_id, U32 crc, U32 flags, U8 &cache_miss
             }
 
             entry->setValid();
-            countObjectReceived();
             decodeBoundingInfo(entry);
 
             //loadCacheMiscExtras(local_id, entry, crc);
@@ -3935,14 +3929,6 @@ void LLViewerRegion::setInterestListMode(const std::string &new_mode)
     }
 }
 
-
-void LLViewerRegion::updateInterestListMode()
-{
-    if (capabilitiesReceived())
-    {
-        setInterestListMode(mWornRequest ? IL_MODE_360 : gAgent.getInterestListMode());
-    }
-}
 
 void LLViewerRegion::resetInterestList()
 {
