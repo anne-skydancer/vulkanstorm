@@ -597,46 +597,44 @@ bool RequestStats::isDelayed() const
     return mTimer.getStarted() && !mTimer.hasExpired();
 }
 
+// How urgent an object's mesh and skin are, greatest first (owner, 2026-12-26): the user's own avatar, then the other
+// people from the nearest to the farthest. Scenery takes its place among them by its size and distance. The distance is
+// measured from the camera now: the one kept on the drawable is only renewed while it is in view.
 F32 calculate_score(LLVOVolume* object)
 {
+    constexpr F32 OWN_AVATAR_SCORE = 1.e6f;
+    constexpr F32 PERSON_SIZE = 2.5f; // the same for everyone: a pose or a wide outfit must not put a farther person first
     if (!object)
     {
         return -1.f;
     }
     LLDrawable* drawable = object->mDrawable;
-    if (!drawable)
-    {
-        return -1;
-    }
-    if (drawable->isState(LLDrawable::RIGGED) || object->isAttachment())
+    if (object->isAttachment() || (drawable && drawable->isState(LLDrawable::RIGGED)))
     {
         LLVOAvatar* avatar = object->getAvatar();
-        LLDrawable* av_drawable = avatar ? avatar->mDrawable : nullptr;
-        if (avatar && av_drawable)
+        LLVOAvatar* wearer = avatar && avatar->isControlAvatar() ? avatar->getAttachedAvatar() : avatar;
+        if (wearer && wearer->isSelf())
         {
-            // See LLVOVolume::calcLOD()
-            F32 radius;
-            if (avatar->isControlAvatar())
-            {
-                const LLVector3* box = avatar->getLastAnimExtents();
-                LLVector3 diag = box[1] - box[0];
-                radius = diag.magVec() * 0.5f;
-            }
-            else
-            {
-                // Volume in a rigged mesh attached to a regular avatar.
-                const LLVector3* box = avatar->getLastAnimExtents();
-                LLVector3 diag = box[1] - box[0];
-                radius = diag.magVec();
-
-                if (!avatar->isSelf() && !avatar->hasFirstFullAttachmentData())
-                {
-                    // slightly deprioritize avatars that are still receiving data
-                    radius *= 0.9f;
-                }
-            }
-            return radius / llmax(av_drawable->mDistanceWRTCamera, 1.f);
+            return OWN_AVATAR_SCORE;
         }
+        // a worn animated object goes with its wearer
+        LLDrawable* av_drawable = wearer ? wearer->mDrawable.get() : avatar ? avatar->mDrawable.get() : nullptr;
+        if (av_drawable && av_drawable->getEntry())
+        {
+            F32 size = PERSON_SIZE;
+            if (!wearer)
+            {
+                // a free-standing animated object, see LLVOVolume::calcLOD()
+                const LLVector3* box = avatar->getLastAnimExtents();
+                size = (box[1] - box[0]).magVec() * 0.5f;
+            }
+            const LLVector3 pos(av_drawable->getPositionGroup().getF32ptr());
+            return size / llmax((pos - LLViewerCamera::getInstance()->getOrigin()).magVec(), 1.f);
+        }
+    }
+    if (!drawable || object->isAttachment())
+    {
+        return -1.f; // not placed yet, or its wearer is not
     }
     return drawable->getRadius() / llmax(drawable->mDistanceWRTCamera, 1.f);
 }

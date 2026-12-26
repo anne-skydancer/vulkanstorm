@@ -243,7 +243,8 @@ public:
         if (mScoreTimer.getElapsedTimeF32() > EXPIRE_TIME_SECS || mScoreDirty)
         {
             updateScore();
-            mScoreDirty = false;
+            // nothing to go by yet (an object that is not placed, or not linked to its wearer): look again next time
+            mScoreDirty = mScore <= 0.f;
             mScoreTimer.reset();
         }
     };

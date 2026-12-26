@@ -104,6 +104,7 @@ struct LLVOVolume
 {
     LLVolume* volume = nullptr;
     int requested = 3, loaded = 0, skins = 0, missing = 0, retried = 0;
+    int skinPending = -1;
     bool worn = true;
     bool dead = false;
     LLMeshSkinInfo* skin = nullptr;
@@ -117,6 +118,7 @@ struct LLVOVolume
     bool isAnimatedObject() const { return false; }
     bool isSkinInfoUnavaliable() const { return false; }
     template<class Avatar> int firstWornLOD(Avatar&) const { return requested; }
+    int skinPendingLOD() const { return skinPending; }
     void forceLOD(int lod) { requested = lod; }
     LLMeshSkinInfo* getSkinInfo() const { return skin; }
     void notifyMeshLoaded()
@@ -449,6 +451,10 @@ static void asked()
     assert(!wearer.inspect(body).waiting);
     body.skin = nullptr;
     assert(wearer.inspect(body).waiting == 1); // still held for its skin
+    // while the skin is on its way the wearer's level is the wanted one, not the level of the piece's own size
+    body.requested = 1;
+    body.skinPending = 3;
+    assert(wearer.inspect(body).waiting == 1 && body.requested == 3);
     body.skin = &skin;
     body.volume = high;
     assert(wearer.inspect(body).failed == 1 && !wearer.inspect(body).waiting); // nothing at all to show

@@ -38,6 +38,13 @@ def extract(work):
     ) + section(
         source, 'void LLMeshRepository::notifyMeshLoaded(', 'S32 LLMeshRepository::getActualMeshLOD('
     ), encoding='utf-8')
+    volume = (VIEWER / 'llvovolume.cpp').read_text(encoding='utf-8-sig')
+    (work / 'score.inc').write_text(license_text + section(
+        source, 'F32 calculate_score(LLVOVolume* object)', 'MeshDemand PendingRequestBase::demand()'
+    ), encoding='utf-8')
+    (work / 'worn.inc').write_text(volume[:volume.index('*/') + 2] + '\n' + section(
+        volume, 'S32 LLVOVolume::skinPendingLOD()', '\n}'
+    ) + '}\n', encoding='utf-8')
     gate = avatar[avatar.index('bool LLVOAvatar::hasPendingAttachedMeshes()'):]
     (work / 'wearer.inc').write_text(avatar[:avatar.index('*/') + 2] + '\n' + section(
         gate, '        const int resident =', '\n    };'
@@ -52,7 +59,7 @@ def main():
         work = Path(name)
         extract(work)
         cc = os.environ.get('CXX') or shutil.which('cl.exe') or 'c++'
-        for test in ('mesh_delivery', 'first_mesh'):
+        for test in ('mesh_delivery', 'first_mesh', 'mesh_order'):
             exe = work / (test + '.exe')
             if Path(cc).stem.lower() in ('cl', 'clang-cl'):
                 flags = ['/nologo', '/std:c++20', '/O2', '/EHsc', '/W4', '/WX',

@@ -1292,7 +1292,7 @@ bool LLVOVolume::setVolume(const LLVolumeParams &params_in, const S32 detail, bo
             {
                 if (last_lod < 0)
                 {
-                    if (const S32 late = lateWornLOD(); late >= 0) lod = mLOD = late;
+                    if (const S32 worn = skinPendingLOD(); worn >= 0) lod = mLOD = worn;
                 }
                 lod = gMeshRepo.getActualMeshLOD(volume_params, lod);
                 if (lod == -1)
@@ -1736,14 +1736,15 @@ std::string get_debug_object_lod_text(LLVOVolume *rootp)
     return result;
 }
 
-// A piece put on a wearer who is already shown has no cloud to hide behind. Until its skin is known it counts as
-// rigged, so its first request is for the wearer's level and not the lowest one, which would be drawn first. A
-// piece that turns out to have no skin goes back to the level of its own size.
-S32 LLVOVolume::lateWornLOD()
+// Until its skin is known a worn mesh counts as rigged, so it is asked for once, at its wearer's level, and not first
+// at the lowest one. That would be drawn first on a wearer who is already shown, and behind a cloud everyone's lowest
+// level went before the wanted level of the nearest. A piece that turns out to have no skin goes back to the level of
+// its own size.
+S32 LLVOVolume::skinPendingLOD()
 {
     if (!isAttachment() || mSkinInfo || mSkinInfoUnavaliable || !isMesh() || isHUDAttachment() || isAnimatedObject() || isNoLOD()) return -1;
     LLVOAvatar* wearer = getAvatar();
-    if (!wearer || wearer->isUIAvatar() || wearer->isControlAvatar() || !wearer->isFullyLoaded()) return -1;
+    if (!wearer || wearer->isUIAvatar() || wearer->isControlAvatar()) return -1;
     const LLUUID mesh_id = getSculptParams()->getSculptTexture();
     if (gMeshRepo.hasHeader(mesh_id) && !gMeshRepo.hasSkinInfo(mesh_id)) return -1; // known to have no skin
     return firstWornLOD(*wearer, true);
@@ -1764,6 +1765,7 @@ S32 LLVOVolume::firstWornLOD(LLVOAvatar& wearer, bool as_rigged)
         const LLVector3 pos(wearer.mDrawable->getPositionGroup().getF32ptr());
         distance = llmax(0.01f, ll_round((pos - eye).magVec(), 0.01f));
         radius = (box[1] - box[0]).magVec();
+        if (as_rigged && radius <= 0.f) radius = 2.5f; // not measured yet: someone standing
     }
     else
     {
@@ -1804,10 +1806,10 @@ bool LLVOVolume::calcLOD()
             return true;
         }
     }
-    if (const S32 late = lateWornLOD(); late >= 0)
+    if (const S32 worn = skinPendingLOD(); worn >= 0)
     {
-        if (late == mLOD) return false;
-        mLOD = late;
+        if (worn == mLOD) return false;
+        mLOD = worn;
         return true;
     }
 

@@ -143,7 +143,7 @@ public:
     /*virtual*/ bool    setParent(LLViewerObject* parent) override;
                 S32     getLOD() const override             { return mLOD; }
     S32 firstWornLOD(LLVOAvatar& wearer, bool as_rigged = false);
-    S32 lateWornLOD(); // the wearer's level for a worn mesh whose skin is still to come, -1 when that does not apply
+    S32 skinPendingLOD(); // the wearer's level for a worn mesh whose skin is still to come, -1 when that does not apply
                 void    setNoLOD()                          { mLOD = NO_LOD; mLODChanged = true; }
                 bool    isNoLOD() const                     { return NO_LOD == mLOD; }
     const LLVector3     getPivotPositionAgent() const override;

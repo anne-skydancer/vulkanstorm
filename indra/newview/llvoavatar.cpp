@@ -9006,7 +9006,8 @@ bool LLVOAvatar::hasPendingAttachedMeshes()
         }
         const bool skin = volume->getSkinInfo() || volume->isSkinInfoUnavaliable();
         // Animated objects have their own control avatar and bounds.
-        const int requested = volume->isAnimatedObject() ? volume->getLOD() : volume->firstWornLOD(*this);
+        int requested = volume->isAnimatedObject() ? volume->getLOD() : volume->skinPendingLOD();
+        if (requested < 0) requested = volume->firstWornLOD(*this);
         if (requested < 0 || requested > 3)
         {
             if (unavailable) ++scan.failed;
