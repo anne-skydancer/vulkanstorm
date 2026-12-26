@@ -4,7 +4,7 @@
 // Standalone checks of llmeshretry.h (no viewer libraries):
 //   g++ -std=c++20 -Wall -Wextra -Werror -I indra/newview indra/newview/tests/llmeshretry_test.cpp
 // The status classifiers of the mesh repository (final answer, transient answer) and the retry rule (9 asks
-// after the first, the wait doubling from 0.5 s to 64 s with 20 % jitter, none after 180 s) and the record of what was
+// after the first, the wait doubling from 0.5 s to 64 s with 20 % jitter, none planned after 180 s) and the record of what was
 // given up.  Transport errors are transient through
 // HttpStatus::isRetryable(), which this standalone test does not link; the classifiers here cover HTTP codes.
 
@@ -104,7 +104,7 @@ int main()
         }
         check(reasks == 9, "the plain schedule is not cut short by the time limit");
     }
-    // ... and stalled ones get no further ask once 180 s have passed
+    // ... and stalled ones get no further ask planned once 180 s have passed
     check(LLMeshRetry::mayReask(1, 0.0) && LLMeshRetry::mayReask(2, 179.9), "below the limit");
     check(!LLMeshRetry::mayReask(2, 180.0) && !LLMeshRetry::mayReask(2, 1000.0), "the limit ends the chain");
     check(!LLMeshRetry::mayReask(10, 1.0), "the count still ends the chain");

@@ -9,8 +9,8 @@
 // fails with a transient failure is asked again up to 9 times, the wait doubling from 0.5 s to 64 s and then 64 s
 // once more (191.5 s of waiting in all; the first 8 are the schedule of Firestorm's RequestStats), each wait
 // +-20 %; the time the asks themselves take comes on top.  This is the only retry: llcorehttp is told not to
-// retry the mesh GETs.  No further ask is made once 180 s have passed since the first failure, so that stalled
-// transfers cannot stretch the chain.  Then the ask is given up with one warning in the log (no notice on screen).
+// retry the mesh GETs.  A failure that comes 180 s or more after the first one plans no further ask, so that stalled
+// transfers cannot stretch the chain; an ask planned before that may still go out later.  Then the ask is given up with one warning in the log (no notice on screen).
 // A worn mesh (header, LOD, skin) given up that way is asked for again when the wanted LOD of a worn object goes
 // up, when the camera is focused on the wearer, after a teleport, when the item is worn again, from Reset Mesh LOD,
 // and when one of the mesh and its skin arrives after the other was given up (owner, 2026-12-26).  Physics shapes and
