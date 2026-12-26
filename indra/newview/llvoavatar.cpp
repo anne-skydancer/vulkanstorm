@@ -27,6 +27,7 @@
 #include "llviewerprecompiledheaders.h"
 
 #include "llvoavatar.h"
+#include "llavatarpresentation.h"
 #include "llshadowmotion.h"
 
 #include <stdio.h>
@@ -12404,6 +12405,7 @@ void LLVOAvatar::updateImpostors()
         LLVOAvatar* avatar = (LLVOAvatar*)character;
         if (!avatar->isDead()
             && avatar->isVisible()
+            && avatarPresented(*avatar)
             && avatar->isImpostor()
             && avatar->needsImpostorUpdate())
         {

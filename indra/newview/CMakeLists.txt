@@ -1131,6 +1131,7 @@ set(viewer_HEADER_FILES
     llavatarlist.h
     llavatarlistitem.h
     llavatarpropertiesprocessor.h
+    llavatarpresentation.h
     llavatarrenderinfoaccountant.h
     llavatarrendernotifier.h
     llblockedlistitem.h
