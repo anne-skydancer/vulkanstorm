@@ -176,10 +176,6 @@ void retries()
     asked.asked=1;
     check(gate.pending(asked,0.,limit) && gate.pending(asked,60.,limit) &&
           gate.pending(asked,1000.,limit) && !gate.expired,"asked mesh released early");
-    Scan promoted;
-    promoted.requests=1; // not registered with the repository yet
-    promoted.check(3,0,true,true);
-    check(gate.pending(promoted,1000.5,limit) && !gate.expired,"new request released early");
     Scan given;
     ++given.failed; // the request was given up
     given.check(-1,-1,false,false);

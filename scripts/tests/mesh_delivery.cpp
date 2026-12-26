@@ -115,7 +115,7 @@ struct LLVOVolume
     LLHandle<LLVOVolume> handle{std::make_shared<LLVOVolume*>(this)};
     LLVolume* volume = nullptr;
     int requested = 3, loaded = 0, skins = 0, missing = 0, retried = 0;
-    bool noSkin = false;
+    bool noSkin = false, worn = true;
     bool dead = false;
     LLMeshSkinInfo* skin = nullptr;
     std::function<void()> changed;
@@ -125,6 +125,7 @@ struct LLVOVolume
     LLVolume* getVolume() const { return volume; }
     int getMeshID() const { return volume->params.id; }
     int getLOD() const { return requested; }
+    bool isAttachment() const { return worn; }
     bool isAnimatedObject() const { return false; }
     bool isSkinInfoUnavaliable() const { return noSkin; }
     template<class Avatar> int firstWornLOD(Avatar&) const { return requested; }
@@ -529,13 +530,15 @@ static void asked()
 
     // The mesh comes after its skin was given up: the skin is asked for again.
     auto* late = LLPrimitive::getVolumeManager()->refVolume({72}, 3);
-    LLVOVolume bare(late), skinned(late);
-    bare.noSkin = true;
-    assert(repo.add(bare) && repo.add(skinned));
+    LLVOVolume bare(late), skinned(late), inworld(late);
+    bare.noSkin = inworld.noSkin = true;
+    inworld.worn = false;
+    assert(repo.add(bare) && repo.add(skinned) && repo.add(inworld));
     worker.complete(*late);
     worker.notifyLoadedMeshes();
     while (!repo.mDeliveries.empty()) repo.deliverMeshInstances();
     assert(bare.loaded == 1 && bare.retried == 1 && skinned.loaded == 1 && !skinned.retried);
+    assert(inworld.loaded == 1 && !inworld.retried);
 
     // The wanted level fails for good while a lower one is shown: the wearer is not held for it.
     Wearer wearer;
@@ -548,6 +551,11 @@ static void asked()
     worker.fail(*high);
     worker.notifyLoadedMeshes();
     assert(high->missing && wearer.inspect(body).waiting == 1);
+    repo.deliverMeshInstances();
+    assert(!wearer.inspect(body).waiting);
+    assert(repo.add(body) && high->missing && wearer.inspect(body).waiting == 1); // asked for again: held again
+    worker.fail(*high);
+    worker.notifyLoadedMeshes();
     repo.deliverMeshInstances();
     assert(!wearer.inspect(body).waiting);
     body.skin = nullptr;

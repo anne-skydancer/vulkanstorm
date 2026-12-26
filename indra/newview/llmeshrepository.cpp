@@ -5436,9 +5436,9 @@ void LLMeshRepository::deliverMeshInstances()
                 {
                     object->notifyMeshLoaded();
                 }
-                // The mesh came after its skin had been given up: ask for the skin again, or it is drawn unskinned.
+                // A worn mesh came after its skin had been given up: ask for the skin again, or it is drawn unskinned.
                 // Nothing is asked if the skin's failure was final (llmeshretry.h).
-                if (object->isSkinInfoUnavaliable()) retryGivenUp(object);
+                if (object->isAttachment() && object->isSkinInfoUnavaliable()) retryGivenUp(object);
             }
         }
         if (ticket.waiters) mDeliveries.push_back(std::move(ticket));

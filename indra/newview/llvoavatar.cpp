@@ -9050,12 +9050,13 @@ bool LLVOAvatar::hasPendingAttachedMeshes()
             ++scan.failed;
             return;
         }
-        // The wanted level failed for good while a lower one is shown: the
-        // lower one is the best there is.
-        if (geometry && resident < target && !gMeshRepo.awaitingMeshDelivery(*volume, target))
+        // The wanted level was given up while a lower one is shown, and this
+        // wearer has no request of its own running: the lower one is the best
+        // there is.
+        if (geometry && resident < target)
         {
             LLVolume* wanted = LLPrimitive::getVolumeManager()->refVolume(params, target);
-            if (wanted->isMeshAssetUnavaliable()) target = resident;
+            if (wanted->isMeshAssetUnavaliable() && !gMeshRepo.isAskedFor(*volume)) target = resident;
             LLPrimitive::getVolumeManager()->unrefVolume(wanted);
         }
         // A shared face array can be installed before this wearer's own
