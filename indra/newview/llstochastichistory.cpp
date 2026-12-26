@@ -27,6 +27,7 @@
 #include "llrender.h"
 #include "llrendertarget.h"
 #include "llstaticstringtable.h"
+#include "llstochasticreprojection.h"
 
 #include "glm/gtc/type_ptr.hpp"
 
@@ -291,11 +292,9 @@ void LLStochasticHistory::setCamera(const glm::mat4& modelview, const glm::mat4&
     mCameraSet = true;
 }
 
-// this frame's clip space to the last frame's: the world position of the surface, through the
-// last frame's camera
 glm::mat4 LLStochasticHistory::reprojection() const
 {
-    return mLastProjection * mLastModelView * glm::inverse(mProjection * mModelView);
+    return LLStochasticEngine::reprojection(mLastProjection, mLastModelView, mProjection, mModelView);
 }
 
 void LLStochasticHistory::setResolveUniforms(LLGLSLShader& shader)

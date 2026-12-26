@@ -1633,6 +1633,7 @@ set(viewer_HEADER_FILES
     llprojectorshadowpool.h
     llstochasticbluenoise.h
     llstochasticlayerrank.h
+    llstochasticreprojection.h
     llstochasticstate.h
     llspeakers.h
     llspeakingindicatormanager.h

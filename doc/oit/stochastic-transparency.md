@@ -251,6 +251,7 @@ Memory (B/px, from the allocations; the viewer logs it): the S = 8 targets 128 (
 **169**, against 160 before (128 targets + 16 history + 16 averaged samples in RGBA32F): +9 B/px. At 1920 x 1080 that is 334 MiB against 316 MiB, at 2560 x 1440 594 MiB against 563 MiB. All of it is counted in the viewer's texture memory at its real size.
 
 The history is read with a Catmull-Rom filter at the exact reprojected position (`stoch_history_catmull_rom`, 4 x 4 texels, Karis 2014 and Jimenez 2016, unchanged), bit-identical to the nearest read for whole-pixel offsets.
+The matrix that finds the position is computed in double precision (`llstochasticreprojection.h`): in single precision a still view 3580 m up read the last frame 1.5 px away in the median view and 9 px in the worst, which smeared what was seen through glass and let still hair flicker.
 Not reprojected: the surfaces' own motion; there the history ghosts, limited by the clamp.
 
 ### Measured against the viewer before the upgrade (offline, the viewer's shaders)
@@ -465,6 +466,7 @@ if the large buffer cannot have the targets, and fails with a message if the win
 ## Tests and measurements
 
 - `scripts/perf/bench_stochastic_resolve.py`: GPU time per pass of the viewer before the 2026-11-14 upgrade (git ref `STOCH_OLD_REF`, default `1f38b56b50`), of the upgrade before the mask (`STOCH_REF_REF`, `c121dc100c`) and of this tree, on the pan scenes at `STOCH_TEST_SIZE` (the harness blocks of `test_alpha_stochastic.py` run in it).
+- `indra/newview/tests/llstochasticreprojection_test.cpp`: a pixel's place on the last frame's screen from 25 to 3950 m, still and moving, within 1/64 px.
 - `indra/newview/tests/llstochastichistory_test.cpp`: the engine's GL-free rules and the transparency's table (`TRANSPARENCY_TABLE_HASH`, the blue-noise tile a permutation of 0 to 4095 and blue).
 - `indra/newview/tests/llstochasticlayerrank_test.cpp` and `scripts/tests/test_stochastic_layer_rank.py` (ci-checks): the layer rank's rules and margins on a model of the passes, and text guards that the rank reaches the stochastic passes only (sorted alpha only sees its draws split).
 - `scripts/perf/test_alpha_stochastic.py`: offscreen (`STOCH_TEST_SIZE=70x37` partial edges), the viewer's shaders with the viewer's pass
