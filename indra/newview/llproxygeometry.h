@@ -291,7 +291,7 @@ class Geometry
         if (!d || d->isDead() || d->isNew() || !mesh || !mesh->isMeshAssetLoaded() ||
             d->isState(LLDrawable::INVISIBLE | LLDrawable::FORCE_INVISIBLE) ||
             bool(d->isState(LLDrawable::RIGGED))!=bool(binding) ||
-            (!binding && !v->isSkinInfoUnavaliable())) { ++stats.skipped; return wanted; }
+            v->lacksSkin()) { ++stats.skipped; return wanted; }
         const LLVOAvatar::MatrixPaletteCache* palette=nullptr;
         const size_t sourceJoints=binding ? binding->mJointNames.size() : 1;
         size_t joints=1;

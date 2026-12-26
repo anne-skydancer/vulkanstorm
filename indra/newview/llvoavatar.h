@@ -1105,7 +1105,7 @@ public:
     static bool         getRiggedMeshID( LLViewerObject* pVO, LLUUID& mesh_id );
     void                cleanupAttachedMesh( LLViewerObject* pVO );
     bool                hasPendingAttachedMeshes();
-    void                retryGivenUpMeshes();
+    void                retryGivenUpMeshes(bool reset = false);
     static LLVOAvatar*  findAvatarFromAttachment(LLViewerObject* obj);
     /*virtual*/ bool    isWearingWearableType(LLWearableType::EType type ) const;
     LLViewerObject *    findAttachmentByID( const LLUUID & target_id ) const;

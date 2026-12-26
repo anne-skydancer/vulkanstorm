@@ -14,7 +14,8 @@
 // A worn mesh (header, LOD, skin) given up that way is asked for again when the wanted LOD of a worn object goes
 // up, when the camera is focused on the wearer, after a teleport, when the item is worn again, from Reset Mesh LOD,
 // and when one of the mesh and its skin arrives after the other was given up (owner, 2026-12-26).  Physics shapes and
-// decompositions stay given up for the session.  A final failure is not asked again at all.
+// decompositions stay given up for the session.  A final failure is not asked again, except that
+// Reset Mesh LOD asks for a worn mesh's skin whatever the failure was (LLVOVolume::skinFailed).
 
 #ifndef LL_LLMESHRETRY_H
 #define LL_LLMESHRETRY_H

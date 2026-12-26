@@ -1578,6 +1578,21 @@ void LLVOVolume::notifySkinInfoUnavailable()
     mSkinInfo = nullptr;
 }
 
+// A mesh is rigged or not for good: its skin is a block of the asset, and the header tells whether there is one. True
+// when there is one and the last try to get it failed.
+bool LLVOVolume::skinFailed() const
+{
+    return !mSkinInfo && mSkinInfoUnavaliable && isMesh() && getVolume() && gMeshRepo.hasSkinInfo(getMeshID());
+}
+
+// True while the mesh cannot be drawn for want of its skin: it is still to come, or it failed and the mesh is worn. A
+// rigged mesh that is worn is never drawn as an unrigged one (owner, 2026-12-26). On the ground it is a still shape,
+// which needs no skin; an animated object is one too while it does not play, and is left as it was.
+bool LLVOVolume::lacksSkin() const
+{
+    return !mSkinInfo && (!mSkinInfoUnavaliable || (isAttachment() && !isAnimatedObject() && skinFailed()));
+}
+
 // sculpt replaces generate() for sculpted surfaces
 void LLVOVolume::sculpt()
 {
@@ -6279,9 +6294,9 @@ void LLVolumeGeometryManager::rebuildGeom(LLSpatialGroup* group)
                     continue;
                 }
 
-                if (!vobj->getSkinInfo() && !vobj->isSkinInfoUnavaliable())
+                if (vobj->lacksSkin())
                 {
-                     // Waiting for skin info to fetch
+                     // Waiting for skin info to fetch, or worn without the skin it has
                      continue;
                 }
             }

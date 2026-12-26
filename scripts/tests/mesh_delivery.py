@@ -63,6 +63,21 @@ def extract(work):
     (work / 'change.inc').write_text(volume[:volume.index('*/') + 2] + '\n' + section(
         volume, '    // A mesh that cannot be used gets a plain shape', '    if ((LLPrimitive::setVolume(volume_params, lod,'
     ), encoding='utf-8')
+    (work / 'skin.inc').write_text(volume[:volume.index('*/') + 2] + '\n' + section(
+        volume, '// a given-up skin is asked for once more', '// sculpt replaces generate()'
+    ), encoding='utf-8')
+    (work / 'retry.inc').write_text(license_text + section(
+        source, 'void LLMeshRepository::retryGivenUp(', '\n}'
+    ) + '}\n' + section(
+        avatar, 'static void retry_given_up_meshes(', '\n}'
+    ) + '}\n' + section(
+        avatar, 'void LLVOAvatar::retryGivenUpMeshes(', '\n}'
+    ) + '}\n', encoding='utf-8')
+    # what is drawn, what casts a shadow under lamps, and the menu
+    assert volume.count('if (vobj->lacksSkin())') == 1
+    assert (VIEWER / 'llproxygeometry.h').read_text(encoding='utf-8-sig').count('v->lacksSkin()') == 1
+    menu = (VIEWER / 'llviewermenu.cpp').read_text(encoding='utf-8-sig')
+    assert 'avatar->retryGivenUpMeshes(true);' in section(menu, 'static void reset_mesh_lod(', '\n}')
     gate = avatar[avatar.index('bool LLVOAvatar::hasPendingAttachedMeshes()'):]
     (work / 'wearer.inc').write_text(avatar[:avatar.index('*/') + 2] + '\n' + section(
         gate, '        const int resident =', '\n    };'
@@ -77,7 +92,7 @@ def main():
         work = Path(name)
         extract(work)
         cc = os.environ.get('CXX') or shutil.which('cl.exe') or 'c++'
-        for test in ('mesh_delivery', 'first_mesh', 'mesh_order'):
+        for test in ('mesh_delivery', 'first_mesh', 'mesh_order', 'worn_skin'):
             exe = work / (test + '.exe')
             if Path(cc).stem.lower() in ('cl', 'clang-cl'):
                 flags = ['/nologo', '/std:c++20', '/O2', '/EHsc', '/W4', '/WX',

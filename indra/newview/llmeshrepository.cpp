@@ -732,7 +732,8 @@ public:
 
 public:
     // The simulator has no mesh data to give: 404 (not found), 410 (gone) and any other 4xx that is not in the
-    // transient list (see llmeshretry.h) are final.  A final failure is remembered as "no data" and not asked again.
+    // transient list (see llmeshretry.h) are final.  A final failure is remembered as "no data" and not asked again;
+    // Reset Mesh LOD alone asks again for a skin.
     static bool isFinalHttpFailure(const LLCore::HttpStatus& status)
     {
         return status.isHttpStatus() && LLMeshRetry::isFinalHttpCode(status.getType());
@@ -4683,7 +4684,7 @@ void LLMeshRepository::unregisterAllMeshes()
 // Mesh LOD): what of its mesh was given up after transient failures has its "unavailable" mark forgotten and is asked
 // for once, if this object wants it and does not have it.  A request still running for it takes the volume over
 // (mLoadingMeshes, mLoadingSkins), so this starts no second chain.  An answer that was final is not in the record
-// and so is not asked again.
+// and so is not asked again here (a skin is by Reset Mesh LOD, see LLVOAvatar::retryGivenUpMeshes).
 void LLMeshRepository::retryGivenUp(LLVOVolume* vobj)
 {
     if (!mThread || !vobj || !vobj->isMesh() || !vobj->getVolume())

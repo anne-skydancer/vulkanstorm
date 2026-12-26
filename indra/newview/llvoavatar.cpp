@@ -8697,22 +8697,28 @@ LLViewerJointAttachment* LLVOAvatar::getTargetAttachmentPoint(LLViewerObject* vi
     return attachment;
 }
 
-// the object and its linked parts: ask again for meshes given up after transient failures
-static void retry_given_up_meshes(LLViewerObject* objectp)
+// the object and its linked parts: ask again for meshes given up after transient failures. reset (Reset Mesh LOD): also
+// for each skin that failed, whatever the reason (owner, 2026-12-26)
+static void retry_given_up_meshes(LLViewerObject* objectp, bool reset = false)
 {
+    auto retry = [reset](LLVOVolume* volume)
+    {
+        gMeshRepo.retryGivenUp(volume);
+        if (reset && volume->skinFailed()) volume->retrySkinInfo();
+    };
     if (!objectp || objectp->isDead())
     {
         return;
     }
     if (objectp->getPCode() == LL_PCODE_VOLUME)
     {
-        gMeshRepo.retryGivenUp(static_cast<LLVOVolume*>(objectp));
+        retry(static_cast<LLVOVolume*>(objectp));
     }
     for (const LLPointer<LLViewerObject>& child : objectp->getChildren())
     {
         if (child && child->getPCode() == LL_PCODE_VOLUME)
         {
-            gMeshRepo.retryGivenUp(static_cast<LLVOVolume*>(child.get()));
+            retry(static_cast<LLVOVolume*>(child.get()));
         }
     }
 }
@@ -9084,7 +9090,7 @@ bool LLVOAvatar::hasPendingAttachedMeshes()
     return mFirstMesh.pending(scan, LLFrameTimer::getTotalSeconds(), MAX_ATTACHMENT_WAIT_TIME_SEC);
 }
 
-void LLVOAvatar::retryGivenUpMeshes()
+void LLVOAvatar::retryGivenUpMeshes(bool reset)
 {
     for (const auto& [id, attachment] : mAttachmentPoints)
     {
@@ -9092,7 +9098,7 @@ void LLVOAvatar::retryGivenUpMeshes()
         {
             for (const auto& object : attachment->mAttachedObjects)
             {
-                retry_given_up_meshes(object.get());
+                retry_given_up_meshes(object.get(), reset);
             }
         }
     }

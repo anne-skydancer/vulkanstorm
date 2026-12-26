@@ -10383,8 +10383,8 @@ static void reset_mesh_lod(LLVOAvatar* avatar)
             }
         }
     }
-    // and ask again for meshes given up after transient failures (owner, 2026-12-25)
-    avatar->retryGivenUpMeshes();
+    // and ask again for meshes given up after transient failures (owner, 2026-12-25), and for every skin that failed
+    avatar->retryGivenUpMeshes(true);
 }
 
 class FSResetMeshLOD : public view_listener_t
