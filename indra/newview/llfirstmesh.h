@@ -60,10 +60,10 @@ struct Scan
 struct Gate
 {
     Scan last;
-    // A wearer out of view is not checked and asks for nothing. Only this much of a longer pause counts as waiting,
-    // or one who comes back into view would leave the cloud at the first check, before the wanted detail is asked for.
+    // A wearer who is out of view, or still loading for another reason, is not checked and asks for nothing. Only this
+    // much of a longer pause counts as waiting, or one who comes back into view would leave the cloud at the first check, before the wanted detail is asked for.
     static constexpr double LONGEST_STEP = 5.;
-    double start = -1.; // moved on by the pauses between checks
+    double start = -1.; // moved on by what each pause between checks has over LONGEST_STEP
     double checked = -1.;
     unsigned promotions = 0;
     unsigned lowerScans = 0;

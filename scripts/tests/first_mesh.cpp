@@ -205,11 +205,12 @@ void outOfView()
     check(gate.start==376.,"the pause was not left out");
     watch(gate,low,400,436);
     check(!gate.pending(low,436.,limit) && gate.expired,"the limit no longer ends the wait");
-    Gate back;
-    check(back.pending(low,0.,limit) && back.pending(low,300.,limit),"lower mesh admitted after a pause");
-    Scan ready;
-    ready.check(3,3,true,true);
-    check(!back.pending(ready,303.,limit) && !back.expired,"a complete wearer was held");
+    // in and out of view: each long pause counts 5 s, so the twelfth ends the wait
+    Gate glances;
+    check(glances.pending(low,0.,limit),"lower mesh admitted at once");
+    for (int glance=1;glance<12;++glance)
+        check(glances.pending(low,100.*glance,limit) && !glances.expired,"a glance released lower geometry");
+    check(!glances.pending(low,1200.,limit) && glances.expired,"glances never end the wait");
 }
 }
 
