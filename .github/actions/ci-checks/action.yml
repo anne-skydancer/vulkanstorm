@@ -82,6 +82,11 @@ runs:
       run: |
         g++ -std=c++20 -O2 -Wall -Wextra -Werror -I indra/newview indra/newview/tests/llocclusionqueue_test.cpp -o "$RUNNER_TEMP/occlusion-queue-test"
         "$RUNNER_TEMP/occlusion-queue-test"
+    - name: Check the uniform value cache (no upload that would change the program is skipped)
+      shell: bash
+      run: |
+        g++ -std=c++20 -O2 -Wall -Wextra -Werror -I indra/llrender indra/llrender/tests/lluniformvaluecache_test.cpp -o "$RUNNER_TEMP/uniform-cache-test"
+        "$RUNNER_TEMP/uniform-cache-test"
     - name: Check the projector shadow pool core (tile size, level, buddy atlas, repack, dirty boxes, scheduler)
       shell: bash
       run: |

@@ -1450,8 +1450,10 @@ void LLGLSLShader::uniform1iv(U32 index, U32 count, const GLint* v)
         {
             if (count != 1)
         {
-            mValue.invalidate(mUniform[index]);
-            glUniform1iv(mUniform[index], count, v);
+            if (mValue.checkAndSetArray(mUniform[index], UniformValueCache::Kind::I1, count, v, count * sizeof(GLint)))
+            {
+                glUniform1iv(mUniform[index], count, v);
+            }
         }
         else
         {
@@ -1483,8 +1485,10 @@ void LLGLSLShader::uniform4iv(U32 index, U32 count, const GLint* v)
         {
             if (count != 1)
             {
-                mValue.invalidate(mUniform[index]);
-                glUniform4iv(mUniform[index], count, v);
+                if (mValue.checkAndSetArray(mUniform[index], UniformValueCache::Kind::I4, count, v, count * 4 * sizeof(GLint)))
+                {
+                    glUniform4iv(mUniform[index], count, v);
+                }
             }
             else if (mValue.checkAndSet(mUniform[index], LLVector4((F32)v[0], (F32)v[1], (F32)v[2], (F32)v[3])))
             {
@@ -1513,8 +1517,10 @@ void LLGLSLShader::uniform1fv(U32 index, U32 count, const GLfloat* v)
         {
             if (count != 1)
         {
-            mValue.invalidate(mUniform[index]);
-            glUniform1fv(mUniform[index], count, v);
+            if (mValue.checkAndSetArray(mUniform[index], UniformValueCache::Kind::F1, count, v, count * sizeof(GLfloat)))
+            {
+                glUniform1fv(mUniform[index], count, v);
+            }
         }
         else
         {
@@ -1546,8 +1552,10 @@ void LLGLSLShader::uniform2fv(U32 index, U32 count, const GLfloat* v)
         {
             if (count != 1)
         {
-            mValue.invalidate(mUniform[index]);
-            glUniform2fv(mUniform[index], count, v);
+            if (mValue.checkAndSetArray(mUniform[index], UniformValueCache::Kind::F2, count, v, count * 2 * sizeof(GLfloat)))
+            {
+                glUniform2fv(mUniform[index], count, v);
+            }
         }
         else
         {
@@ -1579,8 +1587,10 @@ void LLGLSLShader::uniform3fv(U32 index, U32 count, const GLfloat* v)
         {
             if (count != 1)
         {
-            mValue.invalidate(mUniform[index]);
-            glUniform3fv(mUniform[index], count, v);
+            if (mValue.checkAndSetArray(mUniform[index], UniformValueCache::Kind::F3, count, v, count * 3 * sizeof(GLfloat)))
+            {
+                glUniform3fv(mUniform[index], count, v);
+            }
         }
         else
         {
@@ -1612,8 +1622,10 @@ void LLGLSLShader::uniform4fv(U32 index, U32 count, const GLfloat* v)
         {
             if (count != 1)
             {
-                mValue.invalidate(mUniform[index]);
-                glUniform4fv(mUniform[index], count, v);
+                if (mValue.checkAndSetArray(mUniform[index], UniformValueCache::Kind::F4, count, v, count * 4 * sizeof(GLfloat)))
+                {
+                    glUniform4fv(mUniform[index], count, v);
+                }
             }
             else if (mValue.checkAndSet(mUniform[index], LLVector4(v[0], v[1], v[2], v[3])))
             {
@@ -1641,8 +1653,10 @@ void LLGLSLShader::uniform4uiv(U32 index, U32 count, const GLuint* v)
         {
             if (count != 1)
             {
-                mValue.invalidate(mUniform[index]);
-                glUniform4uiv(mUniform[index], count, v);
+                if (mValue.checkAndSetArray(mUniform[index], UniformValueCache::Kind::U4, count, v, count * 4 * sizeof(GLuint)))
+                {
+                    glUniform4uiv(mUniform[index], count, v);
+                }
             }
             else if (mValue.checkAndSet(mUniform[index], LLVector4((F32)v[0], (F32)v[1], (F32)v[2], (F32)v[3])))
             {
@@ -1819,9 +1833,10 @@ void LLGLSLShader::uniform1iv(const LLStaticHashedString& uniform, U32 count, co
         LLVector4 vec((F32)v[0], 0.f, 0.f, 0.f);
         if (count != 1)
         {
-            mValue.invalidate(location);
-            LL_PROFILE_ZONE_SCOPED_CATEGORY_SHADER;
-            glUniform1iv(location, count, v);
+            if (mValue.checkAndSetArray(location, UniformValueCache::Kind::I1, count, v, count * sizeof(GLint)))
+            {
+                glUniform1iv(location, count, v);
+            }
         }
         else if (mValue.checkAndSet(location, vec))
         {
@@ -1841,9 +1856,10 @@ void LLGLSLShader::uniform4iv(const LLStaticHashedString& uniform, U32 count, co
         LLVector4 vec((F32)v[0], (F32)v[1], (F32)v[2], (F32)v[3]);
         if (count != 1)
         {
-            mValue.invalidate(location);
-            LL_PROFILE_ZONE_SCOPED_CATEGORY_SHADER;
-            glUniform4iv(location, count, v);
+            if (mValue.checkAndSetArray(location, UniformValueCache::Kind::I4, count, v, count * 4 * sizeof(GLint)))
+            {
+                glUniform4iv(location, count, v);
+            }
         }
         else if (mValue.checkAndSet(location, vec))
         {
@@ -1939,8 +1955,10 @@ void LLGLSLShader::uniform1fv(const LLStaticHashedString& uniform, U32 count, co
     {
         if (count != 1)
         {
-            mValue.invalidate(location);
-            glUniform1fv(location, count, v);
+            if (mValue.checkAndSetArray(location, UniformValueCache::Kind::F1, count, v, count * sizeof(GLfloat)))
+            {
+                glUniform1fv(location, count, v);
+            }
         }
         else
         {
@@ -1962,8 +1980,10 @@ void LLGLSLShader::uniform2fv(const LLStaticHashedString& uniform, U32 count, co
     {
         if (count != 1)
         {
-            mValue.invalidate(location);
-            glUniform2fv(location, count, v);
+            if (mValue.checkAndSetArray(location, UniformValueCache::Kind::F2, count, v, count * 2 * sizeof(GLfloat)))
+            {
+                glUniform2fv(location, count, v);
+            }
         }
         else
         {
@@ -1985,8 +2005,10 @@ void LLGLSLShader::uniform3fv(const LLStaticHashedString& uniform, U32 count, co
     {
         if (count != 1)
         {
-            mValue.invalidate(location);
-            glUniform3fv(location, count, v);
+            if (mValue.checkAndSetArray(location, UniformValueCache::Kind::F3, count, v, count * 3 * sizeof(GLfloat)))
+            {
+                glUniform3fv(location, count, v);
+            }
         }
         else
         {
@@ -2009,9 +2031,10 @@ void LLGLSLShader::uniform4fv(const LLStaticHashedString& uniform, U32 count, co
         LLVector4 vec(v);
         if (count != 1)
         {
-            mValue.invalidate(location);
-            LL_PROFILE_ZONE_SCOPED_CATEGORY_SHADER;
-            glUniform4fv(location, count, v);
+            if (mValue.checkAndSetArray(location, UniformValueCache::Kind::F4, count, v, count * 4 * sizeof(GLfloat)))
+            {
+                glUniform4fv(location, count, v);
+            }
         }
         else if (mValue.checkAndSet(location, vec))
         {
@@ -2031,9 +2054,10 @@ void LLGLSLShader::uniform4uiv(const LLStaticHashedString& uniform, U32 count, c
         LLVector4 vec((F32)v[0], (F32)v[1], (F32)v[2], (F32)v[3]);
         if (count != 1)
         {
-            mValue.invalidate(location);
-            LL_PROFILE_ZONE_SCOPED_CATEGORY_SHADER;
-            glUniform4uiv(location, count, v);
+            if (mValue.checkAndSetArray(location, UniformValueCache::Kind::U4, count, v, count * 4 * sizeof(GLuint)))
+            {
+                glUniform4uiv(location, count, v);
+            }
         }
         else if (mValue.checkAndSet(location, vec))
         {
