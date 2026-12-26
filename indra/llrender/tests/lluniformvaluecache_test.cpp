@@ -65,13 +65,24 @@ namespace
         std::mt19937 rng(1);
         Cache c;
         float program[2][8][4] = {};
+        const Cache::Kind kinds[] = { Cache::Kind::F1, Cache::Kind::F2, Cache::Kind::F3, Cache::Kind::F4,
+                                      Cache::Kind::I1, Cache::Kind::I4, Cache::Kind::U4 };
+        int skipped_single = 0;
+        int skipped_array = 0;
         for (int i = 0; i < 200000; ++i)
         {
             const int which = rng() % 2;
             const unsigned count = 1 + rng() % 5;
             float data[5][4];
             for (auto& v : data)
-                for (float& f : v) f = static_cast<float>(rng() % 2);
+                for (float& f : v) f = static_cast<float>(rng() % 16 == 0); // mostly zeros: repeats are common
+
+            // an invalidated location may hold anything, so the cache must not skip the next upload there
+            if (rng() % 50 == 0)
+            {
+                c.invalidate(which * 8);
+                std::memset(program[which], 0xff, sizeof(program[which]));
+            }
 
             bool upload;
             if (rng() % 1000 == 0)
@@ -86,18 +97,24 @@ namespace
             }
             else
             {
-                upload = c.checkAndSetArray(which * 8, Cache::Kind::F4, count, data, count * sizeof(data[0]));
+                // mostly one kind, so that equal uploads through the same call still happen often
+                const Cache::Kind kind = (rng() % 4 == 0) ? kinds[rng() % 7] : Cache::Kind::F4;
+                upload = c.checkAndSetArray(which * 8, kind, count, data, count * sizeof(data[0]));
             }
             if (!upload)
             {
                 CHECK(std::memcmp(program[which], data, count * sizeof(data[0])) == 0);
                 if (failures) return;
+                ++(count == 1 ? skipped_single : skipped_array);
             }
             else
             {
                 std::memcpy(program[which], data, count * sizeof(data[0]));
             }
         }
+        std::printf("skipped: %d single, %d array\n", skipped_single, skipped_array);
+        CHECK(skipped_single > 0);
+        CHECK(skipped_array > 0);
     }
 }
 

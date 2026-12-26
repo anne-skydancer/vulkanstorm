@@ -7,6 +7,9 @@
 // A location holds either a single value (mValues) or a short array starting at that location (mArrays, keyed by
 // the array's base location, so nothing is assumed about the locations of its elements). Writing one kind forgets
 // the other, because both write the same program state.
+//
+// Not covered (no caller reaches either today): an array write at base does not forget the single values at base + 1
+// and up, and a write to an element's own location does not forget the array that holds it.
 
 #ifndef LL_LLUNIFORMVALUECACHE_H
 #define LL_LLUNIFORMVALUECACHE_H
