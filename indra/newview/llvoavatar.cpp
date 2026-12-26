@@ -3209,6 +3209,17 @@ void wornProbe(LLVOAvatar* av)
     static S32 round = 0;
     const F64 now = LLFrameTimer::getTotalSeconds() - 0.;
     static const F64 start = now;
+    if (gFrameCount == 0) return; // the counter stands still until the world is drawn
+    static F64 memory = 0.;
+    if (now >= memory)
+    {
+        memory = now + 1.;
+        MEMORYSTATUSEX m; m.dwLength = sizeof(m); GlobalMemoryStatusEx(&m);
+        LL_INFOS("MemProbe") << "t " << (S32)(now - start) << " bias " << LLViewerTexture::sDesiredDiscardBias << " freevram " << LLViewerTexture::sFreeVRAMMegabytes
+            << " textures " << (LLImageGL::getTextureBytesAllocated() >> 20) << " exact " << (LLImageGL::getTextureBytesAllocatedExact() >> 20)
+            << " buffers " << (LLVertexBuffer::getBytesAllocated() >> 20) << " commitleft " << (m.ullAvailPageFile >> 20) << " commitlimit " << (m.ullTotalPageFile >> 20)
+            << " ramleft " << (m.ullAvailPhys >> 20) << LL_ENDL;
+    }
     if (now - start < next && gFrameCount != frame) return;
     if (gFrameCount != frame) { frame = gFrameCount; next = now - start + 20.; ++round; }
     if (av->isControlAvatar() || av->isDead()) return;
