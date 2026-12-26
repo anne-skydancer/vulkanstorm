@@ -114,7 +114,8 @@ struct LLVOVolume
 {
     LLHandle<LLVOVolume> handle{std::make_shared<LLVOVolume*>(this)};
     LLVolume* volume = nullptr;
-    int requested = 3, loaded = 0, skins = 0, missing = 0;
+    int requested = 3, loaded = 0, skins = 0, missing = 0, retried = 0;
+    bool noSkin = false;
     bool dead = false;
     LLMeshSkinInfo* skin = nullptr;
     std::function<void()> changed;
@@ -125,7 +126,7 @@ struct LLVOVolume
     int getMeshID() const { return volume->params.id; }
     int getLOD() const { return requested; }
     bool isAnimatedObject() const { return false; }
-    bool isSkinInfoUnavaliable() const { return false; }
+    bool isSkinInfoUnavaliable() const { return noSkin; }
     template<class Avatar> int firstWornLOD(Avatar&) const { return requested; }
     void forceLOD(int lod) { requested = lod; }
     LLMeshSkinInfo* getSkinInfo() const { return skin; }
@@ -162,6 +163,7 @@ struct LLMeshRepository
     void notifyDecompositionReceived(LLModel::Decomposition*, bool shape) { shape ? ++physics : ++decomp; }
     bool awaitingMeshDelivery(const LLVOVolume&, int) const;
     bool isAskedFor(const LLVOVolume&) const;
+    void retryGivenUp(LLVOVolume* object) { ++object->retried; }
     bool headerGaveUp(int) const { return false; }
     int getActualMeshLOD(const LLVolumeParams&, int requested) const { return requested; }
     void deliverMeshInstances();
@@ -524,6 +526,32 @@ static void asked()
     worker.notifyLoadedMeshes();
     repo.deliverMeshInstances();
     assert(second.skins == 1 && !repo.isAskedFor(second));
+
+    // The mesh comes after its skin was given up: the skin is asked for again.
+    auto* late = LLPrimitive::getVolumeManager()->refVolume({72}, 3);
+    LLVOVolume bare(late), skinned(late);
+    bare.noSkin = true;
+    assert(repo.add(bare) && repo.add(skinned));
+    worker.complete(*late);
+    worker.notifyLoadedMeshes();
+    while (!repo.mDeliveries.empty()) repo.deliverMeshInstances();
+    assert(bare.loaded == 1 && bare.retried == 1 && skinned.loaded == 1 && !skinned.retried);
+
+    // The wanted level fails for good while a lower one is shown: the wearer is not held for it.
+    Wearer wearer;
+    auto* low = LLPrimitive::getVolumeManager()->refVolume({73}, 0);
+    auto* high = LLPrimitive::getVolumeManager()->refVolume({73}, 3);
+    low->loaded = true;
+    LLVOVolume body(low);
+    body.skin = &skin;
+    assert(repo.add(body) && wearer.inspect(body).waiting == 1);
+    worker.fail(*high);
+    worker.notifyLoadedMeshes();
+    assert(high->missing && wearer.inspect(body).waiting == 1);
+    repo.deliverMeshInstances();
+    assert(!wearer.inspect(body).waiting);
+    body.skin = nullptr;
+    assert(wearer.inspect(body).waiting == 1); // still held for its skin
     assert(!meshLock);
 }
 

@@ -5436,6 +5436,9 @@ void LLMeshRepository::deliverMeshInstances()
                 {
                     object->notifyMeshLoaded();
                 }
+                // The mesh came after its skin had been given up: ask for the skin again, or it is drawn unskinned.
+                // Nothing is asked if the skin's failure was final (llmeshretry.h).
+                if (object->isSkinInfoUnavaliable()) retryGivenUp(object);
             }
         }
         if (ticket.waiters) mDeliveries.push_back(std::move(ticket));
@@ -5697,7 +5700,30 @@ void LLMeshRepoThread::headerFailed(const LLVolumeParams& mesh_params, bool perm
     }
     else if (hasHeader(mesh_id))
     {
-        // a request for the same mesh got its header meanwhile (headerReceived cleaned up): nothing to ask again
+        // A request for the same mesh got its header meanwhile: nothing to ask again.  If that one was physics-only,
+        // headerReceived left the parked LOD wishes to this request: send them on, or they would wait for ever.
+        if (!physics_only)
+        {
+            pending_lod_map::mapped_type wishes{};
+            {
+                LLMutexLock lock(mPendingMutex);
+                const auto pending = mPendingLOD.find(mesh_id);
+                if (pending != mPendingLOD.end())
+                {
+                    wishes = pending->second;
+                    mPendingLOD.erase(pending);
+                }
+            }
+            LLMutexLock lock(mMutex);
+            for (S32 i = 0; i < LLVolumeLODGroup::NUM_LODS; ++i)
+            {
+                if (wishes[i])
+                {
+                    mLODReqQ.push(LODRequest(mesh_params, i, wishes[i]));
+                    ++LLMeshRepository::sLODProcessing;
+                }
+            }
+        }
         return;
     }
 

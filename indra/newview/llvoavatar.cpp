@@ -9050,6 +9050,14 @@ bool LLVOAvatar::hasPendingAttachedMeshes()
             ++scan.failed;
             return;
         }
+        // The wanted level failed for good while a lower one is shown: the
+        // lower one is the best there is.
+        if (geometry && resident < target && !gMeshRepo.awaitingMeshDelivery(*volume, target))
+        {
+            LLVolume* wanted = LLPrimitive::getVolumeManager()->refVolume(params, target);
+            if (wanted->isMeshAssetUnavaliable()) target = resident;
+            LLPrimitive::getVolumeManager()->unrefVolume(wanted);
+        }
         // A shared face array can be installed before this wearer's own
         // geometry rebuild and attachment overrides have been requested.
         scan.check(target, resident, geometry, skin && !awaiting);

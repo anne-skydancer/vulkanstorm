@@ -73,9 +73,10 @@ struct Gate
         if (scan.waiting && start < 0.) start = now;
         // Never reset this deadline on a mesh notification. It does not
         // apply while a request is on the retry schedule (llmeshretry.h),
-        // which ends by itself (owner, 2026-12-25). A piece that waits for
+        // which ends by itself (owner, 2026-12-25), nor in the frame that
+        // makes a request, which is registered later. A piece that waits for
         // anything else must not strand the wearer in the loading state.
-        expired = scan.waiting && !scan.asked && now - start >= limit;
+        expired = scan.waiting && !scan.asked && !scan.requests && now - start >= limit;
         return scan.waiting && !expired;
     }
 };
