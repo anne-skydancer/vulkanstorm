@@ -30,6 +30,7 @@ struct Scan
     unsigned lower = 0;
     unsigned requests = 0;
     unsigned failed = 0;
+    unsigned asked = 0; // waiting meshes whose request is still running or due to be asked again
     unsigned levels[4] = {};
 
     // A real, finer resident mesh also suffices when the camera recedes.
@@ -70,9 +71,11 @@ struct Gate
         promotions += scan.requests;
         if (scan.lower) ++lowerScans;
         if (scan.waiting && start < 0.) start = now;
-        // Never reset this deadline on a mesh notification. An abandoned
-        // download must not strand the wearer in the loading state.
-        expired = scan.waiting && now - start >= limit;
+        // Never reset this deadline on a mesh notification. It does not
+        // apply while a request is on the retry schedule (llmeshretry.h),
+        // which ends by itself (owner, 2026-12-25). A piece that waits for
+        // anything else must not strand the wearer in the loading state.
+        expired = scan.waiting && !scan.asked && now - start >= limit;
         return scan.waiting && !expired;
     }
 };

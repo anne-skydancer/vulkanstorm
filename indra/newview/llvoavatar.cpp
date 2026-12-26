@@ -9054,6 +9054,15 @@ bool LLVOAvatar::hasPendingAttachedMeshes()
         // geometry rebuild and attachment overrides have been requested.
         scan.check(target, resident, geometry, skin && !awaiting);
     };
+    // The cloud stays for as long as a worn mesh is on the retry schedule.
+    auto count = [&](LLViewerObject* object)
+    {
+        const unsigned waiting = scan.waiting;
+        visit(object);
+        if (scan.waiting == waiting || object->mDrawable.isNull()) return;
+        const LLVOVolume* volume = object->mDrawable->getVOVolume();
+        if (volume && gMeshRepo.isAskedFor(*volume)) ++scan.asked;
+    };
 
     for (const auto& entry : mAttachmentPoints)
     {
@@ -9066,8 +9075,8 @@ bool LLVOAvatar::hasPendingAttachedMeshes()
             // Attachment visibility can be explicitly disabled in mouselook.
             if (isSelf() && root->mDrawable && root->mDrawable->getSpatialBridge() &&
                 !root->mDrawable->getSpatialBridge()->mDrawableType) continue;
-            visit(root);
-            for (LLViewerObject* child : root->getChildren()) visit(child);
+            count(root);
+            for (LLViewerObject* child : root->getChildren()) count(child);
         }
     }
     return mFirstMesh.pending(scan, LLFrameTimer::getTotalSeconds(), MAX_ATTACHMENT_WAIT_TIME_SEC);

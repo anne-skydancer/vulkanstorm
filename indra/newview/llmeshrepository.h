@@ -1024,7 +1024,9 @@ public:
     void notifyMeshUnavailable(const LLVolumeParams& mesh_params, S32 request_lod, S32 volume_lod,
                                llmeshdelivery::Serial demand);
     bool awaitingMeshDelivery(const LLVOVolume& volume, S32 lod) const;
+    bool isAskedFor(const LLVOVolume& volume) const;
     void deliverMeshInstances();
+    void wakeThread();
     void notifySkinInfoReceived(LLMeshSkinInfo* info);
     void notifySkinInfoUnavailable(const LLUUID& info, llmeshdelivery::Serial demand);
     void notifyDecompositionReceived(LLModel::Decomposition* info, bool physics_mesh);

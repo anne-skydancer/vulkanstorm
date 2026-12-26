@@ -3140,6 +3140,10 @@ void LLPipeline::rebuildPriorityGroups()
     LLTimer update_timer;
     assertInitialized();
 
+    // Once per view, as before the delivery moved to updateGeom: at a low frame rate one pass of the mesh thread a
+    // frame would slow the loading down (a header, then its LOD and skin, take a pass each).
+    gMeshRepo.wakeThread();
+
     mGroupQ1Locked = true;
     // Iterate through all drawables on the priority build queue,
     for (LLSpatialGroup::sg_vector_t::iterator iter = mGroupQ1.begin();

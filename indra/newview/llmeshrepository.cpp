@@ -5087,6 +5087,7 @@ void LLMeshRepository::notifyLoadedMeshes()
             {
                 LL_WARNS_ONCE() << "High mesh thread holdoff" << LL_ENDL;
             }
+            wakeThread();
             return;
         }
         hold_offs = 0;
@@ -5211,6 +5212,13 @@ void LLMeshRepository::notifyLoadedMeshes()
 
     }
 
+    wakeThread();
+}
+
+// Thread: main.  The repo thread sleeps until it is signalled, and does one pass (completed HTTP requests, then its
+// queues) per signal.
+void LLMeshRepository::wakeThread()
+{
     mThread->mSignal->signal();
 }
 
@@ -5342,6 +5350,22 @@ bool LLMeshRepository::awaitingMeshDelivery(const LLVOVolume& volume, S32 lod) c
     const auto& loads = mLoadingMeshes[lod];
     const auto entry = loads.find(volume.getMeshID());
     return entry != loads.end() && entry->second.mVolumes.awaiting(volume.meshHandle());
+}
+
+// Thread: main.  True while a request for this volume's mesh or skin is running or in the waits of llmeshretry.h.
+// Each registration ends with the data, or with "unavailable" once the request is given up.
+bool LLMeshRepository::isAskedFor(const LLVOVolume& volume) const
+{
+    if (!volume.getVolume()) return false;
+    const LLUUID& mesh_id = volume.getMeshID();
+    for (const auto& loads : mLoadingMeshes)
+    {
+        const auto entry = loads.find(mesh_id);
+        if (entry != loads.end() && entry->second.mVolumes.contains(volume.meshHandle())) return true;
+    }
+    LLMutexLock lock(mMeshMutex);
+    const auto entry = mLoadingSkins.find(mesh_id);
+    return entry != mLoadingSkins.end() && entry->second.mVolumes.contains(volume.meshHandle());
 }
 
 void LLMeshRepository::deliverMeshInstances()

@@ -164,6 +164,24 @@ void gapsAndFailures()
     check(!stalled.pending(missing,160.,limit) && stalled.expired &&
           stalled.lowerScans==61 && stalled.start==100.,"notifications extended deadline");
 }
+
+// A request on the retry schedule holds the cloud past the deadline. What
+// waits for anything else does not, and the clock is not started again.
+void retries()
+{
+    Gate gate;
+    Scan asked;
+    asked.check(3,0,true,true);
+    asked.check(-1,-1,false,false);
+    asked.asked=1;
+    check(gate.pending(asked,0.,limit) && gate.pending(asked,60.,limit) &&
+          gate.pending(asked,1000.,limit) && !gate.expired,"asked mesh released early");
+    Scan given;
+    ++given.failed; // the request was given up
+    given.check(-1,-1,false,false);
+    check(!gate.pending(given,1001.,limit) && gate.expired && gate.start==0.,
+          "a piece nothing was asked for held the wearer");
+}
 }
 
 int main()
@@ -174,6 +192,7 @@ int main()
         readiness();
         outfit();
         gapsAndFailures();
+        retries();
         std::cout<<"PASS first mesh budgets, skin, geometry, distance, authored gaps, detach, failures and deadline\n";
         return 0;
     }

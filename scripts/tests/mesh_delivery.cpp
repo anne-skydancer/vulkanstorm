@@ -40,6 +40,12 @@ struct LLMutexTrylock
     bool isLocked() const { return acquired; }
     ~LLMutexTrylock() { if (acquired) *busy = false; }
 };
+struct LLMutexLock
+{
+    bool* busy;
+    explicit LLMutexLock(bool* flag) : busy(flag) { assert(!*busy); *busy = true; }
+    ~LLMutexLock() { *busy = false; }
+};
 template<class T> struct LLPointer
 {
     T* value;
@@ -155,6 +161,7 @@ struct LLMeshRepository
     void notifySkinInfoUnavailable(const LLUUID&, llmeshdelivery::Serial);
     void notifyDecompositionReceived(LLModel::Decomposition*, bool shape) { shape ? ++physics : ++decomp; }
     bool awaitingMeshDelivery(const LLVOVolume&, int) const;
+    bool isAskedFor(const LLVOVolume&) const;
     bool headerGaveUp(int) const { return false; }
     int getActualMeshLOD(const LLVolumeParams&, int requested) const { return requested; }
     void deliverMeshInstances();
@@ -497,6 +504,29 @@ static void failureGenerations()
     assert(joined.missing == 1 && !repo.mLoadingSkins.count(63));
 }
 
+// What the wearer's gate asks while a mesh waits: from the registration to the delivery of its answer, whichever.
+static void asked()
+{
+    auto& repo = gMeshRepo;
+    LLMeshRepoThread worker;
+    auto* mesh = LLPrimitive::getVolumeManager()->refVolume({71}, 3);
+    LLMeshSkinInfo skin{71};
+    LLVOVolume first(mesh), second(mesh);
+    assert(!repo.isAskedFor(first));
+    assert(repo.add(first) && repo.isAskedFor(first) && !repo.isAskedFor(second));
+    worker.fail(*mesh); // given up at the end of its retries
+    worker.notifyLoadedMeshes();
+    assert(repo.isAskedFor(first));
+    repo.deliverMeshInstances();
+    assert(!repo.isAskedFor(first));
+    assert(repo.add(second, -1) && repo.isAskedFor(second));
+    worker.mSkinInfoQ.push_back(&skin);
+    worker.notifyLoadedMeshes();
+    repo.deliverMeshInstances();
+    assert(second.skins == 1 && !repo.isAskedFor(second));
+    assert(!meshLock);
+}
+
 static void scoring()
 {
     struct Request
@@ -536,6 +566,7 @@ int main()
     lodAndSkin();
     firstPresentation();
     failureGenerations();
+    asked();
     scoring();
     std::puts("mesh delivery passed, 10000 instances, first presentation, failure generations, LOD, skin and pressure");
 }

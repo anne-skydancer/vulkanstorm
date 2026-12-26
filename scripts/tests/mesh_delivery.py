@@ -51,16 +51,17 @@ def main():
     with tempfile.TemporaryDirectory(dir=scratch, prefix='mesh-delivery-') as name:
         work = Path(name)
         extract(work)
-        exe = work / 'mesh_delivery.exe'
         cc = os.environ.get('CXX') or shutil.which('cl.exe') or 'c++'
-        if Path(cc).stem.lower() in ('cl', 'clang-cl'):
-            flags = ['/nologo', '/std:c++17', '/O2', '/EHsc', '/W4', '/WX',
-                     '/I' + name, '/I' + str(VIEWER), '/Fe:' + str(exe)]
-        else:
-            flags = ['-std=c++17', '-O2', '-Wall', '-Wextra', '-Werror',
-                     '-I', name, '-I', VIEWER, '-o', exe]
-        subprocess.run([cc, *flags, HERE / 'mesh_delivery.cpp'], check=True, cwd=work, env=env)
-        subprocess.run([exe], check=True, cwd=work, env=env, timeout=30)
+        for test in ('mesh_delivery', 'first_mesh'):
+            exe = work / (test + '.exe')
+            if Path(cc).stem.lower() in ('cl', 'clang-cl'):
+                flags = ['/nologo', '/std:c++17', '/O2', '/EHsc', '/W4', '/WX',
+                         '/I' + name, '/I' + str(VIEWER), '/Fe:' + str(exe)]
+            else:
+                flags = ['-std=c++17', '-O2', '-Wall', '-Wextra', '-Werror',
+                         '-I', name, '-I', VIEWER, '-o', exe]
+            subprocess.run([cc, *flags, HERE / (test + '.cpp')], check=True, cwd=work, env=env)
+            subprocess.run([exe], check=True, cwd=work, env=env, timeout=30)
 
 
 if __name__ == '__main__':

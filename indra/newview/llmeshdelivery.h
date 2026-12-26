@@ -100,6 +100,8 @@ public:
 
     bool empty() const { return mBySerial.empty(); }
 
+    bool contains(const Handle& handle) const { return mByHandle.find(handle) != mByHandle.end(); }
+
     bool awaiting(const Handle& handle) const
     {
         const auto pos = mByHandle.find(handle);
