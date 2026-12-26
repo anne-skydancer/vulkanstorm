@@ -138,7 +138,7 @@ Vulkanstorm's rendering additions, all compiled in:
 | Area | Where | What it does |
 | --- | --- | --- |
 | Teleport | `newview/teleport/` (about 5,000 lines) | A rebuilt teleport (#693): a pure state machine (`teleport_core`) and a controller that connects it to the message handlers, RLVa, the outfit check, parcel readiness and the progress screen. |
-| Mesh downloads | `llmeshdelivery.h`, `llmeshretry.h`, `lljointnumtable.h` | Per-frame budgets for mesh delivery, retries for mesh headers and physics shapes, and a joint table the mesh threads can read without touching the avatar. |
+| Mesh downloads | `llmeshrepository.cpp`, `llmeshretry.h`, `lljointnumtable.h` | One waiting list per mesh, answered in full as soon as the mesh arrives, as in Firestorm; the own avatar first, then people from the nearest to the farthest; retries for mesh headers and physics shapes, and a joint table the mesh threads can read without touching the avatar. |
 | Texture fetch | `lltexturefetchpolicy.h`, `lltexturecachefast.h` | Bounded retries and request order, worn textures included, plus checked headers for the fast texture cache. |
 | Outfit check | `lloutfitcheck.h` | The rules of the attachment check, with a standalone test. |
 | Scene bookkeeping | `llsceneadmission.h`, `llscenepublication.h`, `llsurfacebindings.h` | Per-update admission of new objects, and one owner for what the main view publishes each frame. |
