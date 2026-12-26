@@ -135,6 +135,7 @@
 #include "llvoavatarself.h"
 #include "llworld.h"
 #include "llworldmap.h"
+#include "llworncompletion.h"
 #include "pipeline.h"
 #include "llviewerjoystick.h"
 #include "llfloatercamera.h"
@@ -10385,6 +10386,8 @@ static void reset_mesh_lod(LLVOAvatar* avatar)
     }
     // and ask again for meshes given up after transient failures (owner, 2026-12-25), and for every skin that failed
     avatar->retryGivenUpMeshes(true);
+    // and, for someone else, have the simulator send what they wear again
+    LLWornCompletion::getInstance()->reload(*avatar);
 }
 
 class FSResetMeshLOD : public view_listener_t

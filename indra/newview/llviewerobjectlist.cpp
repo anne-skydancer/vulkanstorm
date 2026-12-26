@@ -709,6 +709,7 @@ void LLViewerObjectList::processObjectUpdate(LLMessageSystem *mesgsys,
 
             justCreated = true;
             mNumNewObjects++;
+            regionp->countObjectReceived();
         }
 
         // Gah, why bother spamming the log with messages we can't do

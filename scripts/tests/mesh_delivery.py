@@ -78,6 +78,14 @@ def extract(work):
     assert (VIEWER / 'llproxygeometry.h').read_text(encoding='utf-8-sig').count('v->lacksSkin()') == 1
     menu = (VIEWER / 'llviewermenu.cpp').read_text(encoding='utf-8-sig')
     assert 'avatar->retryGivenUpMeshes(true);' in section(menu, 'static void reset_mesh_lod(', '\n}')
+    # people left without what they wear: a request and the windows that ask for everything share one switch
+    assert 'LLWornCompletion::getInstance()->reload(*avatar);' in section(menu, 'static void reset_mesh_lod(', '\n}')
+    region = (VIEWER / 'llviewerregion.cpp').read_text(encoding='utf-8-sig')
+    assert 'mWornRequest ? IL_MODE_360 : gAgent.getInterestListMode()' in section(
+        region, 'void LLViewerRegion::updateInterestListMode()', '\n}')
+    agent = (VIEWER / 'llagent.cpp').read_text(encoding='utf-8-sig')
+    assert 'regionp->updateInterestListMode();' in section(agent, 'void LLAgent::changeInterestListMode(', '\n}')
+    assert 'mListedWait.waiting(' in section(avatar, 'bool LLVOAvatar::updateIsFullyLoaded()', '\n}')
     gate = avatar[avatar.index('bool LLVOAvatar::hasPendingAttachedMeshes()'):]
     (work / 'wearer.inc').write_text(avatar[:avatar.index('*/') + 2] + '\n' + section(
         gate, '        const int resident =', '\n    };'
@@ -92,10 +100,10 @@ def main():
         work = Path(name)
         extract(work)
         cc = os.environ.get('CXX') or shutil.which('cl.exe') or 'c++'
-        for test in ('mesh_delivery', 'first_mesh', 'mesh_order', 'worn_skin'):
+        for test in ('mesh_delivery', 'first_mesh', 'mesh_order', 'worn_skin', 'worn_complete'):
             exe = work / (test + '.exe')
             if Path(cc).stem.lower() in ('cl', 'clang-cl'):
-                flags = ['/nologo', '/std:c++20', '/O2', '/EHsc', '/W4', '/WX',
+                flags = ['/nologo', '/std:c++20', '/O2', '/EHsc', '/W4', '/WX', '/wd4244', '/wd4456',
                          '/I' + name, '/I' + str(VIEWER), '/Fe:' + str(exe)]
             else:
                 flags = ['-std=c++20', '-O2', '-Wall', '-Wextra', '-Werror',

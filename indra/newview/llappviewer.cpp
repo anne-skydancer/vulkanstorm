@@ -209,6 +209,7 @@
 #include "lltracker.h"
 #include "llviewerparcelmgr.h"
 #include "llworldmapview.h"
+#include "llworncompletion.h"
 #include "llpostprocess.h"
 
 #include "lldebugview.h"
@@ -6282,6 +6283,7 @@ void LLAppViewer::idle()
         {
             LLPerfStats::tunedAvatars=0; // <FS:Beq> reset the number of avatars that have been tweaked.
             gObjectList.update(gAgent);
+            LLWornCompletion::getInstance()->update();
             LL::GLTFSceneManager::instance().update();
         }
     }
@@ -6784,6 +6786,12 @@ void LLAppViewer::idleNetwork()
         const S64 frame_count = gFrameCount;  // U32->S64
         S32 total_decoded = 0;
         bool left_loop_early = false; // <Vulkanstorm> time box or per-frame cap hit
+        // <Vulkanstorm> A region that answers a request of LLWornCompletion sends a flood: it is spread over the frames,
+        // as long as no message waits for long.
+        static F64 last_empty = 0.; // when no message was waiting, for the last time
+        const F32 time_box = llworncomplete::messageTime(CheckMessagesMaxTime, CHECK_MESSAGES_DEFAULT_MAX_TIME,
+            LLWornCompletion::getInstance()->isRush(), LLTimer::getTotalSeconds() - last_empty);
+        // </Vulkanstorm>
 
         // Process packets from network
         LockMessageChecker lmc(gMessageSystem);
@@ -6792,11 +6800,15 @@ void LLAppViewer::idleNetwork()
             ++total_decoded;
 
             // Time-box processing of network packets to prevent framerate catastrophe
-            if (check_message_timer.getElapsedTimeF32() >= CheckMessagesMaxTime)
+            if (check_message_timer.getElapsedTimeF32() >= time_box)
             {
                 // Drain the socket buffer so we know how many messages remain to process
                 S32 num_buffered_packets = gMessageSystem->drainUdpSocket();
-                if (num_buffered_packets > total_decoded)
+                if (num_buffered_packets == 0)
+                {
+                    last_empty = LLTimer::getTotalSeconds();
+                }
+                if (num_buffered_packets > total_decoded && time_box >= CheckMessagesMaxTime)
                 {
                     // Grow CheckMessagesMaxTime until we process more packets each frame than arrive.
                     // This might spiral out of control on very slow computers on fast networks when
@@ -6837,6 +6849,7 @@ void LLAppViewer::idleNetwork()
         // old loop did. Without this the grown limit would stay for the rest of the session.
         if (!left_loop_early && gMessageSystem->getNumBufferedPackets() == 0)
         {
+            last_empty = LLTimer::getTotalSeconds();
             CheckMessagesMaxTime = CHECK_MESSAGES_DEFAULT_MAX_TIME;
         }
         // </Vulkanstorm>

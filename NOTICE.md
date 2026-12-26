@@ -56,6 +56,9 @@ The stochastic transparency's grain-measuring resolve (the grain measure, the fr
 guards in `alphaStochastic{Current,Resolve,Smooth,Composite}F.glsl` and `stochasticResolveUtilF.glsl`) is adapted from Aurora Viewer
 PR 3663 (Gaalrauch / Rohacan Hirons, GPL-3.0-or-later); see `doc/oit/stochastic-transparency.md`.
 
+Completing the people who are left without what they wear (`indra/newview/llworncomplete.h`) is ported to C++ from Aurora Viewer
+PR 5497 (Rohacan Hirons and the Aurora Viewer contributors, GPL-3.0-or-later), as of 2026-12-22.
+
 ## Original Vulkanstorm files
 
 New source files carry the header

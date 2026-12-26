@@ -546,6 +546,13 @@ public:
     typedef std::set<LLViewerRegion*, CompareRegionByLastUpdate> region_priority_list_t;
 
     void setInterestListMode(const std::string & new_mode);
+    // tells the region the mode it should be in: everything while the agent (Area Search, the 360 photo) or people
+    // left without what they wear (LLWornCompletion) ask for it, the usual one otherwise
+    void updateInterestListMode();
+    void setWornRequest(bool asked) { mWornRequest = asked; updateInterestListMode(); }
+    // the objects this region has announced, each once unless it was removed meanwhile
+    size_t getObjectsReceived() const { return mObjectsReceived; }
+    void countObjectReceived() { ++mObjectsReceived; }
     const std::string & getInterestListMode() const { return mInterestListMode; }
 
     void resetInterestList();
@@ -665,6 +672,8 @@ public:
 
     // how the server interest list works
     std::string mInterestListMode;
+    bool mWornRequest = false;
+    size_t mObjectsReceived = 0;
 
     // list of reflection maps being managed by this llviewer region
     std::vector<LLPointer<LLReflectionMap> > mReflectionMaps;
