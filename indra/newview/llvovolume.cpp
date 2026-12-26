@@ -1290,6 +1290,10 @@ bool LLVOVolume::setVolume(const LLVolumeParams &params_in, const S32 detail, bo
         { //meshes might not have all LODs, get the force detail to best existing LOD
             if (NO_LOD != lod)
             {
+                if (last_lod < 0)
+                {
+                    if (const S32 late = lateWornLOD(); late >= 0) lod = mLOD = late;
+                }
                 lod = gMeshRepo.getActualMeshLOD(volume_params, lod);
                 if (lod == -1)
                 {
@@ -1732,16 +1736,27 @@ std::string get_debug_object_lod_text(LLVOVolume *rootp)
     return result;
 }
 
+// A piece put on a wearer who is already shown has no cloud to hide behind. Until its skin is known it counts as
+// rigged, so its first request is for the wearer's level and not the lowest one, which would be drawn first. A
+// piece that turns out to have no skin goes back to the level of its own size.
+S32 LLVOVolume::lateWornLOD()
+{
+    if (!isAttachment() || mSkinInfo || mSkinInfoUnavaliable || !isMesh() || isHUDAttachment() || isAnimatedObject() || isNoLOD()) return -1;
+    LLVOAvatar* wearer = getAvatar();
+    if (!wearer || wearer->isUIAvatar() || wearer->isControlAvatar() || !wearer->isFullyLoaded()) return -1;
+    return firstWornLOD(*wearer, true);
+}
+
 // Clouded attachments may never reach LLSpatialBridge::updateDistance.
 // Evaluate the same world camera, bounds and angular thresholds before the
 // first draw. Skin metadata precedes the geometry manager's RIGGED flag.
-S32 LLVOVolume::firstWornLOD(LLVOAvatar& wearer)
+S32 LLVOVolume::firstWornLOD(LLVOAvatar& wearer, bool as_rigged)
 {
-    if (mDrawable.isNull() || wearer.mDrawable.isNull() || !getVolume()) return -1;
+    if (wearer.mDrawable.isNull() || !(as_rigged || getVolume())) return -1;
     const LLVector3* box = wearer.getLastAnimExtents();
     LLVector3 eye = LLViewerCamera::getInstance()->getOrigin();
     F32 radius, distance;
-    if (isRiggedMesh() && !isAnimatedObject() && isAttachment())
+    if (as_rigged || (isRiggedMesh() && !isAnimatedObject() && isAttachment()))
     {
         if (!wearer.mDrawable->getEntry()) return -1;
         const LLVector3 pos(wearer.mDrawable->getPositionGroup().getF32ptr());
@@ -1786,6 +1801,12 @@ bool LLVOVolume::calcLOD()
             mLOD = requested;
             return true;
         }
+    }
+    if (const S32 late = lateWornLOD(); late >= 0)
+    {
+        if (late == mLOD) return false;
+        mLOD = late;
+        return true;
     }
 
     F32 radius;
