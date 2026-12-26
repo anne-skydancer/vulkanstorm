@@ -1208,6 +1208,7 @@ set(viewer_HEADER_FILES
     llfetchedgltfmaterial.h
     llfilepicker.h
     llfilteredwearablelist.h
+    llfirstmesh.h
     llfirstuse.h
     llflexibleobject.h
     llfloater360capture.h
