@@ -12408,8 +12408,24 @@ void LLVOAvatar::updateImpostors()
             && avatar->isVisible()
             && avatarPresented(*avatar)
             && avatar->isImpostor()
-            && avatar->needsImpostorUpdate())
+            && (avatar->needsImpostorUpdate() || (!avatar->mMeshValid && !avatar->isControlAvatar())))
         {
+            // <Vulkanstorm> The sun's shadow pass counts a person outside the camera's view as visible too. After 5 s out of
+            // view their worn pieces are switched off, and a picture made then, or in the pass that switches them on again,
+            // showed the person without them until the next one, up to 4 s later. Once they are off, the last picture is
+            // kept. Back in view the pieces are switched on first and a new picture is made at once.
+            if (!avatar->isControlAvatar())
+            {
+                avatar->updateVisibility();
+                if (!avatar->mMeshValid)
+                {
+                    avatar->mNeedsImpostorUpdate = false;
+                    avatar->mLastImpostorUpdateFrameTime = gFrameTimeSeconds;
+                    continue;
+                }
+                avatar->mNeedsImpostorUpdate = true; // a jelly doll is drawn into its picture only while this is set
+            }
+            // </Vulkanstorm>
             avatar->calcMutedAVColor();
             gPipeline.generateImpostor(avatar);
         }
