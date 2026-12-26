@@ -668,6 +668,16 @@ namespace
         check(colourBytesFromHeader(d.data(), (int)d.size()) == 0, "data that is not a codestream asks for nothing more");
     }
 
+    void test_too_small_to_fetch()
+    {
+        using LLTextureFetchPolicy::tooSmallToFetch;
+        check(!tooSmallToFetch(9.f, false, 500.f), "a worn texture without a version is asked for, however small");
+        check(tooSmallToFetch(9.f, true, 500.f), "once it has a version the limit applies");
+        check(tooSmallToFetch(9.f, false, 0.f), "a small texture on no drawn wearer is not asked for");
+        check(tooSmallToFetch(10.f, false, 10.f) && !tooSmallToFetch(10.5f, false, 0.f) && !tooSmallToFetch(10.5f, true, 0.f),
+              "the limit itself is as before");
+    }
+
     void test_retry_delays()
     {
         FetchRetry retry;
@@ -687,6 +697,7 @@ namespace
 int main()
 {
     test_colour_bytes();
+    test_too_small_to_fetch();
     test_retry_delays();
     test_retries_then_holds();
     test_final_refinement_failure_holds_at_once();

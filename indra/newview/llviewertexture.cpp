@@ -3294,7 +3294,8 @@ void LLViewerLODTexture::processTextureStats()
         if (mFullWidth > MAX_IMAGE_SIZE_DEFAULT || mFullHeight > MAX_IMAGE_SIZE_DEFAULT)
             mDesiredDiscardLevel = 1; // MAX_IMAGE_SIZE_DEFAULT = 2048 and max size ever is 4096
     }
-    else if (mBoostLevel < LLGLTexture::BOOST_HIGH && mMaxVirtualSize <= 10.f)
+    else if (mBoostLevel < LLGLTexture::BOOST_HIGH
+             && LLTextureFetchPolicy::tooSmallToFetch(mMaxVirtualSize, getDiscardLevel() >= 0, mWornVirtualSize)) // <Vulkanstorm/>
     {
         // If the image has not been significantly visible in a while, we don't want it
         mDesiredDiscardLevel = llmin(mMinDesiredDiscardLevel, (S8)(MAX_DISCARD_LEVEL + 1));

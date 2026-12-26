@@ -178,6 +178,16 @@ namespace LLTextureFetchPolicy
         return (face_area > 0.f && avatar_area > 0.f) ? std::max(face_area, avatar_area) : 0.f;
     }
 
+    // Whether an unboosted texture of this size on screen (mMaxVirtualSize) is too small to be asked for. Under memory
+    // pressure a rigged eye or lip layer shrinks to that size a few metres away. One that has no version yet would be
+    // drawn as a grey patch until the camera comes close, so while its worn size is above the limit it still gets its
+    // coarsest version; once it has one, the limit applies to it as to any other texture.
+    constexpr float UNWANTED_SIZE = 10.f;
+    inline bool tooSmallToFetch(float size, bool has_version, float worn_size)
+    {
+        return size <= UNWANTED_SIZE && (has_version || worn_size <= UNWANTED_SIZE);
+    }
+
     // The priority of a boosted texture (BOOST_HIGH and above: the UI, icons, thumbnails, the map, the HUD, sculpt maps,
     // previews, selected objects, your own bakes): LLViewerTexture::setBoostLevel sets mMaxVirtualSize to it and
     // updateImageDecodePriority leaves it there. processTextureStats caps an unboosted texture's size at
@@ -193,7 +203,7 @@ namespace LLTextureFetchPolicy
     // it is `decode_priority` as it is, so the same fetches abort; the level asked for and every other decision keep
     // `decode_priority`. A texture on no worn face (a worn size of 0) keeps `decode_priority` exactly, and a raised
     // request stays under every boosted one (and, at the default RenderMaxTextureResolution of 2048, under every texture
-    // whose own size reaches the cap). Only the order of the waiting requests changes: the HTTP release, and on OpenSim
+    // whose own size reaches the cap). Here only the order of the waiting requests changes: the HTTP release, and on OpenSim
     // the UDP list and the priority it sends, where worn requests that share their avatar's rank are all sent in their
     // round (PrioritySnapshot orders equal priorities by request).
     inline float fetchPriority(float decode_priority, float worn_size, float abort_below)
