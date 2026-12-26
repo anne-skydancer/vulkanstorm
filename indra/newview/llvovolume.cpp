@@ -1338,8 +1338,9 @@ bool LLVOVolume::setVolume(const LLVolumeParams &params_in, const S32 detail, bo
 
     }
 
-    // Leave the waiting lists of the old mesh: the destructor only knows the current one, and the lists would keep a
-    // pointer to a deleted object.
+    // A mesh that cannot be used gets a plain shape (above), and Local Mesh previews another one. Leave the waiting
+    // lists of the mesh before it: the destructor only knows the current one, and the lists would keep a pointer to a
+    // deleted object.
     if (mVolumep.notNull() &&
         (mVolumep->getParams().getSculptID() != volume_params.getSculptID() ||
          mVolumep->getParams().getSculptType() != volume_params.getSculptType()))

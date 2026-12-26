@@ -61,7 +61,7 @@ def extract(work):
         volume, 'void LLVOVolume::unregisterOldMeshAndSkin()', '\n}'
     ) + '}\n', encoding='utf-8')
     (work / 'change.inc').write_text(volume[:volume.index('*/') + 2] + '\n' + section(
-        volume, '    // Leave the waiting lists of the old mesh', '    if ((LLPrimitive::setVolume(volume_params, lod,'
+        volume, '    // A mesh that cannot be used gets a plain shape', '    if ((LLPrimitive::setVolume(volume_params, lod,'
     ), encoding='utf-8')
     gate = avatar[avatar.index('bool LLVOAvatar::hasPendingAttachedMeshes()'):]
     (work / 'wearer.inc').write_text(avatar[:avatar.index('*/') + 2] + '\n' + section(

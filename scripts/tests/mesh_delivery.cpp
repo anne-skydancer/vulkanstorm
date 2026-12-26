@@ -75,14 +75,15 @@ template<class T> struct LLPointer
     T* operator->() const { return value; }
     bool notNull() const { return value; }
 };
-enum { LL_SCULPT_TYPE_MESH = 5, LL_SCULPT_TYPE_MASK = 7 };
+enum { LL_SCULPT_TYPE_SPHERE = 1, LL_SCULPT_TYPE_MESH = 5, LL_SCULPT_TYPE_MASK = 7 };
 struct LLVolumeParams
 {
     LLUUID id = 0;
+    int type = LL_SCULPT_TYPE_MESH;
     LLUUID getSculptID() const { return id; }
-    int getSculptType() const { return id > 0 ? LL_SCULPT_TYPE_MESH : 0; }
-    bool isMeshSculpt() const { return id > 0; }
-    bool operator==(const LLVolumeParams& rhs) const { return id == rhs.id; }
+    int getSculptType() const { return id > 0 ? type : 0; }
+    bool isMeshSculpt() const { return getSculptType() == LL_SCULPT_TYPE_MESH; }
+    bool operator==(const LLVolumeParams& rhs) const { return id == rhs.id && type == rhs.type; }
 };
 struct LLVolumeLODGroup
 {
@@ -529,6 +530,14 @@ static void leaving()
     assert(repo.add(*object) && repo.add(*object, -1));
     object->change(after); // the same mesh: it stays on the lists
     assert(repo.isAskedFor(*object) && repo.demand(82) && repo.demand(82, -1));
+    LLVolume sculpt{{82, LL_SCULPT_TYPE_SPHERE}}, none{{0}};
+    object->change(sculpt); // the same id, no longer a mesh
+    assert(!repo.demand(82) && !repo.demand(82, -1));
+
+    object->change(none); // the shape shown for a mesh that does not exist
+    assert(!repo.add(*object) && !repo.demand(0));
+    object->change(after);
+    assert(repo.add(*object) && repo.add(*object, -1));
     object = nullptr;
     assert(LLVOVolume::alive == alive && !repo.demand(82) && !repo.demand(82, -1));
 

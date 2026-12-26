@@ -4733,6 +4733,13 @@ S32 LLMeshRepository::loadMesh(LLVOVolume* vobj, const LLVolumeParams& mesh_para
         return new_lod;
     }
 
+    // The plain shape shown for a mesh that does not exist has no mesh to ask for (LLVOVolume::getLODTriangleCount asks
+    // for it), and LLVOVolume::unregisterOldMeshAndSkin would not take the object off the list again.
+    if (!mesh_params.isMeshSculpt())
+    {
+        return new_lod;
+    }
+
     {
         LLMutexLock lock(mMeshMutex);
         //add volume to list of loading meshes
