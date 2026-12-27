@@ -414,6 +414,14 @@ void RlvSphereEffect::run(const LLVisualEffectParams* pParams)
             case ESphereMode::BlurVariable:
                 gRlvSphereProgram.uniform2f(LLShaderMgr::RLV_EFFECT_PARAM5, 1.f, 0.f);
                 renderPass(&gRlvSphereProgram, pShaderParams);
+                // <Vulkanstorm> the second pass reads what the first wrote. The buffers stay swapped, so the
+                // caller and any following effect find the finished blur where they expect it. No target
+                // means the window, which cannot be read back.
+                if (pShaderParams->m_pDstBuffer)
+                {
+                    const_cast<LLShaderEffectParams*>(pShaderParams)->step(false);
+                }
+                // </Vulkanstorm>
                 gRlvSphereProgram.uniform2f(LLShaderMgr::RLV_EFFECT_PARAM5, 0.f, 1.f);
                 renderPass(&gRlvSphereProgram, pShaderParams);
                 break;
