@@ -50,7 +50,8 @@
 #include "llspatialpartition.h"
 #include "llglcommonfunc.h"
 #include "llvoavatar.h"
-#include "gltfscenemanager.h"
+// glTF scenes parked 2026-12-27, see gltfscenemanager.h
+// #include "gltfscenemanager.h"
 
 #include "llenvironment.h"
 
@@ -293,10 +294,11 @@ void LLDrawPoolAlpha::renderPostDeferred(S32 pass)
 
         // <Vulkanstorm> the GLTF scene's blended assets contribute as the blended faces do: the same
         // cut, depth only (the faces' rigged variants are not in this pass, nor are the GLTF ones)
-        if (use_stochastic)
-        {
-            drawGLTFSceneDepth(false, 0.33f);
-        }
+        // glTF scenes parked 2026-12-27, see gltfscenemanager.h
+        // if (use_stochastic)
+        // {
+        //     drawGLTFSceneDepth(false, 0.33f);
+        // }
         // </Vulkanstorm>
 
         gGL.setColorMask(true, false);
@@ -360,28 +362,29 @@ void LLDrawPoolAlpha::forwardRender(bool rigged, EAlphaOITPhase oit_phase)
     // </Vulkanstorm>
     gGL.blendFunc(mColorSFactor, mColorDFactor, mAlphaSFactor, mAlphaDFactor);
 
-    // <FS> if (rigged && mType == LLDrawPool::POOL_ALPHA_POST_WATER)
-    // Vulkanstorm: the stochastic passes draw the GLTF scene's blended assets with the faces (below)
-    if (oit_phase == ALPHA_OIT_NONE && rigged && mType == LLDrawPool::POOL_ALPHA_POST_WATER)
-    // </FS>
-    { // draw GLTF scene to depth buffer before rigged alpha
-        LLGLDepthTest gltf_depth(GL_TRUE, GL_TRUE);
-        // </FS>
-        LL::GLTFSceneManager::instance().render(false, false);
-        LL::GLTFSceneManager::instance().render(false, true);
-        LL::GLTFSceneManager::instance().render(false, false, true);
-        LL::GLTFSceneManager::instance().render(false, true, true);
-    }
+    // glTF scenes parked 2026-12-27, see gltfscenemanager.h
+    // // <FS> if (rigged && mType == LLDrawPool::POOL_ALPHA_POST_WATER)
+    // // Vulkanstorm: the stochastic passes draw the GLTF scene's blended assets with the faces (below)
+    // if (oit_phase == ALPHA_OIT_NONE && rigged && mType == LLDrawPool::POOL_ALPHA_POST_WATER)
+    // // </FS>
+    // { // draw GLTF scene to depth buffer before rigged alpha
+    //     LLGLDepthTest gltf_depth(GL_TRUE, GL_TRUE);
+    //     // </FS>
+    //     LL::GLTFSceneManager::instance().render(false, false);
+    //     LL::GLTFSceneManager::instance().render(false, true);
+    //     LL::GLTFSceneManager::instance().render(false, false, true);
+    //     LL::GLTFSceneManager::instance().render(false, true, true);
+    // }
 
-    // <Vulkanstorm> the GLTF scene's blended assets join the stochastic passes with the faces (one
-    // engine for all transparency of the main view; they write no scene depth, so the depth spread
-    // of the opaque scene needs no ordering against them)
-    if (!rigged && getType() == LLDrawPool::POOL_ALPHA_POST_WATER &&
-        (oit_phase == ALPHA_ST_ALPHA || oit_phase == ALPHA_ST_DEPTH || oit_phase == ALPHA_ST_ACCUM))
-    {
-        drawGLTFScene(oit_phase);
-    }
-    // </Vulkanstorm>
+    // // <Vulkanstorm> the GLTF scene's blended assets join the stochastic passes with the faces (one
+    // // engine for all transparency of the main view; they write no scene depth, so the depth spread
+    // // of the opaque scene needs no ordering against them)
+    // if (!rigged && getType() == LLDrawPool::POOL_ALPHA_POST_WATER &&
+    //     (oit_phase == ALPHA_ST_ALPHA || oit_phase == ALPHA_ST_DEPTH || oit_phase == ALPHA_ST_ACCUM))
+    // {
+    //     drawGLTFScene(oit_phase);
+    // }
+    // // </Vulkanstorm>
 
     // If the face is more than 90% transparent, then don't update the Depth buffer for Dof
     // We don't want the nearly invisible objects to cause of DoF effects
@@ -405,50 +408,51 @@ void LLDrawPoolAlpha::forwardRender(bool rigged, EAlphaOITPhase oit_phase)
     }
 }
 
-// <Vulkanstorm> one pass of the stochastic engine over the GLTF scene's blended assets, in the state
-// forwardRender set for the phase (blend factors, depth writes in the depth pass only)
-void LLDrawPoolAlpha::drawGLTFScene(EAlphaOITPhase oit_phase)
-{
-    LL::GLTFSceneManager::StochasticPass pass = LL::GLTFSceneManager::ST_NONE;
-    switch (oit_phase)
-    {
-    case ALPHA_ST_ALPHA: pass = LL::GLTFSceneManager::ST_ALPHA; break;
-    case ALPHA_ST_DEPTH: pass = LL::GLTFSceneManager::ST_DEPTH; break;
-    case ALPHA_ST_ACCUM: pass = LL::GLTFSceneManager::ST_ACCUM; break;
-    default: return;
-    }
+// glTF scenes parked 2026-12-27, see gltfscenemanager.h
+// // <Vulkanstorm> one pass of the stochastic engine over the GLTF scene's blended assets, in the state
+// // forwardRender set for the phase (blend factors, depth writes in the depth pass only)
+// void LLDrawPoolAlpha::drawGLTFScene(EAlphaOITPhase oit_phase)
+// {
+//     LL::GLTFSceneManager::StochasticPass pass = LL::GLTFSceneManager::ST_NONE;
+//     switch (oit_phase)
+//     {
+//     case ALPHA_ST_ALPHA: pass = LL::GLTFSceneManager::ST_ALPHA; break;
+//     case ALPHA_ST_DEPTH: pass = LL::GLTFSceneManager::ST_DEPTH; break;
+//     case ALPHA_ST_ACCUM: pass = LL::GLTFSceneManager::ST_ACCUM; break;
+//     default: return;
+//     }
 
-    LL::GLTFSceneManager& scene = LL::GLTFSceneManager::instance();
-    scene.render(false, false, false, pass, mStochasticMasks);
-    scene.render(false, true, false, pass, mStochasticMasks);
-    scene.render(false, false, true, pass, mStochasticMasks);
-    scene.render(false, true, true, pass, mStochasticMasks);
-}
+//     LL::GLTFSceneManager& scene = LL::GLTFSceneManager::instance();
+//     scene.render(false, false, false, pass, mStochasticMasks);
+//     scene.render(false, true, false, pass, mStochasticMasks);
+//     scene.render(false, false, true, pass, mStochasticMasks);
+//     scene.render(false, true, true, pass, mStochasticMasks);
+// }
 
-// A depth-only draw of the GLTF scene's blended assets (colour writes already masked by the caller):
-// the alpha-only variant in its mode 3 (every sample, fragments under min_alpha discarded). Only
-// where the blended faces contribute depth too (the depth of field pass, the rigged depth restore).
-void LLDrawPoolAlpha::drawGLTFSceneDepth(bool rigged, F32 min_alpha)
-{
-    static const LLStaticHashedString sMode("st_mode");
-    static const LLStaticHashedString sMinAlpha("st_min_alpha");
-    for (LLGLSLShader& base : gGLTFPBRMetallicRoughnessProgram.mGLTFVariants)
-    {
-        LLGLSLShader* program = base.mStochasticVariant;
-        if (program && program->mProgramObject)
-        {
-            program->bind();
-            program->uniform1i(sMode, 3);
-            program->uniform1f(sMinAlpha, min_alpha);
-        }
-    }
-    LLGLSLShader::unbind();
+// // A depth-only draw of the GLTF scene's blended assets (colour writes already masked by the caller):
+// // the alpha-only variant in its mode 3 (every sample, fragments under min_alpha discarded). Only
+// // where the blended faces contribute depth too (the depth of field pass, the rigged depth restore).
+// void LLDrawPoolAlpha::drawGLTFSceneDepth(bool rigged, F32 min_alpha)
+// {
+//     static const LLStaticHashedString sMode("st_mode");
+//     static const LLStaticHashedString sMinAlpha("st_min_alpha");
+//     for (LLGLSLShader& base : gGLTFPBRMetallicRoughnessProgram.mGLTFVariants)
+//     {
+//         LLGLSLShader* program = base.mStochasticVariant;
+//         if (program && program->mProgramObject)
+//         {
+//             program->bind();
+//             program->uniform1i(sMode, 3);
+//             program->uniform1f(sMinAlpha, min_alpha);
+//         }
+//     }
+//     LLGLSLShader::unbind();
 
-    LL::GLTFSceneManager& scene = LL::GLTFSceneManager::instance();
-    scene.render(false, rigged, false, LL::GLTFSceneManager::ST_DEPTH_ONLY);
-    scene.render(false, rigged, true, LL::GLTFSceneManager::ST_DEPTH_ONLY);
-}
-// </Vulkanstorm>
+//     LL::GLTFSceneManager& scene = LL::GLTFSceneManager::instance();
+//     scene.render(false, rigged, false, LL::GLTFSceneManager::ST_DEPTH_ONLY);
+//     scene.render(false, rigged, true, LL::GLTFSceneManager::ST_DEPTH_ONLY);
+// }
+// // </Vulkanstorm>
 
 // <Vulkanstorm> the end of an order-independent method: the OIT passes cannot write the shared
 // scene depth (it would reject transparent fragments before they are composited). Restore the
@@ -469,7 +473,8 @@ void LLDrawPoolAlpha::renderOITResidual()
                     true, true, ALPHA_ST_DEPTH_ONLY);
         // <Vulkanstorm> and the GLTF scene's rigged blended assets, as the stock path draws them with
         // the rigged faces (same minimum alpha as the faces' shaders)
-        drawGLTFSceneDepth(true, MINIMUM_ALPHA);
+        // glTF scenes parked 2026-12-27, see gltfscenemanager.h
+        // drawGLTFSceneDepth(true, MINIMUM_ALPHA);
         // </Vulkanstorm>
         gGL.setColorMask(true, false);
     }
@@ -517,19 +522,20 @@ void LLDrawPoolAlpha::setStochasticUniforms(S32 mode, F32 min_alpha)
     apply(simple_shader);
     apply(fullbright_shader);
     apply(pbr_shader);
-    // the GLTF scene's blended variants (their base variants point at their alpha-only ones)
-    for (LLGLSLShader& base : gGLTFPBRMetallicRoughnessProgram.mGLTFVariants)
-    {
-        LLGLSLShader* program = base.mStochasticVariant;
-        if (program && program->mProgramObject)
-        {
-            program->bind();
-            program->uniform1i(sMode, mode);
-            program->uniform1i(sSamplesHW, samples_hw);
-            program->uniform1i(sSamples, samples);
-            program->uniform1i(sFrame, frame);
-        }
-    }
+    // glTF scenes parked 2026-12-27, see gltfscenemanager.h
+    // // the GLTF scene's blended variants (their base variants point at their alpha-only ones)
+    // for (LLGLSLShader& base : gGLTFPBRMetallicRoughnessProgram.mGLTFVariants)
+    // {
+    //     LLGLSLShader* program = base.mStochasticVariant;
+    //     if (program && program->mProgramObject)
+    //     {
+    //         program->bind();
+    //         program->uniform1i(sMode, mode);
+    //         program->uniform1i(sSamplesHW, samples_hw);
+    //         program->uniform1i(sSamples, samples);
+    //         program->uniform1i(sFrame, frame);
+    //     }
+    // }
     LLGLSLShader* material_shader = gDeferredMaterialProgram;
     for (S32 i = 0; i < LLMaterial::SHADER_COUNT * 2; ++i)
     {

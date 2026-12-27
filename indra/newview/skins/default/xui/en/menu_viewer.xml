@@ -4336,6 +4336,7 @@
                 parameter="mem_leaking" />
                </menu_item_call>
         </menu>
+      <!-- glTF scenes parked 2026-12-27, see gltfscenemanager.h
       <menu
          create_jump_keys="true"
          label="GLTF"
@@ -4344,8 +4345,8 @@
         <menu_item_call
          label="Open..."
          name="Open...">
-            <!--<menu_item_call.on_enable
-             function="EnableGLTF"/>-->
+            [already disabled: <menu_item_call.on_enable
+             function="EnableGLTF"/>]
           <menu_item_call.on_click
            function="Advanced.ClickGLTFOpen" />
         </menu_item_call>
@@ -4374,6 +4375,7 @@
            function="Advanced.ClickGLTFEdit" />
         </menu_item_call>
       </menu>
+      -->
       <menu
          create_jump_keys="true"
          label="Video"
@@ -4508,6 +4510,7 @@
            function="Advanced.ToggleInfoDisplay"
            parameter="octree" />
         </menu_item_check>
+        <!-- glTF scenes parked 2026-12-27, see gltfscenemanager.h
         <menu_item_check
          label="GLTF Nodes"
          name="GLTF Nodes">
@@ -4518,6 +4521,7 @@
            function="Advanced.ToggleInfoDisplay"
            parameter="nodes" />
         </menu_item_check>
+        -->
         <menu_item_check
          label="Shadow Frusta"
          name="Shadow Frusta">

@@ -212,7 +212,8 @@ set(viewer_SOURCE_FILES
     vjlocalmeshimportdae.cpp
     fslocalmeshimportgltf.cpp
 
-    gltfscenemanager.cpp
+    # glTF scenes parked 2026-12-27, see gltfscenemanager.h
+    # gltfscenemanager.cpp
     # <FS:Ansariel> Group GLTF files into their subfolders
     #gltf/asset.cpp
     #gltf/accessor.cpp
@@ -371,7 +372,8 @@ set(viewer_SOURCE_FILES
     llfloaterfonttest.cpp
     llfloaterforgetuser.cpp
     llfloatergesture.cpp
-    llfloatergltfasseteditor.cpp
+    # glTF scenes parked 2026-12-27, see gltfscenemanager.h
+    # llfloatergltfasseteditor.cpp
     llfloatergodtools.cpp
     llfloatergotoline.cpp
     llfloatergridstatus.cpp
@@ -470,8 +472,10 @@ set(viewer_SOURCE_FILES
     llgesturemgr.cpp
     llgiveinventory.cpp
     llglsandbox.cpp
-    llgltffolderitem.cpp
-    llgltffoldermodel.cpp
+    # glTF scenes parked 2026-12-27, see gltfscenemanager.h
+    # llgltffolderitem.cpp
+    # glTF scenes parked 2026-12-27, see gltfscenemanager.h
+    # llgltffoldermodel.cpp
     llgltfmateriallist.cpp
     llgltfmaterialpreviewmgr.cpp
     llgroupactions.cpp
@@ -1089,7 +1093,8 @@ set(viewer_HEADER_FILES
     vjlocalmeshimportdae.h
     fslocalmeshimportgltf.h
 
-    gltfscenemanager.h
+    # glTF scenes parked 2026-12-27, see gltfscenemanager.h
+    # gltfscenemanager.h
     groupchatlistener.h
     # <FS:Ansariel> Group GLTF files into their subfolders
     #gltf/asset.h
@@ -1259,7 +1264,8 @@ set(viewer_HEADER_FILES
     llfloaterfonttest.h
     llfloaterforgetuser.h
     llfloatergesture.h
-    llfloatergltfasseteditor.h
+    # glTF scenes parked 2026-12-27, see gltfscenemanager.h
+    # llfloatergltfasseteditor.h
     llfloatergodtools.h
     llfloatergotoline.h
     llfloatergridstatus.h
@@ -1361,8 +1367,10 @@ set(viewer_HEADER_FILES
     llgesturelistener.h
     llgesturemgr.h
     llgiveinventory.h
-    llgltffolderitem.h
-    llgltffoldermodel.h
+    # glTF scenes parked 2026-12-27, see gltfscenemanager.h
+    # llgltffolderitem.h
+    # glTF scenes parked 2026-12-27, see gltfscenemanager.h
+    # llgltffoldermodel.h
     llgltfmateriallist.h
     llgltfmaterialpreviewmgr.h
     llgroupactions.h

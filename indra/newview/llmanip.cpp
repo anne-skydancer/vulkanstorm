@@ -385,11 +385,12 @@ LLVector3 LLManip::getPivotPoint()
     if (root_object && (mObjectSelection->getObjectCount() == 1 || sActualRoot) && mObjectSelection->getSelectType() != SELECT_TYPE_HUD)
     {
         LLSelectNode* select_node = mObjectSelection->getFirstNode();
-        if (select_node->mSelectedGLTFNode != -1)
-        {
-            pos = root_object->getGLTFNodePositionAgent(select_node->mSelectedGLTFNode);
-        }
-        else
+        // glTF scenes parked 2026-12-27, see gltfscenemanager.h
+        // if (select_node->mSelectedGLTFNode != -1)
+        // {
+        //     pos = root_object->getGLTFNodePositionAgent(select_node->mSelectedGLTFNode);
+        // }
+        // else
         {
             pos = root_object->getPivotPositionAgent();
         }

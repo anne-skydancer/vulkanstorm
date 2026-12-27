@@ -1,3 +1,5 @@
+// Parked 2026-12-27 with the glTF scenes: not compiled. See gltfscenemanager.h.
+
 /**
  * @file gltfscenemanager.cpp
  * @brief Builds menus out of items.

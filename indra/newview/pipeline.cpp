@@ -128,7 +128,8 @@
 #include "llscenemonitor.h"
 #include "llprogressview.h"
 #include "llcleanup.h"
-#include "gltfscenemanager.h"
+// glTF scenes parked 2026-12-27, see gltfscenemanager.h
+// #include "gltfscenemanager.h"
 // [RLVa:KB] - Checked: RLVa-2.0.0
 #include "llvisualeffect.h"
 #include "rlvactions.h"
@@ -5629,7 +5630,8 @@ void LLPipeline::renderDebug()
         }
     }
 
-    LL::GLTFSceneManager::instance().renderDebug();
+    // glTF scenes parked 2026-12-27, see gltfscenemanager.h
+    // LL::GLTFSceneManager::instance().renderDebug();
 
     if (gPipeline.hasRenderDebugMask(LLPipeline::RENDER_DEBUG_OCCLUSION))
     { //render visible selected group occlusion geometry
@@ -7620,12 +7622,13 @@ LLViewerObject* LLPipeline::lineSegmentIntersectInWorld(const LLVector4a& start,
 
     S32 node_hit = -1;
     S32 primitive_hit = -1;
-    LLDrawable* hit = LL::GLTFSceneManager::instance().lineSegmentIntersect(start, local_end, pick_transparent, pick_rigged, pick_unselectable, pick_reflection_probe, &node_hit, &primitive_hit, &position, tex_coord, normal, tangent);
-    if (hit)
-    {
-        drawable = hit;
-        local_end = position;
-    }
+    // glTF scenes parked 2026-12-27, see gltfscenemanager.h
+    // LLDrawable* hit = LL::GLTFSceneManager::instance().lineSegmentIntersect(start, local_end, pick_transparent, pick_rigged, pick_unselectable, pick_reflection_probe, &node_hit, &primitive_hit, &position, tex_coord, normal, tangent);
+    // if (hit)
+    // {
+    //     drawable = hit;
+    //     local_end = position;
+    // }
 
     if (gltf_node_hit)
     {
@@ -7753,14 +7756,15 @@ void LLPipeline::renderGLTFObjects(U32 type, bool texture, bool rigged)
     gGL.loadMatrix(gGLModelView);
     gGLLastMatrix = NULL;
 
-    if (!rigged)
-    {
-        LL::GLTFSceneManager::instance().renderOpaque();
-    }
-    else
-    {
-        LL::GLTFSceneManager::instance().render(true, true);
-    }
+    // glTF scenes parked 2026-12-27, see gltfscenemanager.h
+    // if (!rigged)
+    // {
+    //     LL::GLTFSceneManager::instance().renderOpaque();
+    // }
+    // else
+    // {
+    //     LL::GLTFSceneManager::instance().render(true, true);
+    // }
 }
 
 // Currently only used for shadows -Cosmic,2023-04-19

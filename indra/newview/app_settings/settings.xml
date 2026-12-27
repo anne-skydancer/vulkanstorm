@@ -10868,6 +10868,7 @@ Change of this parameter will affect the layout of buttons in notification toast
       <key>Value</key>
       <integer>0</integer>
     </map>
+    <!-- glTF scenes parked 2026-12-27, see gltfscenemanager.h
     <key>RenderCanUseGLTFPBROpaqueShaders</key>
     <map>
         <key>Comment</key>
@@ -10879,6 +10880,7 @@ Change of this parameter will affect the layout of buttons in notification toast
         <key>Value</key>
         <integer>1</integer>
     </map>
+    -->
     <key>RenderCanUseTerrainBakeShaders</key>
     <map>
         <key>Comment</key>
@@ -24244,6 +24246,7 @@ Change of this parameter will affect the layout of buttons in notification toast
   <key>Value</key>
   <integer>0</integer>
 </map>
+  <!-- glTF scenes parked 2026-12-27, see gltfscenemanager.h
   <key>GLTFEnabled</key>
   <map>
     <key>Comment</key>
@@ -24255,6 +24258,7 @@ Change of this parameter will affect the layout of buttons in notification toast
     <key>Value</key>
     <integer>0</integer>
   </map>
+  -->
   <key>RenderHDREnabled</key>
   <map>
     <key>Comment</key>
