@@ -2463,6 +2463,7 @@ std::unordered_map<LLGLenum, LLGLboolean> LLGLState::sStateMap;
 namespace
 {
     U32 sStateBits = 0;
+    U32 sStateSetBits = 0; // states ever set through the tracker, for checkStates
 
     inline S32 gl_state_bit(LLGLenum state)
     {
@@ -2503,6 +2504,7 @@ namespace
         const S32 bit = gl_state_bit(state);
         if (bit >= 0)
         {
+            sStateSetBits |= (1u << bit);
             if (val == GL_TRUE) sStateBits |= (1u << bit);
             else                sStateBits &= ~(1u << bit);
             return;
@@ -2519,6 +2521,7 @@ GLboolean LLGLDepthTest::sWriteEnabled = GL_TRUE; // OpenGL default
 void LLGLState::initClass()
 {
     sStateBits = 0;
+    sStateSetBits = 0;
     set_tracked_state(GL_DITHER, GL_TRUE, sStateMap);
 
     //make sure multisample defaults to disabled
@@ -2530,6 +2533,7 @@ void LLGLState::initClass()
 void LLGLState::restoreGL()
 {
     sStateBits = 0;
+    sStateSetBits = 0;
     sStateMap.clear();
     initClass();
 }
@@ -2592,6 +2596,24 @@ void LLGLState::checkStates(GLboolean writeAlpha)
         LLGLboolean cur_state = iter->second;
         LLGLboolean gl_state = glIsEnabled(state);
         if(cur_state != gl_state)
+        {
+            dumpStates();
+            LL_GL_ERRS << llformat("LLGLState error. State: 0x%04x",state) << LL_ENDL;
+        }
+    }
+
+    // The common states live in sStateBits, not in sStateMap. GL_DEPTH_TEST is
+    // left out: LLGLDepthTest owns it and checks it in its own checkState().
+    static const LLGLenum bit_states[] = {
+        GL_BLEND, GL_CULL_FACE, GL_SCISSOR_TEST, GL_STENCIL_TEST, GL_DITHER, GL_MULTISAMPLE,
+        GL_POLYGON_OFFSET_FILL, GL_POLYGON_OFFSET_LINE, GL_LINE_SMOOTH, GL_CLIP_DISTANCE0,
+        GL_DEPTH_CLAMP, GL_SAMPLE_ALPHA_TO_COVERAGE, GL_FRAMEBUFFER_SRGB, GL_PRIMITIVE_RESTART,
+        GL_TEXTURE_CUBE_MAP_SEAMLESS
+    };
+    for (LLGLenum state : bit_states)
+    {
+        if ((sStateSetBits & (1u << gl_state_bit(state))) &&
+            get_tracked_state(state, sStateMap) != glIsEnabled(state))
         {
             dumpStates();
             LL_GL_ERRS << llformat("LLGLState error. State: 0x%04x",state) << LL_ENDL;
