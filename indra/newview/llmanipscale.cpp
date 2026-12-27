@@ -268,6 +268,7 @@ void LLManipScale::render()
                     F32 max_select_distance = gSavedSettings.getF32("MaxSelectDistance");
                     if (range_from_agent_squared > max_select_distance * max_select_distance)
                     {
+                        gGL.popMatrix();
                         return;
                     }
                 }
