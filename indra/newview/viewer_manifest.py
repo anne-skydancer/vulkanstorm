@@ -824,10 +824,6 @@ class Windows_x86_64_Manifest(ViewerManifest):
                 self.path("BugSplat64.dll")
                 self.path("BugSplatRc64.dll")
 
-            if self.args['tracy'] == 'ON':
-                with self.prefix(src=os.path.join(pkgdir, 'bin')):
-                    self.path("tracy-profiler.exe")
-
             # Growl
             self.path("growl.dll")
             self.path("growl++.dll")
@@ -2742,7 +2738,6 @@ if __name__ == "__main__":
         dict(name='openal', description="""Indication openal libraries are needed""", default='OFF'),
         dict(name='soloud', description="""Include SoLoud package licenses""", default='OFF'),
         dict(name='neoj2k', description="""Indication neo-j2k (USE_NEOJ2K) is the J2C codec: 'on' bundles its shared library and licence, 'static' its licence only""", default='OFF'),
-        dict(name='tracy', description="""Indication tracy profiler is enabled""", default='OFF'),
         dict(name='inno', description="Use Inno Setup for Windows installers", default='OFF'),
         dict(name='velopack', description="""Use Velopack installer instead of NSIS""", default='OFF'),
         dict(name='avx2', description="""Indication avx2 instruction set is enabled""", default='OFF'),

@@ -2504,7 +2504,6 @@ if (WINDOWS)
         "--soloud=${USE_SOLOUD}"
         "--neoj2k=${NEOJ2K_MANIFEST}"
         "--mesazink=${USE_MESAZINK}"
-        "--tracy=${USE_TRACY}"
         "--avx2=${USE_AVX2_OPTIMIZATION}"
         --build=${CMAKE_CURRENT_BINARY_DIR}
         --buildtype=$<CONFIG>
@@ -2549,7 +2548,6 @@ if (WINDOWS)
             "--openal=${USE_OPENAL}"
             "--soloud=${USE_SOLOUD}"
             "--neoj2k=${NEOJ2K_MANIFEST}"
-            "--tracy=${USE_TRACY}"
             "--avx2=${USE_AVX2_OPTIMIZATION}"
             --build=${CMAKE_CURRENT_BINARY_DIR}
             --buildtype=$<IF:$<BOOL:${LL_GENERATOR_IS_MULTI_CONFIG}>,$<CONFIG>,${CMAKE_BUILD_TYPE}>
@@ -2621,7 +2619,6 @@ if (WINDOWS)
               "--soloud=${USE_SOLOUD}"
               "--neoj2k=${NEOJ2K_MANIFEST}"
               "--mesazink=${USE_MESAZINK}"
-              "--tracy=${USE_TRACY}"
               "--inno=${USE_INNOSETUP}"
               "--velopack=${USE_VELOPACK}"
               "--avx2=${USE_AVX2_OPTIMIZATION}"
@@ -2863,7 +2860,6 @@ if (LINUX)
         "--soloud=${USE_SOLOUD}"
         "--neoj2k=${NEOJ2K_MANIFEST}"
         "--mesazink=${USE_MESAZINK}"
-        "--tracy=${USE_TRACY}"
         "--avx2=${USE_AVX2_OPTIMIZATION}"        
         --build=${CMAKE_CURRENT_BINARY_DIR}
         --buildtype=${CMAKE_BUILD_TYPE}
@@ -2896,7 +2892,6 @@ if (LINUX)
       "--soloud=${USE_SOLOUD}"
       "--neoj2k=${NEOJ2K_MANIFEST}"
         "--mesazink=${USE_MESAZINK}"
-      "--tracy=${USE_TRACY}"
       "--avx2=${USE_AVX2_OPTIMIZATION}"      
       --build=${CMAKE_CURRENT_BINARY_DIR}
       --buildtype=${CMAKE_BUILD_TYPE}
@@ -3000,7 +2995,6 @@ if (DARWIN)
       "--openal=${USE_OPENAL}"
       "--soloud=${USE_SOLOUD}"
       "--neoj2k=${NEOJ2K_MANIFEST}"
-      "--tracy=${USE_TRACY}"
       "--avx2=${USE_AVX2_OPTIMIZATION}"      
       --build=${CMAKE_CURRENT_BINARY_DIR}
       --buildtype=$<CONFIG>
@@ -3039,7 +3033,6 @@ if (DARWIN)
           "--openal=${USE_OPENAL}"
           "--soloud=${USE_SOLOUD}"
           "--neoj2k=${NEOJ2K_MANIFEST}"
-          "--tracy=${USE_TRACY}"
           "--avx2=${USE_AVX2_OPTIMIZATION}"          
           --build=${CMAKE_CURRENT_BINARY_DIR}
           --buildtype=${CMAKE_BUILD_TYPE}
