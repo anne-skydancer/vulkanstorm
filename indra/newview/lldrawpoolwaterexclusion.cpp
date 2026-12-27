@@ -58,10 +58,8 @@ void LLDrawPoolWaterExclusion::render(S32 pass)
     {
         // Just treat our water planes as double sided for the purposes of generating the exclusion mask.
         LLGLDisable cullface(GL_CULL_FACE);
-        pwaterpool->pushWaterPlanes(0);
-
-        // Take care of the edge water tiles.
-        pwaterpool->pushWaterPlanes(1);
+        // one call draws all the planes, edge water tiles included
+        pwaterpool->pushWaterPlanes();
     }
 
     gDrawColorProgram.uniform4f(LLShaderMgr::DIFFUSE_COLOR, 0, 0, 0, 1);
