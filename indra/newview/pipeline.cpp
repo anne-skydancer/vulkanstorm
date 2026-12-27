@@ -10122,7 +10122,8 @@ void LLPipeline::renderFinalize()
 
     // <FS:Beq> Restore shader post proc for Vignette
     LLRenderTarget* auxActiveBuffer = sourceBuffer;
-    LLRenderTarget* auxTargetBuffer = RenderFSAAType ? &mRT->screen : &mPostPingMap;
+    // <Vulkanstorm> without antialiasing the free buffer is targetBuffer: after depth of field mPostPingMap holds the picture
+    LLRenderTarget* auxTargetBuffer = RenderFSAAType ? &mRT->screen : targetBuffer;
 // [RLVa:KB] - @setsphere
     if (RlvActions::hasBehaviour(RLV_BHVR_SETSPHERE))
     {
