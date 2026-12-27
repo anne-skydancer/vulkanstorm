@@ -10116,6 +10116,10 @@ void LLPipeline::renderFinalize()
         renderDoF(sourceBuffer, targetBuffer);
         std::swap(sourceBuffer, targetBuffer);
     }
+    else
+    {
+        sDoFEnabled = false; // renderDoF did not run, so the focus point cross must go too
+    }
 
      if (RenderFSAAType == 1)
     {
