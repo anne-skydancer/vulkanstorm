@@ -1542,7 +1542,11 @@ void LLTexLayer::renderMorphMasks(S32 x, S32 y, S32 width, S32 height, const LLC
                 alpha_data = nullptr;
             }
 
-            mAlphaCache[cache_index] = alpha_data;
+            // <Vulkanstorm> the same mask made again: free the earlier copy
+            U8*& cached_data = mAlphaCache[cache_index];
+            ll_aligned_free_32(cached_data);
+            cached_data = alpha_data;
+            // </Vulkanstorm>
         }
 
         getTexLayerSet()->getAvatarAppearance()->dirtyMesh();
