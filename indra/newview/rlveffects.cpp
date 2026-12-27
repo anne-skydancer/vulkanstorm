@@ -179,7 +179,10 @@ ERlvCmdRet RlvSphereEffect::onModeChanged(const LLUUID& idRlvObj, const boost::o
 {
     if (RlvSphereEffect* pEffect = LLVfxManager::instance().getEffect<RlvSphereEffect>(idRlvObj))
     {
-        pEffect->m_eMode = (ESphereMode)((newValue) ? boost::get<int>(newValue.value()) : c_SphereDefaultMode);
+        // <Vulkanstorm> run() draws nothing for a mode that does not exist, yet its buffers are swapped; use the default
+        const int mode = (newValue) ? boost::get<int>(newValue.value()) : c_SphereDefaultMode;
+        pEffect->m_eMode = (ESphereMode)((mode >= 0 && mode < (int)ESphereMode::Count) ? mode : c_SphereDefaultMode);
+        // </Vulkanstorm>
     }
     return RLV_RET_SUCCESS;
 }
