@@ -584,9 +584,6 @@ LLWindowWin32::LLWindowWin32(LLWindowCallbacks* callbacks,
     mKeyVirtualKey = 0;
     mhDC = NULL;
     mhRC = NULL;
-    memset(mCurrentGammaRamp, 0, sizeof(mCurrentGammaRamp));
-    memset(mPrevGammaRamp, 0, sizeof(mPrevGammaRamp));
-    mCustomGammaSet = false;
     mWindowHandle = NULL;
 
     mRect = {0, 0, 0, 0};
@@ -1047,9 +1044,6 @@ void LLWindowWin32::close()
 
         mhRC = NULL;
     }
-
-    // Restore gamma to the system values.
-    restoreGamma();
 
     LL_INFOS("Window") << "Cleanup and destruction of Window Thread" << LL_ENDL;
 
@@ -3765,62 +3759,6 @@ void LLWindowWin32::flashIcon(F32 seconds)
         }
     });
     // </FS:Ansariel>
-}
-
-F32 LLWindowWin32::getGamma()
-{
-    return mCurrentGamma;
-}
-
-bool LLWindowWin32::restoreGamma()
-{
-    ASSERT_MAIN_THREAD();
-    if (mCustomGammaSet)
-    {
-        LL_DEBUGS("Window") << "Restoring gamma" << LL_ENDL;
-        mCustomGammaSet = false;
-        return SetDeviceGammaRamp(mhDC, mPrevGammaRamp);
-    }
-    return true;
-}
-
-bool LLWindowWin32::setGamma(const F32 gamma)
-{
-    ASSERT_MAIN_THREAD();
-    mCurrentGamma = gamma;
-
-    //Get the previous gamma ramp to restore later.
-    if (!mCustomGammaSet)
-    {
-        if (!gGLManager.mIsIntel) // skip for Intel GPUs (see SL-11341)
-        {
-            LL_DEBUGS("Window") << "Getting the previous gamma ramp to restore later" << LL_ENDL;
-            if (!GetDeviceGammaRamp(mhDC, mPrevGammaRamp))
-            {
-                LL_WARNS("Window") << "Failed to get the previous gamma ramp" << LL_ENDL;
-                return false;
-            }
-        }
-        mCustomGammaSet = true;
-    }
-
-    LL_DEBUGS("Window") << "Setting gamma to " << gamma << LL_ENDL;
-
-    for ( int i = 0; i < 256; ++i )
-    {
-        int mult = 256 - ( int ) ( ( gamma - 1.0f ) * 128.0f );
-
-        int value = mult * i;
-
-        if ( value > 0xffff )
-            value = 0xffff;
-
-        mCurrentGammaRamp[0][i] =
-            mCurrentGammaRamp[1][i] =
-            mCurrentGammaRamp[2][i] = (WORD) value;
-    };
-
-    return SetDeviceGammaRamp ( mhDC, mCurrentGammaRamp );
 }
 
 void LLWindowWin32::setFSAASamples(const U32 fsaa_samples)

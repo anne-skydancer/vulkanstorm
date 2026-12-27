@@ -1109,40 +1109,6 @@ void LLWindowMacOSX::restoreGLContext()
     CGLSetCurrentContext(mContext);
 }
 
-F32 LLWindowMacOSX::getGamma()
-{
-    F32 result = 2.2;   // Default to something sane
-
-    CGGammaValue redMin;
-    CGGammaValue redMax;
-    CGGammaValue redGamma;
-    CGGammaValue greenMin;
-    CGGammaValue greenMax;
-    CGGammaValue greenGamma;
-    CGGammaValue blueMin;
-    CGGammaValue blueMax;
-    CGGammaValue blueGamma;
-
-    if(CGGetDisplayTransferByFormula(
-        mDisplay,
-        &redMin,
-        &redMax,
-        &redGamma,
-        &greenMin,
-        &greenMax,
-        &greenGamma,
-        &blueMin,
-        &blueMax,
-        &blueGamma) == kCGErrorSuccess)
-    {
-        // So many choices...
-        // Let's just return the green channel gamma for now.
-        result = greenGamma;
-    }
-
-    return result;
-}
-
 U32 LLWindowMacOSX::getFSAASamples()
 {
     return mFSAASamples;
@@ -1152,60 +1118,6 @@ void LLWindowMacOSX::setFSAASamples(const U32 samples)
 {
     mFSAASamples = samples;
     mForceRebuild = true;
-}
-
-bool LLWindowMacOSX::restoreGamma()
-{
-    CGDisplayRestoreColorSyncSettings();
-    return true;
-}
-
-bool LLWindowMacOSX::setGamma(const F32 gamma)
-{
-    CGGammaValue redMin;
-    CGGammaValue redMax;
-    CGGammaValue redGamma;
-    CGGammaValue greenMin;
-    CGGammaValue greenMax;
-    CGGammaValue greenGamma;
-    CGGammaValue blueMin;
-    CGGammaValue blueMax;
-    CGGammaValue blueGamma;
-
-    // MBW -- XXX -- Should we allow this in windowed mode?
-
-    if(CGGetDisplayTransferByFormula(
-        mDisplay,
-        &redMin,
-        &redMax,
-        &redGamma,
-        &greenMin,
-        &greenMax,
-        &greenGamma,
-        &blueMin,
-        &blueMax,
-        &blueGamma) != kCGErrorSuccess)
-    {
-        return false;
-    }
-
-    if(CGSetDisplayTransferByFormula(
-        mDisplay,
-        redMin,
-        redMax,
-        gamma,
-        greenMin,
-        greenMax,
-        gamma,
-        blueMin,
-        blueMax,
-        gamma) != kCGErrorSuccess)
-    {
-        return false;
-    }
-
-
-    return true;
 }
 
 bool LLWindowMacOSX::isCursorHidden()

@@ -95,11 +95,8 @@ public:
     /*virtual*/ bool copyTextToPrimary(const LLWString & src);
 
     /*virtual*/ void flashIcon(F32 seconds);
-    /*virtual*/ F32 getGamma();
-    /*virtual*/ bool setGamma(const F32 gamma); // Set the gamma
     /*virtual*/ U32 getFSAASamples();
     /*virtual*/ void setFSAASamples(const U32 samples);
-    /*virtual*/ bool restoreGamma();            // Restore original gamma table (before updating gamma)
     /*virtual*/ ESwapMethod getSwapMethod() { return mSwapMethod; }
     /*virtual*/ void processMiscNativeEvents();
     /*virtual*/ void gatherInput();
@@ -215,7 +212,6 @@ protected:
     bool        mNeedsResize;       // Constructor figured out the window is too big, it needs a resize.
     LLCoordScreen   mNeedsResizeSize;
     F32         mOverrideAspectRatio;
-    F32     mGamma;
     U32     mFSAASamples;
 
     int     mSDLFlags;

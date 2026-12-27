@@ -30,7 +30,7 @@
 #include "llviewercontrol.h"
 
 // Library includes
-#include "llwindow.h"   // getGamma()
+#include "llwindow.h"
 
 // <FS:Zi> Handle IME text input getting enabled or disabled
 #if LL_SDL2
@@ -457,25 +457,6 @@ static bool handleTreeLODChanged(const LLSD& newvalue)
 static bool handleFlexLODChanged(const LLSD& newvalue)
 {
     LLVolumeImplFlexible::sUpdateFactor = (F32) newvalue.asReal();
-    return true;
-}
-
-static bool handleGammaChanged(const LLSD& newvalue)
-{
-    F32 gamma = (F32) newvalue.asReal();
-    if (gamma == 0.0f)
-    {
-        gamma = 1.0f; // restore normal gamma
-    }
-    if (gViewerWindow && gViewerWindow->getWindow() && gamma != gViewerWindow->getWindow()->getGamma())
-    {
-        // Only save it if it's changed
-        if (!gViewerWindow->getWindow()->setGamma(gamma))
-        {
-            LL_WARNS() << "setGamma failed!" << LL_ENDL;
-        }
-    }
-
     return true;
 }
 
@@ -1341,7 +1322,6 @@ void settings_setup_listeners()
     setting_setup_signal_listener(gSavedSettings, "RenderTerrainLODFactor", handleTerrainLODChanged);
     setting_setup_signal_listener(gSavedSettings, "RenderTreeLODFactor", handleTreeLODChanged);
     setting_setup_signal_listener(gSavedSettings, "RenderFlexTimeFactor", handleFlexLODChanged);
-    setting_setup_signal_listener(gSavedSettings, "RenderGamma", handleGammaChanged);
     setting_setup_signal_listener(gSavedSettings, "RenderFogRatio", handleFogRatioChanged);
     setting_setup_signal_listener(gSavedSettings, "RenderMaxPartCount", handleMaxPartCountChanged);
     setting_setup_signal_listener(gSavedSettings, "RenderDynamicLOD", handleRenderDynamicLODChanged);

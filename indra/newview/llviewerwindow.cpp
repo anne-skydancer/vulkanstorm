@@ -2197,17 +2197,6 @@ void LLViewerWindow::initBase()
 
     LLRect full_window(0, height, width, 0);
 
-    ////////////////////
-    //
-    // Set the gamma
-    //
-
-    F32 gamma = gSavedSettings.getF32("RenderGamma");
-    if (gamma != 0.0f)
-    {
-        getWindow()->setGamma(gamma);
-    }
-
     // Create global views
 
     // Login screen and main_view.xml need edit menus for preferences and browser

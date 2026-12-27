@@ -443,8 +443,7 @@ LLWindowSDL::LLWindowSDL(LLWindowCallbacks* callbacks,
              bool ignore_pixel_depth, U32 fsaa_samples, bool useLegacyCursors)
     : LLWindow(callbacks, fullscreen, flags),
       Lock_Display(NULL),
-      //Unlock_Display(NULL), mGamma(1.0f)
-      Unlock_Display(NULL), mGamma(1.0f),
+      Unlock_Display(NULL),
       mUseLegacyCursors(useLegacyCursors) // </FS:LO>
 {
     // Initialize the keyboard
@@ -995,7 +994,6 @@ bool LLWindowSDL::createContext(int x, int y, int width, int height, int bits, b
                       SDL_DEFAULT_REPEAT_INTERVAL))
         LL_WARNS() << "Couldn't enable key-repeat: " << SDL_GetError() <<LL_ENDL;
 
-    // Don't need to get the current gamma, since there's a call that restores it to the system defaults.
     return true;
 }
 
@@ -1250,27 +1248,6 @@ U32 LLWindowSDL::getFSAASamples()
 void LLWindowSDL::setFSAASamples(const U32 samples)
 {
     mFSAASamples = samples;
-}
-
-F32 LLWindowSDL::getGamma()
-{
-    return 1/mGamma;
-}
-
-bool LLWindowSDL::restoreGamma()
-{
-    //CGDisplayRestoreColorSyncSettings();
-    SDL_SetGamma(1.0f, 1.0f, 1.0f);
-    return true;
-}
-
-bool LLWindowSDL::setGamma(const F32 gamma)
-{
-    mGamma = gamma;
-    if (mGamma == 0) mGamma = 0.1f;
-    mGamma = 1/mGamma;
-    SDL_SetGamma(mGamma, mGamma, mGamma);
-    return true;
 }
 
 bool LLWindowSDL::isCursorHidden()
