@@ -8189,21 +8189,22 @@ void LLViewerObject::shrinkWrap()
     }
 }
 
-void LLViewerObject::setGLTFAsset(const LLUUID& id)
-{
-    //get the sculpt params and set the sculpt type and id
-    auto* param = getExtraParameterEntryCreate(LLNetworkData::PARAMS_SCULPT);
+// glTF scenes parked 2026-12-27, see gltfscenemanager.h
+// void LLViewerObject::setGLTFAsset(const LLUUID& id)
+// {
+//     //get the sculpt params and set the sculpt type and id
+//     auto* param = getExtraParameterEntryCreate(LLNetworkData::PARAMS_SCULPT);
 
-    LLSculptParams* sculpt_params = (LLSculptParams*)param->data;
-    sculpt_params->setSculptTexture(id, LL_SCULPT_TYPE_GLTF);
+//     LLSculptParams* sculpt_params = (LLSculptParams*)param->data;
+//     sculpt_params->setSculptTexture(id, LL_SCULPT_TYPE_GLTF);
 
-    setParameterEntryInUse(LLNetworkData::PARAMS_SCULPT, true, true);
+//     setParameterEntryInUse(LLNetworkData::PARAMS_SCULPT, true, true);
 
-    // Update the volume
-    LLVolumeParams volume_params;
-    volume_params.setSculptID(id, LL_SCULPT_TYPE_GLTF);
-    updateVolume(volume_params);
-}
+//     // Update the volume
+//     LLVolumeParams volume_params;
+//     volume_params.setSculptID(id, LL_SCULPT_TYPE_GLTF);
+//     updateVolume(volume_params);
+// }
 
 void LLViewerObject::clearTEWaterExclusion(const U8 te)
 {

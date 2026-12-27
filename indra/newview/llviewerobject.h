@@ -872,7 +872,8 @@ public:
     // set the GLTF asset for this LLViewerObject  to the specified asset id
     // id MUST be for a GLTF asset (LLAssetType::AT_GLTF)
     // will relesae any currently held references to a GLTF asset on id change
-    void setGLTFAsset(const LLUUID& id);
+    // glTF scenes parked 2026-12-27, see gltfscenemanager.h
+    // void setGLTFAsset(const LLUUID& id);
 
     // Associated GLTF Asset
     std::shared_ptr<LL::GLTF::Asset> mGLTFAsset;

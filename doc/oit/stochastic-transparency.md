@@ -119,6 +119,7 @@ shadow maps and probes, and the face's own normal map, whose alpha scales the gl
 specular map, whose alpha scales the environment intensity), so that its alpha is the shaded
 pass's alpha. The ordinary programs are unchanged, so sorted alpha draws as before.
 
+(glTF scenes are parked since 27 December 2026, see `gltfscenemanager.h`; this paragraph describes their code.)
 The GLTF scene's blended variants (`pbrmetallicroughnessF.glsl` with `ALPHA_BLEND`, lit and unlit,
 single and multi-UV, static and rigged: eight) have alpha-only variants of their own
 (`gGLTFAlphaStochasticProgram`, built by `make_gltf_variant`), drawn by `GLTFSceneManager::render`
