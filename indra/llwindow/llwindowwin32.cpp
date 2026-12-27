@@ -5275,6 +5275,35 @@ void LLWindowWin32::LLWindowWin32Thread::checkDXMem()
     }
     else
     {
+        // <Vulkanstorm> The budget is that of the card OpenGL runs on: a card of the same maker,
+        // and of those the one with the most dedicated memory. Software adapters are not counted.
+        // The first card in the list need not be that one.
+        const UINT gl_vendor_id = gGLManager.mIsIntel ? 0x8086 : gGLManager.mIsAMD ? 0x1002 : gGLManager.mIsNVIDIA ? 0x10DE : 0;
+        bool preferred_is_gl_vendor = false;
+        UINT preferred_adapter_index = ~0u; // none
+        SIZE_T preferred_dedicated_memory = 0;
+        IDXGIAdapter1* p_candidate = nullptr;
+        for (UINT i = 0; SUCCEEDED(p_factory->EnumAdapters1(i, &p_candidate)); ++i)
+        {
+            DXGI_ADAPTER_DESC1 desc;
+            if (SUCCEEDED(p_candidate->GetDesc1(&desc))
+                && !(desc.Flags & DXGI_ADAPTER_FLAG_SOFTWARE)
+                && !wcsstr(desc.Description, L"Microsoft Basic Render Driver"))
+            {
+                const bool is_gl_vendor = desc.VendorId == gl_vendor_id;
+                if (preferred_adapter_index == ~0u
+                    || (is_gl_vendor && !preferred_is_gl_vendor)
+                    || (is_gl_vendor == preferred_is_gl_vendor && desc.DedicatedVideoMemory > preferred_dedicated_memory))
+                {
+                    preferred_adapter_index = i;
+                    preferred_dedicated_memory = desc.DedicatedVideoMemory;
+                    preferred_is_gl_vendor = is_gl_vendor;
+                }
+            }
+            p_candidate->Release();
+        }
+        // </Vulkanstorm>
+
         IDXGIAdapter3* p_dxgi_adapter = nullptr;
         UINT graphics_adapter_index = 0;
         while (true)
@@ -5289,9 +5318,9 @@ void LLWindowWin32::LLWindowWin32Thread::checkDXMem()
             }
             else
             {
-                if (graphics_adapter_index == 0) // Should it check largest one isntead of first?
+                if (graphics_adapter_index == preferred_adapter_index)
                 {
-                    DXGI_QUERY_VIDEO_MEMORY_INFO info;
+                    DXGI_QUERY_VIDEO_MEMORY_INFO info{};
                     p_dxgi_adapter->QueryVideoMemoryInfo(0, DXGI_MEMORY_SEGMENT_GROUP_LOCAL, &info);
 
                     // Alternatively use GetDesc from below to get adapter's memory
