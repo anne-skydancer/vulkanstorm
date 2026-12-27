@@ -190,7 +190,6 @@ LLColor4 LLPipeline::PreviewSpecular2;
 LLVector3 LLPipeline::PreviewDirection0;
 LLVector3 LLPipeline::PreviewDirection1;
 LLVector3 LLPipeline::PreviewDirection2;
-F32 LLPipeline::RenderGlowMaxExtractAlpha;
 S32 LLPipeline::RenderGlowResolutionPow;
 S32 LLPipeline::RenderGlowIterations;
 F32 LLPipeline::RenderGlowWidth;
@@ -634,7 +633,6 @@ void LLPipeline::init()
     connectRefreshCachedSettingsSafe("PreviewDirection0");
     connectRefreshCachedSettingsSafe("PreviewDirection1");
     connectRefreshCachedSettingsSafe("PreviewDirection2");
-    connectRefreshCachedSettingsSafe("RenderGlowMaxExtractAlpha");
     connectRefreshCachedSettingsSafe("RenderGlowResolutionPow");
     connectRefreshCachedSettingsSafe("RenderGlowIterations");
     connectRefreshCachedSettingsSafe("RenderGlowWidth");
@@ -1365,7 +1363,6 @@ void LLPipeline::refreshCachedSettings()
     PreviewDirection0 = gSavedSettings.getVector3("PreviewDirection0");
     PreviewDirection1 = gSavedSettings.getVector3("PreviewDirection1");
     PreviewDirection2 = gSavedSettings.getVector3("PreviewDirection2");
-    RenderGlowMaxExtractAlpha = gSavedSettings.getF32("RenderGlowMaxExtractAlpha");
     RenderGlowResolutionPow = gSavedSettings.getS32("RenderGlowResolutionPow");
     RenderGlowIterations = gSavedSettings.getS32("RenderGlowIterations");
     RenderGlowWidth = gSavedSettings.getF32("RenderGlowWidth");
@@ -9111,9 +9108,6 @@ void LLPipeline::generateGlow(LLRenderTarget* src)
         mGlow[2].clear();
 
         gGlowExtractProgram.bind();
-        F32 maxAlpha = RenderGlowMaxExtractAlpha;
-
-        gGlowExtractProgram.uniform1f(LLShaderMgr::GLOW_MAX_EXTRACT_ALPHA, maxAlpha);
 
         if (RenderGlowNoise)
         {

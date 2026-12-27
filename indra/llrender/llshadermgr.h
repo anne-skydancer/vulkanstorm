@@ -158,7 +158,6 @@ public:
         BOX_CENTER,                         //  "box_center"
         BOX_SIZE,                           //  "box_size"
 
-        GLOW_MAX_EXTRACT_ALPHA,             //  "maxExtractAlpha"
         GLOW_STRENGTH,                      //  "glowStrength"
         GLOW_DELTA,                         //  "glowDelta"
         GLOW_NOISE_MAP,                     //  "glowNoiseMap"

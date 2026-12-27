@@ -32,7 +32,6 @@ uniform sampler2D diffuseMap;
 uniform sampler2D glowNoiseMap;
 uniform vec2 screen_res;
 #endif
-uniform float maxExtractAlpha;
 
 in vec2 vary_texcoord0;
 
