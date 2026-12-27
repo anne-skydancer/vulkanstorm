@@ -5347,7 +5347,7 @@ void LLWindowWin32::LLWindowWin32Thread::checkDXMem()
                     else
                     {
                         LL_INFOS("RenderInit") << "VRAM Budget (DX9): " << budget_mb
-                            << " MB, current (WMI): " << gGLManager.mVRAM << " MB" << LL_ENDL;
+                            << " MB, current: " << gGLManager.mVRAM << " MB" << LL_ENDL;
                     }
                 }
 
