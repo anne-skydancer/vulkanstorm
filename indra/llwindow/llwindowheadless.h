@@ -78,11 +78,8 @@ public:
     /*virtual*/ bool pasteTextFromClipboard(LLWString &dst) override {return false; }
     /*virtual*/ bool copyTextToClipboard(const LLWString &src) override {return false; }
     /*virtual*/ void flashIcon(F32 seconds) override {}
-    /*virtual*/ F32 getGamma() override {return 1.0f; }
-    /*virtual*/ bool setGamma(const F32 gamma) override {return false; } // Set the gamma
     /*virtual*/ void setFSAASamples(const U32 fsaa_samples) override { }
     /*virtual*/ U32 getFSAASamples() override { return 0; }
-    /*virtual*/ bool restoreGamma() override {return false; }   // Restore original gamma table (before updating gamma)
     //virtual ESwapMethod getSwapMethod() override { return mSwapMethod; }
     /*virtual*/ void gatherInput() override {}
     /*virtual*/ void delayInputProcessing() override {}

@@ -1442,7 +1442,16 @@ void LLTexLayer::renderMorphMasks(S32 x, S32 y, S32 width, S32 height, const LLC
 
             if (!skip_readback)
             {
-                if (gGLManager.mIsIntel)
+                // <Vulkanstorm> without a passed target the drawing went into the currently bound one
+                LLRenderTarget* read_target = bound_target ? bound_target : LLRenderTarget::getCurrentBoundTarget();
+
+                if (gGLManager.mIsIntel && !read_target)
+                {
+                    LL_WARNS("Morph") << "No render target to read back the morph mask from: " << getName() << LL_ENDL;
+                    memset(alpha_data, 0, mem_size); // a defined empty mask
+                }
+                // </Vulkanstorm>
+                else if (gGLManager.mIsIntel)
                 { // work-around for broken intel drivers which cannot do glReadPixels on an RGBA FBO
                     // returning only the alpha portion without locking up downstream
 
@@ -1452,43 +1461,12 @@ void LLTexLayer::renderMorphMasks(S32 x, S32 y, S32 width, S32 height, const LLC
                     //
                     // U8* temp = (U8*)ll_aligned_malloc_32(mem_size << 2); // allocate same size, but RGBA
 
-                    U32 textureW{}, textureH{};
-
-                    if (bound_target)
-                    {
-                        textureW = bound_target->getWidth();
-                        textureH = bound_target->getHeight();
-                    }
-                    else if (LLRenderTarget::getCurrentBoundTarget())
-                    {
-                        textureW = LLRenderTarget::getCurrentBoundTarget()->getWidth();
-                        textureH = LLRenderTarget::getCurrentBoundTarget()->getHeight();
-                    }
+                    // <Vulkanstorm> size and texture from the same target
+                    U32 textureW = read_target->getWidth();
+                    U32 textureH = read_target->getHeight();
+                    gGL.getTexUnit(0)->bind(read_target);
+                    // </Vulkanstorm>
                     // </FS:ND>
-
-                    if (bound_target)
-                    {
-                        gGL.getTexUnit(0)->bind(bound_target);
-                    }
-                    else
-                    {
-                        // <FS:ND> Last resort if there is no bound render target
-                        // Maybe it would make sense to call
-                        // gGL.getTexUnit(0)->bind( LLRenderTarget::getCurrentBoundTarget ) in case  LLRenderTarget::getCurrentBoundTarget != nullptr rather than bindManual(TT_TEXTURE,0)
-                        // but seems to be fine without
-                        if (!textureW || !textureH)
-                        {
-                            // <Vulkanstorm> the enum itself (0) was passed as the GL target; use the GL target as the readback below does
-                            LLGLint glTemp{};
-                            glGetTexLevelParameteriv(LLTexUnit::getInternalType(LLTexUnit::TT_TEXTURE), 0, GL_TEXTURE_WIDTH, (GLint*)&glTemp);
-                            textureW = glTemp;
-                            glGetTexLevelParameteriv(LLTexUnit::getInternalType(LLTexUnit::TT_TEXTURE), 0, GL_TEXTURE_HEIGHT, (GLint*)&glTemp);
-                            textureH = glTemp;
-                        }
-                        // </FS>ND>
-
-                        gGL.getTexUnit(0)->bindManual(LLTexUnit::TT_TEXTURE, 0);
-                    }
 
                     // <FS:ND> Check invariants and allocate memory
                     llassert_always(textureH > 0);
@@ -1564,7 +1542,11 @@ void LLTexLayer::renderMorphMasks(S32 x, S32 y, S32 width, S32 height, const LLC
                 alpha_data = nullptr;
             }
 
-            mAlphaCache[cache_index] = alpha_data;
+            // <Vulkanstorm> the same mask made again: free the earlier copy
+            U8*& cached_data = mAlphaCache[cache_index];
+            ll_aligned_free_32(cached_data);
+            cached_data = alpha_data;
+            // </Vulkanstorm>
         }
 
         getTexLayerSet()->getAvatarAppearance()->dirtyMesh();

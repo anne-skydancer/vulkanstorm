@@ -92,7 +92,7 @@ protected:
     LLCoordGL mOrigin;
     LL_ALIGN_16(LLCamera mCamera);
 
-    LLRenderTarget* mBoundTarget;
+    LLRenderTarget* mBoundTarget = nullptr; // <Vulkanstorm/> requestUpdateImmediate() can read it before the first render sets it
 
     typedef std::set<LLViewerDynamicTexture*> instance_list_t;
     static instance_list_t sInstances[ LLViewerDynamicTexture::ORDER_COUNT ];

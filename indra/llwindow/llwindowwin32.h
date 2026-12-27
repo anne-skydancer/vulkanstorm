@@ -85,11 +85,8 @@ public:
     bool pasteTextFromClipboard(LLWString &dst) override;
     bool copyTextToClipboard(const LLWString &src) override;
     void flashIcon(F32 seconds) override;
-    F32 getGamma() override;
-    bool setGamma(const F32 gamma) override; // Set the gamma
     void setFSAASamples(const U32 fsaa_samples) override;
     U32 getFSAASamples() override;
-    bool restoreGamma() override;            // Restore original gamma table (before updating gamma)
     ESwapMethod getSwapMethod() override { return mSwapMethod; }
     void gatherInput() override;
     void delayInputProcessing() override;
@@ -228,13 +225,9 @@ protected:
 
     static bool sIsClassRegistered; // has the window class been registered?
 
-    F32         mCurrentGamma;
     U32         mFSAASamples;
     U32         mMaxCores; // for debugging only -- maximum number of CPU cores to use, or 0 for no limit
     F32         mMaxGLVersion; // maximum OpenGL version to attempt to use (clamps to 3.2 - 4.6)
-    WORD        mPrevGammaRamp[3][256];
-    WORD        mCurrentGammaRamp[3][256];
-    bool        mCustomGammaSet;
 
     LPWSTR      mIconResource;
     LPWSTR      mIconSmallResource;

@@ -457,7 +457,7 @@
   <color name="BuildToolsTextBackgroundColor" reference="SL-Titanium" />
   <color name="BuildToolsXAxisColor" reference="Red" />
   <color name="BuildToolsYAxisColor" reference="Green" />
-  <color name="BuildToolsZAxisColor" reference="Blue" />
+  <color name="BuildToolsZAxisColor" value="0.25 0.5 1 1" />
   <color name="ListViewBgColor" reference="ScrollBgWriteableColor" />
   <color name="ListViewSelectedBgColor" reference="ScrollSelectedBGColor" />
   <color name="ListViewSelectedFgColor" reference="ScrollSelectedFGColor" />

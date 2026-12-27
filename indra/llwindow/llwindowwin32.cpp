@@ -392,12 +392,8 @@ struct LLWindowWin32::LLWindowWin32Thread : public LL::ThreadPool
     // Call from main thread
     bool wakeAndDestroy();
 
-    void glReady()
-    {
-        mGLReady = true;
-    }
-
     // Use DXGI to check memory (because WMI doesn't report more than 4Gb)
+    // Call from main thread, once the GL manager is initialized
     void checkDXMem();
 
     /// called by main thread to post work to this window thread
@@ -497,10 +493,7 @@ public:
     HWND mWindowHandleThrd = NULL;
     HDC mhDCThrd = 0;
 
-    // *HACK: Attempt to prevent startup crashes by deferring memory accounting
-    // until after some graphics setup. See SL-20177. -Cosmic,2023-09-18
-    bool mGLReady = false;
-    bool mGotGLBuffer = false;
+    bool mGotGLBuffer = false; // main thread; ask once, so a new context keeps the user's own figure
     LLAtomicBool mDeleteOnExit = false;
 private:
     std::unique_ptr<LLWatchdogTimeout> mWindowTimeout;
@@ -584,9 +577,6 @@ LLWindowWin32::LLWindowWin32(LLWindowCallbacks* callbacks,
     mKeyVirtualKey = 0;
     mhDC = NULL;
     mhRC = NULL;
-    memset(mCurrentGammaRamp, 0, sizeof(mCurrentGammaRamp));
-    memset(mPrevGammaRamp, 0, sizeof(mPrevGammaRamp));
-    mCustomGammaSet = false;
     mWindowHandle = NULL;
 
     mRect = {0, 0, 0, 0};
@@ -1047,9 +1037,6 @@ void LLWindowWin32::close()
 
         mhRC = NULL;
     }
-
-    // Restore gamma to the system values.
-    restoreGamma();
 
     LL_INFOS("Window") << "Cleanup and destruction of Window Thread" << LL_ENDL;
 
@@ -1814,12 +1801,9 @@ const   S32   max_format  = (S32)num_formats - 1;
     // ok to post quit messages now
     mPostQuit = true;
 
-    // *HACK: Attempt to prevent startup crashes by deferring memory accounting
-    // until after some graphics setup. See SL-20177. -Cosmic,2023-09-18
-    mWindowThread->post([=]()
-    {
-        mWindowThread->glReady();
-    });
+    // <Vulkanstorm> Memory accounting comes after the graphics setup (SL-20177). Asked here and not on the window thread, so the figure is there before
+    // anything reads it and cannot arrive later over the user's own (FSForcedVideoMemory).
+    mWindowThread->checkDXMem();
 
     if (auto_show)
     {
@@ -3767,62 +3751,6 @@ void LLWindowWin32::flashIcon(F32 seconds)
     // </FS:Ansariel>
 }
 
-F32 LLWindowWin32::getGamma()
-{
-    return mCurrentGamma;
-}
-
-bool LLWindowWin32::restoreGamma()
-{
-    ASSERT_MAIN_THREAD();
-    if (mCustomGammaSet)
-    {
-        LL_DEBUGS("Window") << "Restoring gamma" << LL_ENDL;
-        mCustomGammaSet = false;
-        return SetDeviceGammaRamp(mhDC, mPrevGammaRamp);
-    }
-    return true;
-}
-
-bool LLWindowWin32::setGamma(const F32 gamma)
-{
-    ASSERT_MAIN_THREAD();
-    mCurrentGamma = gamma;
-
-    //Get the previous gamma ramp to restore later.
-    if (!mCustomGammaSet)
-    {
-        if (!gGLManager.mIsIntel) // skip for Intel GPUs (see SL-11341)
-        {
-            LL_DEBUGS("Window") << "Getting the previous gamma ramp to restore later" << LL_ENDL;
-            if (!GetDeviceGammaRamp(mhDC, mPrevGammaRamp))
-            {
-                LL_WARNS("Window") << "Failed to get the previous gamma ramp" << LL_ENDL;
-                return false;
-            }
-        }
-        mCustomGammaSet = true;
-    }
-
-    LL_DEBUGS("Window") << "Setting gamma to " << gamma << LL_ENDL;
-
-    for ( int i = 0; i < 256; ++i )
-    {
-        int mult = 256 - ( int ) ( ( gamma - 1.0f ) * 128.0f );
-
-        int value = mult * i;
-
-        if ( value > 0xffff )
-            value = 0xffff;
-
-        mCurrentGammaRamp[0][i] =
-            mCurrentGammaRamp[1][i] =
-            mCurrentGammaRamp[2][i] = (WORD) value;
-    };
-
-    return SetDeviceGammaRamp ( mhDC, mCurrentGammaRamp );
-}
-
 void LLWindowWin32::setFSAASamples(const U32 fsaa_samples)
 {
     ASSERT_MAIN_THREAD();
@@ -5317,15 +5245,13 @@ private:
 
 void LLWindowWin32::LLWindowWin32Thread::checkDXMem()
 {
-    if (!mGLReady || mGotGLBuffer) { return; }
+    if (mGotGLBuffer) { return; }
 
     if ((gGLManager.mHasAMDAssociations || gGLManager.mHasNVXGpuMemoryInfo) && gGLManager.mVRAM != 0)
     { // OpenGL already told us the memory budget, don't ask DX
         mGotGLBuffer = true;
         return;
     }
-
-    pauseTimeout();
 
     IDXGIFactory4* p_factory = nullptr;
 
@@ -5337,6 +5263,35 @@ void LLWindowWin32::LLWindowWin32Thread::checkDXMem()
     }
     else
     {
+        // <Vulkanstorm> The budget is that of the card OpenGL runs on: a card of the same maker,
+        // and of those the one with the most dedicated memory. Software adapters are not counted.
+        // The first card in the list need not be that one.
+        const UINT gl_vendor_id = gGLManager.mIsIntel ? 0x8086 : gGLManager.mIsAMD ? 0x1002 : gGLManager.mIsNVIDIA ? 0x10DE : 0;
+        bool preferred_is_gl_vendor = false;
+        UINT preferred_adapter_index = ~0u; // none
+        SIZE_T preferred_dedicated_memory = 0;
+        IDXGIAdapter1* p_candidate = nullptr;
+        for (UINT i = 0; SUCCEEDED(p_factory->EnumAdapters1(i, &p_candidate)); ++i)
+        {
+            DXGI_ADAPTER_DESC1 desc;
+            if (SUCCEEDED(p_candidate->GetDesc1(&desc))
+                && !(desc.Flags & DXGI_ADAPTER_FLAG_SOFTWARE)
+                && !wcsstr(desc.Description, L"Microsoft Basic Render Driver"))
+            {
+                const bool is_gl_vendor = desc.VendorId == gl_vendor_id;
+                if (preferred_adapter_index == ~0u
+                    || (is_gl_vendor && !preferred_is_gl_vendor)
+                    || (is_gl_vendor == preferred_is_gl_vendor && desc.DedicatedVideoMemory > preferred_dedicated_memory))
+                {
+                    preferred_adapter_index = i;
+                    preferred_dedicated_memory = desc.DedicatedVideoMemory;
+                    preferred_is_gl_vendor = is_gl_vendor;
+                }
+            }
+            p_candidate->Release();
+        }
+        // </Vulkanstorm>
+
         IDXGIAdapter3* p_dxgi_adapter = nullptr;
         UINT graphics_adapter_index = 0;
         while (true)
@@ -5351,17 +5306,17 @@ void LLWindowWin32::LLWindowWin32Thread::checkDXMem()
             }
             else
             {
-                if (graphics_adapter_index == 0) // Should it check largest one isntead of first?
+                if (graphics_adapter_index == preferred_adapter_index)
                 {
-                    DXGI_QUERY_VIDEO_MEMORY_INFO info;
+                    DXGI_QUERY_VIDEO_MEMORY_INFO info{};
                     p_dxgi_adapter->QueryVideoMemoryInfo(0, DXGI_MEMORY_SEGMENT_GROUP_LOCAL, &info);
 
                     // Alternatively use GetDesc from below to get adapter's memory
                     UINT64 budget_mb = info.Budget / (1024 * 1024);
-                    if (gGLManager.mIsIntel)
+                    // <Vulkanstorm> Every maker is limited by main memory, not Intel alone
                     {
                         U32Megabytes phys_mb = gSysMemory.getPhysicalMemoryKB();
-                        LL_WARNS() << "Physical memory: " << phys_mb << " MB" << LL_ENDL;
+                        LL_INFOS() << "Physical memory: " << phys_mb << " MB" << LL_ENDL;
 
                         if (phys_mb > 0)
                         {
@@ -5378,7 +5333,7 @@ void LLWindowWin32::LLWindowWin32Thread::checkDXMem()
                                 budget_mb = llmin(budget_mb, (UINT64)(phys_mb * 0.75));
                             }
                         }
-                        else
+                        else if (gGLManager.mIsIntel)
                         {
                             // if no data available, cap to 2Gb
                             budget_mb = llmin(budget_mb, (UINT64)2048);
@@ -5392,7 +5347,7 @@ void LLWindowWin32::LLWindowWin32Thread::checkDXMem()
                     else
                     {
                         LL_INFOS("RenderInit") << "VRAM Budget (DX9): " << budget_mb
-                            << " MB, current (WMI): " << gGLManager.mVRAM << " MB" << LL_ENDL;
+                            << " MB, current: " << gGLManager.mVRAM << " MB" << LL_ENDL;
                     }
                 }
 
@@ -5430,8 +5385,6 @@ void LLWindowWin32::LLWindowWin32Thread::checkDXMem()
     }
 
     mGotGLBuffer = true;
-
-    resumeTimeout("checkDXMem");
 }
 
 void LLWindowWin32::LLWindowWin32Thread::run()
@@ -5453,9 +5406,6 @@ void LLWindowWin32::LLWindowWin32Thread::run()
     while (! getQueue().done())
     {
         LL_PROFILE_ZONE_SCOPED_CATEGORY_WIN32;
-
-        // Check memory budget using DirectX if OpenGL doesn't have the means to tell us
-        checkDXMem();
 
         if (mWindowHandleThrd != 0)
         {
@@ -5548,9 +5498,6 @@ bool LLWindowWin32::LLWindowWin32Thread::wakeAndDestroy()
         LL_WARNS("Window") << "Tried to close Queue. Win32 thread Queue already closed." << LL_ENDL;
         return false;
     }
-
-    // Stop checking budget
-    mGLReady = false;
 
     // Capture current handle before we lose it
     HWND old_handle = mWindowHandleThrd;

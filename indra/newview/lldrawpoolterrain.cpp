@@ -48,6 +48,7 @@
 #include "pipeline.h"
 #include "llviewershadermgr.h"
 #include "llrender.h"
+#include "llimagegl.h"
 #include "llenvironment.h"
 #include "llsettingsvo.h"
 
@@ -60,6 +61,23 @@ F32 LLDrawPoolTerrain::sPBRDetailScale = DETAIL_SCALE;
 static LLGLSLShader* sShader = NULL;
 static LLTrace::BlockTimerStatHandle FTM_SHADOW_TERRAIN("Terrain Shadow");
 
+
+// <Vulkanstorm> terrain samples with repeat, but particles and HUD icons share these textures and ask for
+// clamp. Put a texture's own mode back after the draw, while it is still bound to the unit. A texture that
+// wants repeat (nearly all) costs no GL call.
+static void restoreAddressMode(S32 channel, const LLViewerTexture* texturep)
+{
+    const LLImageGL* imagep = texturep ? texturep->getGLTexture() : nullptr;
+    if (imagep && imagep->getAddressMode() != LLTexUnit::TAM_WRAP)
+    {
+        LLTexUnit* unit = gGL.getTexUnit(channel);
+        if (unit->getCurrTexture() == imagep->getTexName())
+        {
+            unit->setTextureAddressMode(imagep->getAddressMode());
+        }
+    }
+}
+// </Vulkanstorm>
 
 LLDrawPoolTerrain::LLDrawPoolTerrain(LLViewerTexture *texturep) :
     LLFacePool(POOL_TERRAIN),
@@ -317,6 +335,11 @@ void LLDrawPoolTerrain::renderFullShaderTextures()
     // GL_BLEND disabled by default
     drawLoop();
 
+    restoreAddressMode(detail0, detail_texture0p); // <Vulkanstorm/>
+    restoreAddressMode(detail1, detail_texture1p);
+    restoreAddressMode(detail2, detail_texture2p);
+    restoreAddressMode(detail3, detail_texture3p);
+
     // Disable multitexture
     sShader->disableTexture(LLViewerShaderMgr::TERRAIN_ALPHARAMP);
     sShader->disableTexture(LLViewerShaderMgr::TERRAIN_DETAIL0);
@@ -382,6 +405,13 @@ void LLDrawPoolTerrain::renderFullShaderPBR(bool use_local_materials)
     S32 detail_metalrough[terrain_material_count];
     S32 detail_emissive[terrain_material_count];
 
+    // <Vulkanstorm> what each unit got, for restoreAddressMode() after the draw
+    const LLViewerTexture* bound_basecolor[terrain_material_count] = {};
+    const LLViewerTexture* bound_normal[terrain_material_count] = {};
+    const LLViewerTexture* bound_metalrough[terrain_material_count] = {};
+    const LLViewerTexture* bound_emissive[terrain_material_count] = {};
+    // </Vulkanstorm>
+
     for (U32 i = 0; i < terrain_material_count; ++i)
     {
         LLViewerTexture* detail_basecolor_texturep = nullptr;
@@ -399,28 +429,24 @@ void LLDrawPoolTerrain::renderFullShaderPBR(bool use_local_materials)
         }
 
         detail_basecolor[i] = sShader->enableTexture(LLViewerShaderMgr::TERRAIN_DETAIL0_BASE_COLOR + i);
-        if (detail_basecolor_texturep)
+        if (!detail_basecolor_texturep)
         {
-            gGL.getTexUnit(detail_basecolor[i])->bind(detail_basecolor_texturep);
+            detail_basecolor_texturep = LLViewerFetchedTexture::sWhiteImagep;
         }
-        else
-        {
-            gGL.getTexUnit(detail_basecolor[i])->bind(LLViewerFetchedTexture::sWhiteImagep);
-        }
+        gGL.getTexUnit(detail_basecolor[i])->bind(detail_basecolor_texturep);
+        bound_basecolor[i] = detail_basecolor_texturep; // <Vulkanstorm/>
         gGL.getTexUnit(detail_basecolor[i])->setTextureAddressMode(LLTexUnit::TAM_WRAP);
         gGL.getTexUnit(detail_basecolor[i])->activate();
 
         if (sPBRDetailMode >= TERRAIN_PBR_DETAIL_NORMAL)
         {
             detail_normal[i] = sShader->enableTexture(LLViewerShaderMgr::TERRAIN_DETAIL0_NORMAL + i);
-            if (detail_normal_texturep)
+            if (!detail_normal_texturep)
             {
-                gGL.getTexUnit(detail_normal[i])->bind(detail_normal_texturep);
+                detail_normal_texturep = LLViewerFetchedTexture::sFlatNormalImagep;
             }
-            else
-            {
-                gGL.getTexUnit(detail_normal[i])->bind(LLViewerFetchedTexture::sFlatNormalImagep);
-            }
+            gGL.getTexUnit(detail_normal[i])->bind(detail_normal_texturep);
+            bound_normal[i] = detail_normal_texturep; // <Vulkanstorm/>
             gGL.getTexUnit(detail_normal[i])->setTextureAddressMode(LLTexUnit::TAM_WRAP);
             gGL.getTexUnit(detail_normal[i])->activate();
         }
@@ -428,14 +454,12 @@ void LLDrawPoolTerrain::renderFullShaderPBR(bool use_local_materials)
         if (sPBRDetailMode >= TERRAIN_PBR_DETAIL_METALLIC_ROUGHNESS)
         {
             detail_metalrough[i] = sShader->enableTexture(LLViewerShaderMgr::TERRAIN_DETAIL0_METALLIC_ROUGHNESS + i);
-            if (detail_metalrough_texturep)
+            if (!detail_metalrough_texturep)
             {
-                gGL.getTexUnit(detail_metalrough[i])->bind(detail_metalrough_texturep);
+                detail_metalrough_texturep = LLViewerFetchedTexture::sWhiteImagep;
             }
-            else
-            {
-                gGL.getTexUnit(detail_metalrough[i])->bind(LLViewerFetchedTexture::sWhiteImagep);
-            }
+            gGL.getTexUnit(detail_metalrough[i])->bind(detail_metalrough_texturep);
+            bound_metalrough[i] = detail_metalrough_texturep; // <Vulkanstorm/>
             gGL.getTexUnit(detail_metalrough[i])->setTextureAddressMode(LLTexUnit::TAM_WRAP);
             gGL.getTexUnit(detail_metalrough[i])->activate();
         }
@@ -443,14 +467,12 @@ void LLDrawPoolTerrain::renderFullShaderPBR(bool use_local_materials)
         if (sPBRDetailMode >= TERRAIN_PBR_DETAIL_EMISSIVE)
         {
             detail_emissive[i] = sShader->enableTexture(LLViewerShaderMgr::TERRAIN_DETAIL0_EMISSIVE + i);
-            if (detail_emissive_texturep)
+            if (!detail_emissive_texturep)
             {
-                gGL.getTexUnit(detail_emissive[i])->bind(detail_emissive_texturep);
+                detail_emissive_texturep = LLViewerFetchedTexture::sWhiteImagep;
             }
-            else
-            {
-                gGL.getTexUnit(detail_emissive[i])->bind(LLViewerFetchedTexture::sWhiteImagep);
-            }
+            gGL.getTexUnit(detail_emissive[i])->bind(detail_emissive_texturep);
+            bound_emissive[i] = detail_emissive_texturep; // <Vulkanstorm/>
             gGL.getTexUnit(detail_emissive[i])->setTextureAddressMode(LLTexUnit::TAM_WRAP);
             gGL.getTexUnit(detail_emissive[i])->activate();
         }
@@ -599,6 +621,22 @@ void LLDrawPoolTerrain::renderFullShaderPBR(bool use_local_materials)
 
     for (U32 i = 0; i < terrain_material_count; ++i)
     {
+        // <Vulkanstorm> before the units are unbound; a map that was not bound is null
+        restoreAddressMode(detail_basecolor[i], bound_basecolor[i]);
+        if (sPBRDetailMode >= TERRAIN_PBR_DETAIL_NORMAL)
+        {
+            restoreAddressMode(detail_normal[i], bound_normal[i]);
+        }
+        if (sPBRDetailMode >= TERRAIN_PBR_DETAIL_METALLIC_ROUGHNESS)
+        {
+            restoreAddressMode(detail_metalrough[i], bound_metalrough[i]);
+        }
+        if (sPBRDetailMode >= TERRAIN_PBR_DETAIL_EMISSIVE)
+        {
+            restoreAddressMode(detail_emissive[i], bound_emissive[i]);
+        }
+        // </Vulkanstorm>
+
         sShader->disableTexture(LLViewerShaderMgr::TERRAIN_DETAIL0_BASE_COLOR + i);
         if (sPBRDetailMode >= TERRAIN_PBR_DETAIL_NORMAL)
         {

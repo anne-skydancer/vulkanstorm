@@ -78,11 +78,8 @@ public:
     bool pasteTextFromClipboard(LLWString &dst) override;
     bool copyTextToClipboard(const LLWString & src) override;
     void flashIcon(F32 seconds) override;
-    F32 getGamma() override;
-    bool setGamma(const F32 gamma) override; // Set the gamma
     U32 getFSAASamples() override;
     void setFSAASamples(const U32 fsaa_samples) override;
-    bool restoreGamma() override;           // Restore original gamma table (before updating gamma)
     ESwapMethod getSwapMethod() override { return mSwapMethod; }
     void gatherInput() override;
     void delayInputProcessing() override {};
