@@ -6714,6 +6714,12 @@ void LLPipeline::setupHWLights()
 
     if (local_light_count >= 1)
     {
+        // several calls a frame (the scene, reflection faces, previews): the fades move on in the first one only,
+        // so that all of them see the same value
+        static U32 fade_frame = U32_MAX;
+        const bool advance_fade = fade_frame != LLFrameTimer::getFrameCount();
+        fade_frame = LLFrameTimer::getFrameCount();
+
         for (light_set_t::iterator iter = mNearbyLights.begin();
              iter != mNearbyLights.end(); ++iter)
         {
@@ -6745,15 +6751,18 @@ void LLPipeline::setupHWLights()
             if (fade < LIGHT_FADE_TIME)
             {
                 // fade in/out light
+                if (advance_fade)
+                {
+                    fade += fade >= 0.f ? gFrameIntervalSeconds.value() : -gFrameIntervalSeconds.value();
+                    ((Light*) (&(*iter)))->fade = fade;
+                }
                 if (fade >= 0.f)
                 {
                     fade = fade / LIGHT_FADE_TIME;
-                    ((Light*) (&(*iter)))->fade += gFrameIntervalSeconds.value();
                 }
                 else
                 {
                     fade = 1.f + fade / LIGHT_FADE_TIME;
-                    ((Light*) (&(*iter)))->fade -= gFrameIntervalSeconds.value();
                 }
                 fade = llclamp(fade,0.f,1.f);
                 light_color *= fade;
