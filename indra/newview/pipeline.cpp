@@ -10842,7 +10842,7 @@ void LLPipeline::renderDeferredLighting()
                 static LLCachedControl<bool> desaturate_irr(gSavedSettings, "RenderDesaturateIrradiance", true);
                 static LLCachedControl<F32> exposure_ctrl(gSavedSettings, "RenderExposure", 1.f);
                 static LLCachedControl<U32> tonemap_type_ctrl(gSavedSettings, "RenderTonemapType", 0U);
-                static LLCachedControl<bool> should_auto_adjust(gSavedSettings, "RenderAutoAdjustLegacySky", true);
+                static LLCachedControl<bool> should_auto_adjust(gSavedSettings, "RenderSkyAutoAdjustLegacy", false);
 
                 const bool at2_sky = mAtmosphereLUTs.isBuilt();
                 soften_shader.uniform1i(sAtSkyActive, at2_sky ? 1 : 0);
