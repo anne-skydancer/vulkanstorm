@@ -166,8 +166,8 @@ U64 LLImageGL::getTextureBytesAllocatedExact()
 
 //statics
 
-U32 LLImageGL::sUniqueCount             = 0;
-U32 LLImageGL::sBindCount               = 0;
+std::atomic<U32> LLImageGL::sUniqueCount{ 0 };
+std::atomic<U32> LLImageGL::sBindCount{ 0 };
 S32 LLImageGL::sCount                   = 0;
 
 bool LLImageGL::sGlobalUseAnisotropic   = false;
@@ -446,6 +446,9 @@ void LLImageGL::updateStats(F32 current_time)
 {
     LL_PROFILE_ZONE_SCOPED_CATEGORY_TEXTURE;
     sLastFrameTime = current_time;
+    // the bind figures are per frame
+    sBindCount = 0;
+    sUniqueCount = 0;
 }
 
 //----------------------------------------------------------------------------
