@@ -2706,7 +2706,24 @@ bool LLImageGL::scaleDown(S32 desired_discard)
         // draw a full screen triangle
         if (gGL.getTexUnit(0)->bind(this, true, true))
         {
+            // <Vulkanstorm> Legacy formats are stored in R8 / RG8 behind a swizzle (see setManualImage).
+            // The copy below takes the stored channels, so the draw must sample them unswizzled.
+            const bool has_swizzle = gl_pixformat != mFormatPrimary;
+            GLint swizzle[4] = {};
+            if (has_swizzle)
+            {
+                const GLint identity[] = { GL_RED, GL_GREEN, GL_BLUE, GL_ALPHA };
+                glGetTexParameteriv(mTarget, GL_TEXTURE_SWIZZLE_RGBA, swizzle);
+                glTexParameteriv(mTarget, GL_TEXTURE_SWIZZLE_RGBA, identity);
+            }
+            // </Vulkanstorm>
+
             glDrawArrays(GL_TRIANGLES, 0, 3);
+
+            if (has_swizzle)
+            {
+                glTexParameteriv(mTarget, GL_TEXTURE_SWIZZLE_RGBA, swizzle); // <Vulkanstorm/>
+            }
 
 #if LL_DARWIN
             // On mac OS, flush before freeing, otherwise the texture may be
