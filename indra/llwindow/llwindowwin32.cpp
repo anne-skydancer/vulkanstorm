@@ -392,12 +392,8 @@ struct LLWindowWin32::LLWindowWin32Thread : public LL::ThreadPool
     // Call from main thread
     bool wakeAndDestroy();
 
-    void glReady()
-    {
-        mGLReady = true;
-    }
-
     // Use DXGI to check memory (because WMI doesn't report more than 4Gb)
+    // Call from main thread, once the GL manager is initialized
     void checkDXMem();
 
     /// called by main thread to post work to this window thread
@@ -497,10 +493,7 @@ public:
     HWND mWindowHandleThrd = NULL;
     HDC mhDCThrd = 0;
 
-    // *HACK: Attempt to prevent startup crashes by deferring memory accounting
-    // until after some graphics setup. See SL-20177. -Cosmic,2023-09-18
-    bool mGLReady = false;
-    bool mGotGLBuffer = false;
+    bool mGotGLBuffer = false; // main thread; ask once, so a new context keeps the user's own figure
     LLAtomicBool mDeleteOnExit = false;
 private:
     std::unique_ptr<LLWatchdogTimeout> mWindowTimeout;
@@ -1808,12 +1801,9 @@ const   S32   max_format  = (S32)num_formats - 1;
     // ok to post quit messages now
     mPostQuit = true;
 
-    // *HACK: Attempt to prevent startup crashes by deferring memory accounting
-    // until after some graphics setup. See SL-20177. -Cosmic,2023-09-18
-    mWindowThread->post([=]()
-    {
-        mWindowThread->glReady();
-    });
+    // <Vulkanstorm> Memory accounting comes after the graphics setup (SL-20177). Asked here and not on the window thread, so the figure is there before
+    // anything reads it and cannot arrive later over the user's own (FSForcedVideoMemory).
+    mWindowThread->checkDXMem();
 
     if (auto_show)
     {
@@ -5255,15 +5245,13 @@ private:
 
 void LLWindowWin32::LLWindowWin32Thread::checkDXMem()
 {
-    if (!mGLReady || mGotGLBuffer) { return; }
+    if (mGotGLBuffer) { return; }
 
     if ((gGLManager.mHasAMDAssociations || gGLManager.mHasNVXGpuMemoryInfo) && gGLManager.mVRAM != 0)
     { // OpenGL already told us the memory budget, don't ask DX
         mGotGLBuffer = true;
         return;
     }
-
-    pauseTimeout();
 
     IDXGIFactory4* p_factory = nullptr;
 
@@ -5397,8 +5385,6 @@ void LLWindowWin32::LLWindowWin32Thread::checkDXMem()
     }
 
     mGotGLBuffer = true;
-
-    resumeTimeout("checkDXMem");
 }
 
 void LLWindowWin32::LLWindowWin32Thread::run()
@@ -5420,9 +5406,6 @@ void LLWindowWin32::LLWindowWin32Thread::run()
     while (! getQueue().done())
     {
         LL_PROFILE_ZONE_SCOPED_CATEGORY_WIN32;
-
-        // Check memory budget using DirectX if OpenGL doesn't have the means to tell us
-        checkDXMem();
 
         if (mWindowHandleThrd != 0)
         {
@@ -5515,9 +5498,6 @@ bool LLWindowWin32::LLWindowWin32Thread::wakeAndDestroy()
         LL_WARNS("Window") << "Tried to close Queue. Win32 thread Queue already closed." << LL_ENDL;
         return false;
     }
-
-    // Stop checking budget
-    mGLReady = false;
 
     // Capture current handle before we lose it
     HWND old_handle = mWindowHandleThrd;
