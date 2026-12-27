@@ -1603,6 +1603,8 @@ void LLManipScale::renderSnapGuides(const LLBBox& bbox)
         gGL.color4f(tick_color.mV[VRED], tick_color.mV[VGREEN], tick_color.mV[VBLUE], tick_color.mV[VALPHA] * 0.1f);
         gGL.vertex3fv(line_end.mV);
         gGL.end();
+        // draw before the next pass moves the viewport
+        gGL.flush();
     }
 
     {
@@ -1751,6 +1753,8 @@ void LLManipScale::renderSnapGuides(const LLBBox& bbox)
                 gGL.vertex3fv(tick_end.mV);
             }
             gGL.end();
+            // draw before the next pass moves the viewport
+            gGL.flush();
         }
 
         // render upper tick labels
