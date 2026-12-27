@@ -190,9 +190,6 @@ LLVector3 LLPipeline::PreviewDirection0;
 LLVector3 LLPipeline::PreviewDirection1;
 LLVector3 LLPipeline::PreviewDirection2;
 F32 LLPipeline::RenderGlowMaxExtractAlpha;
-F32 LLPipeline::RenderGlowWarmthAmount;
-LLVector3 LLPipeline::RenderGlowLumWeights;
-LLVector3 LLPipeline::RenderGlowWarmthWeights;
 S32 LLPipeline::RenderGlowResolutionPow;
 S32 LLPipeline::RenderGlowIterations;
 F32 LLPipeline::RenderGlowWidth;
@@ -637,9 +634,6 @@ void LLPipeline::init()
     connectRefreshCachedSettingsSafe("PreviewDirection1");
     connectRefreshCachedSettingsSafe("PreviewDirection2");
     connectRefreshCachedSettingsSafe("RenderGlowMaxExtractAlpha");
-    connectRefreshCachedSettingsSafe("RenderGlowWarmthAmount");
-    connectRefreshCachedSettingsSafe("RenderGlowLumWeights");
-    connectRefreshCachedSettingsSafe("RenderGlowWarmthWeights");
     connectRefreshCachedSettingsSafe("RenderGlowResolutionPow");
     connectRefreshCachedSettingsSafe("RenderGlowIterations");
     connectRefreshCachedSettingsSafe("RenderGlowWidth");
@@ -1371,9 +1365,6 @@ void LLPipeline::refreshCachedSettings()
     PreviewDirection1 = gSavedSettings.getVector3("PreviewDirection1");
     PreviewDirection2 = gSavedSettings.getVector3("PreviewDirection2");
     RenderGlowMaxExtractAlpha = gSavedSettings.getF32("RenderGlowMaxExtractAlpha");
-    RenderGlowWarmthAmount = gSavedSettings.getF32("RenderGlowWarmthAmount");
-    RenderGlowLumWeights = gSavedSettings.getVector3("RenderGlowLumWeights");
-    RenderGlowWarmthWeights = gSavedSettings.getVector3("RenderGlowWarmthWeights");
     RenderGlowResolutionPow = gSavedSettings.getS32("RenderGlowResolutionPow");
     RenderGlowIterations = gSavedSettings.getS32("RenderGlowIterations");
     RenderGlowWidth = gSavedSettings.getF32("RenderGlowWidth");
@@ -9117,17 +9108,8 @@ void LLPipeline::generateGlow(LLRenderTarget* src)
 
         gGlowExtractProgram.bind();
         F32 maxAlpha = RenderGlowMaxExtractAlpha;
-        F32 warmthAmount = RenderGlowWarmthAmount;
-        LLVector3 lumWeights = RenderGlowLumWeights;
-        LLVector3 warmthWeights = RenderGlowWarmthWeights;
 
-        gGlowExtractProgram.uniform1f(LLShaderMgr::GLOW_MIN_LUMINANCE, 9999);
         gGlowExtractProgram.uniform1f(LLShaderMgr::GLOW_MAX_EXTRACT_ALPHA, maxAlpha);
-        gGlowExtractProgram.uniform3f(LLShaderMgr::GLOW_LUM_WEIGHTS, lumWeights.mV[0], lumWeights.mV[1],
-            lumWeights.mV[2]);
-        gGlowExtractProgram.uniform3f(LLShaderMgr::GLOW_WARMTH_WEIGHTS, warmthWeights.mV[0], warmthWeights.mV[1],
-            warmthWeights.mV[2]);
-        gGlowExtractProgram.uniform1f(LLShaderMgr::GLOW_WARMTH_AMOUNT, warmthAmount);
 
         if (RenderGlowNoise)
         {

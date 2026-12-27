@@ -1342,11 +1342,7 @@ void LLShaderMgr::initAttribsAndUniforms()
     mReservedUniforms.push_back("box_size");
 
 
-    mReservedUniforms.push_back("minLuminance");
     mReservedUniforms.push_back("maxExtractAlpha");
-    mReservedUniforms.push_back("lumWeights");
-    mReservedUniforms.push_back("warmthWeights");
-    mReservedUniforms.push_back("warmthAmount");
     mReservedUniforms.push_back("glowStrength");
     mReservedUniforms.push_back("glowDelta");
     mReservedUniforms.push_back("glowNoiseMap");

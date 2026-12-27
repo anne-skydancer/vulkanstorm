@@ -158,11 +158,7 @@ public:
         BOX_CENTER,                         //  "box_center"
         BOX_SIZE,                           //  "box_size"
 
-        GLOW_MIN_LUMINANCE,                 //  "minLuminance"
         GLOW_MAX_EXTRACT_ALPHA,             //  "maxExtractAlpha"
-        GLOW_LUM_WEIGHTS,                   //  "lumWeights"
-        GLOW_WARMTH_WEIGHTS,                //  "warmthWeights"
-        GLOW_WARMTH_AMOUNT,                 //  "warmthAmount"
         GLOW_STRENGTH,                      //  "glowStrength"
         GLOW_DELTA,                         //  "glowDelta"
         GLOW_NOISE_MAP,                     //  "glowNoiseMap"

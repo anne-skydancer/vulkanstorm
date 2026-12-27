@@ -1228,11 +1228,7 @@ public:
     static LLVector3 PreviewDirection0;
     static LLVector3 PreviewDirection1;
     static LLVector3 PreviewDirection2;
-    static F32 RenderGlowMinLuminance;
     static F32 RenderGlowMaxExtractAlpha;
-    static F32 RenderGlowWarmthAmount;
-    static LLVector3 RenderGlowLumWeights;
-    static LLVector3 RenderGlowWarmthWeights;
     static S32 RenderGlowResolutionPow;
     static S32 RenderGlowIterations;
     static F32 RenderGlowWidth;
