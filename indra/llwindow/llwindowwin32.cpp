@@ -5313,10 +5313,10 @@ void LLWindowWin32::LLWindowWin32Thread::checkDXMem()
 
                     // Alternatively use GetDesc from below to get adapter's memory
                     UINT64 budget_mb = info.Budget / (1024 * 1024);
-                    if (gGLManager.mIsIntel)
+                    // <Vulkanstorm> Every maker is limited by main memory, not Intel alone
                     {
                         U32Megabytes phys_mb = gSysMemory.getPhysicalMemoryKB();
-                        LL_WARNS() << "Physical memory: " << phys_mb << " MB" << LL_ENDL;
+                        LL_INFOS() << "Physical memory: " << phys_mb << " MB" << LL_ENDL;
 
                         if (phys_mb > 0)
                         {
@@ -5333,7 +5333,7 @@ void LLWindowWin32::LLWindowWin32Thread::checkDXMem()
                                 budget_mb = llmin(budget_mb, (UINT64)(phys_mb * 0.75));
                             }
                         }
-                        else
+                        else if (gGLManager.mIsIntel)
                         {
                             // if no data available, cap to 2Gb
                             budget_mb = llmin(budget_mb, (UINT64)2048);
