@@ -289,7 +289,7 @@ void LLVOWLSky::drawStars(void)
     if (mStarsVerts.notNull())
     {
         mStarsVerts->setBuffer();
-        mStarsVerts->drawArrays(LLRender::TRIANGLES, 0, getStarsNumVerts()*4);
+        mStarsVerts->drawArrays(LLRender::TRIANGLES, 0, getStarsNumVerts()*6); // <Vulkanstorm/> two triangles per star, see updateStarGeometry
     }
 }
 
