@@ -1,6 +1,6 @@
 name: Pull Request Labeler
 on:
-  - pull_request_target
+  - pull_request # GitHub blocks pull_request_target in public repositories since 2026-12-02
 
 jobs:
   triage:
