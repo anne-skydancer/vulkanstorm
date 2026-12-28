@@ -10,6 +10,7 @@
 #include "llmeshoptimizer.h"
 #include "lltimer.h"
 #include "llviewerobjectlist.h"
+#include "llviewervisualparam.h"
 #include "llviewerjointattachment.h"
 #include "workqueue.h"
 
@@ -36,7 +37,9 @@ class Skins
     // Everything a worker needs, copied on the display thread.
     struct Job
     {
-        struct Piece { std::vector<Matrix> bind; std::vector<U16> slot; };
+        // `joints` counts all bones of the asset; bind and slot end at the
+        // palette's limit, onto which the later ones are clamped.
+        struct Piece { std::vector<Matrix> bind; std::vector<U16> slot; size_t joints=1; };
         struct Face { U32 piece=0; std::vector<LLVector4a> points, weights; std::vector<U16> triangles; };
         std::vector<Piece> pieces;
         std::vector<Face> faces;
@@ -74,7 +77,7 @@ class Skins
             {
                 llproxymesh::Vertex input;
                 if (!face.weights.empty() &&
-                    !llproxymesh::mesh_source::unpackInfluences(face.weights[i],piece.slot.size(),input))
+                    !llproxymesh::mesh_source::unpackInfluences(face.weights[i],piece.joints,input))
                     input.weights={};
                 std::array<int,4> order{0,1,2,3};
                 std::sort(order.begin(),order.end(),[&](int a,int b) { return input.weights[a]>input.weights[b]; });
@@ -271,6 +274,7 @@ class Skins
                 if (binding)
                 {
                     const size_t joints=std::min<size_t>(binding->mJointNums.size(),LL_MAX_JOINTS_PER_MESH_OBJECT);
+                    made.joints=binding->mJointNames.size();
                     for (size_t j=0;j<joints;++j)
                     {
                         LLMatrix4a m;
@@ -304,11 +308,29 @@ class Skins
         if (faces) look.signature=mix(mix(mix(look.signature,v->getID()),asset),faces);
     }
 
+    // The sliders of the body shape and the system clothes. Not the points of
+    // the mesh: blinking and body physics move those all the time.
+    static U64 shape(LLVOAvatar& avatar)
+    {
+        U64 hash=1;
+        for (auto* param=avatar.getFirstVisualParam();param;param=avatar.getNextVisualParam())
+        {
+            if (param->getGroup()!=VISUAL_PARAM_GROUP_TWEAKABLE ||
+                static_cast<LLViewerVisualParam*>(param)->getWearableType()==LLWearableType::WT_PHYSICS) continue;
+            const float weight=param->getWeight();
+            U32 bits;
+            std::memcpy(&bits,&weight,sizeof(bits));
+            hash=mix(hash,U64(bits)<<1|U64(param->isAnimating()));
+        }
+        return hash;
+    }
+
     // The parts of the system body that are shown, without what an alpha layer
     // hides of them.
     static void body(LLVOAvatar& avatar,const BodyVisibility& visible,Look& look,Job* job)
     {
         using namespace LLAvatarAppearanceDefines;
+        bool shaped=false;
         for (int id=0;id<MESH_ID_NUM_INDICES;++id)
         {
             if (!visible.has(EMeshIndex(id))) continue;
@@ -321,12 +343,10 @@ class Skins
             const auto* image=joint->activeTextureImage();
             look.signature=mix(mix(look.signature,U64(id)+1),SkinName(image).name);
             look.triangles+=U32(nf);
-            // The shape sliders move the points: a few of them tell.
-            for (U32 j=0;j<nv;j+=std::max(1u,nv/16u))
+            if (!shaped)
             {
-                U32 bits[3];
-                std::memcpy(bits,mesh->getCoords()[j].getF32ptr(),sizeof(bits));
-                look.signature=mix(look.signature,U64(bits[0])^U64(bits[1])<<21^U64(bits[2])<<42);
+                shaped=true;
+                look.signature=mix(look.signature,shape(avatar));
             }
             if (!job) continue;
 

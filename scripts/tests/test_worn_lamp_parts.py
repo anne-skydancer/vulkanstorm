@@ -117,6 +117,11 @@ class WornLampParts(unittest.TestCase):
         self.assertIn('!wornLampPart<LLViewerObject>(v,root)', geometry)
         self.assertIn('volume(avatar,child.get(),root);', geometry)
         self.assertEqual(geometry.count('unpackInfluences(f.mWeights[j],sourceJoints,input)'), 2)
+        # the closed skin: valid against all bones of the asset, then clamped as in the shader
+        skins = (NEWVIEW / 'llproxyskins.h').read_text(encoding='utf-8')
+        self.assertIn('unpackInfluences(face.weights[i],piece.joints,input)', skins)
+        self.assertIn('made.joints=binding->mJointNames.size();', skins)
+        self.assertIn('std::min<size_t>(binding->mJointNums.size(),LL_MAX_JOINTS_PER_MESH_OBJECT)', skins)
         shader = (NEWVIEW / 'app_settings/shaders/class1/avatar/objectSkinV.glsl').read_text(encoding='utf-8')
         self.assertIn('index = min(index, vec4(MAX_JOINTS_PER_MESH_OBJECT-1));', shader)
 
