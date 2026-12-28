@@ -77,7 +77,9 @@ const char* LOOPBACK_ADDRESS_STRING = "127.0.0.1";
 const char* BROADCAST_ADDRESS_STRING = "255.255.255.255";
 
 const int   SEND_BUFFER_SIZE    = 200000;
-const int   RECEIVE_BUFFER_SIZE = 800000;
+// <Vulkanstorm> was 800000: at the 4.6 Mbit/s a region may send that is full after 1.4 s, and a frame that took longer lost
+// the packets after that, among them what people wear. This holds more than 10 s. Linux gives at most net.core.rmem_max.
+const int   RECEIVE_BUFFER_SIZE = 8 * 1024 * 1024;
 
 // universal functions (cross-platform)
 
