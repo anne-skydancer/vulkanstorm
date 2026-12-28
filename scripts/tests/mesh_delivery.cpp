@@ -2,6 +2,11 @@
 // The generated includes come from llmeshrepository.{h,cpp}, llvovolume.cpp and llvoavatar.cpp.
 #include "llfirstmesh.h"
 #include "llmeshstream.h"
+#include "llmeshretry.h"
+#include <chrono>
+#include <condition_variable>
+#include <mutex>
+#include <thread>
 #include <algorithm>
 #include <atomic>
 #include <cassert>
@@ -43,6 +48,9 @@ using U32 = unsigned;
 using F32 = float;
 using F64 = double;
 using U64 = std::uint64_t;
+using S64 = std::int64_t;
+using U8 = unsigned char;
+double mesh_retry_jitter_unit() { return 0.; }
 struct LLTimer
 {
     inline static double now = 0;
@@ -93,7 +101,7 @@ struct LLVolumeLODGroup
 {
     static constexpr int NUM_LODS = 4;
     static int getVolumeDetailFromScale(int detail) { return detail; }
-    static int getVolumeScaleFromDetail(int detail) { return detail; }
+    static F32 getVolumeScaleFromDetail(int detail) { return static_cast<F32>(detail); }
 };
 struct LLVolume
 {
@@ -129,7 +137,12 @@ struct LLViewerStatsRecorder
     static LLViewerStatsRecorder& instance() { static LLViewerStatsRecorder recorder; return recorder; }
     void meshLoaded() {}
 };
-struct LLMeshSkinInfo { int mMeshID; unsigned sizeBytes() const { return 64; } };
+struct LLMeshSkinInfo
+{
+    int mMeshID;
+    std::vector<int> mJointNames{1}, mInvBindMatrix{1};
+    unsigned sizeBytes() const { return 64; }
+};
 struct LLModel { struct Decomposition { unsigned sizeBytes() const { return 32; } }; };
 static bool meshLock = false, resultLock = false;
 struct LLVOVolume
@@ -192,6 +205,7 @@ struct LLMeshRepository
     using mesh_load_map = std::unordered_map<LLUUID, MeshLoadData>;
     using skin_load_map = mesh_load_map;
     mesh_load_map mLoadingMeshes[4], mLoadingSkins;
+    std::unordered_map<LLUUID, MeshDemand> mSkinInFlight;
     using skin_map = std::map<int, LLPointer<LLMeshSkinInfo>>;
     skin_map mSkinMap;
     std::set<int> mLoadingPhysicsShapes, mLoadingDecompositions;
@@ -243,9 +257,42 @@ struct LLMeshRepoThread
 #include "results.inc"
     std::vector<std::pair<int, MeshDemand>> asked; // level (-1: skin) and number, in the order of dispatch
     void loadMeshLOD(const LLVolumeParams&, S32 lod, MeshDemand demand) { asked.emplace_back(lod, demand); }
-    void loadMeshSkinInfo(const LLUUID&, MeshDemand demand) { asked.emplace_back(-1, demand); }
+    std::deque<UUIDBasedRequest> mSkinRequests;
+    void loadMeshSkinInfo(const LLUUID& id, MeshDemand demand)
+    {
+        asked.emplace_back(-1, demand);
+        mSkinRequests.emplace_back(id, demand);
+    }
+    void skinFromHeader(const LLUUID&, U8*, S32, S64, S32);
+    bool serviceSkin(UUIDBasedRequest&, RequestStats::Clock::time_point&);
+    bool releaseSkinForRetry(const LLUUID&, MeshDemand);
+    void retrySkin(const LLUUID&, const RequestStats&);
+    MeshRepoWake mWake;
+    bool header = true, pending = false, givenUp = false, issued = true;
+    unsigned decodes = 0, fetches = 0, failures = 0;
+    LLMeshSkinInfo decoded{0};
+    bool hasHeader(LLUUID) const { return header; }
+    bool headerPending(LLUUID) const { return pending; }
+    bool headerGaveUp(LLUUID) const { return givenUp; }
+    void noteLoadFailure(LLUUID, U8, bool) { ++failures; }
+    bool fetchMeshSkinInfo(LLUUID, const RequestStats&)
+    {
+        assert(!meshLock && !resultLock && !queueLock);
+        ++fetches;
+        return issued;
+    }
+    bool skinInfoReceived(const LLUUID& id, U8* data, S32 size)
+    {
+        assert(!meshLock && !resultLock && !queueLock && size == 1);
+        ++decodes;
+        if (*data != 42) return false;
+        decoded.mMeshID = id;
+        mSkinInfoQ.push_back(&decoded);
+        return true;
+    }
     struct FailedAsk { int mId; bool mPhysics; double mAskAgainAt; };
-    bool mMutex = true;
+    bool queueLock = false;
+    bool* mMutex = &queueLock;
     bool* mLoadedMutex = &resultLock;
     std::deque<LoadedMesh> mLoadedQ;
     std::deque<LODRequest> mUnavailableQ, mHeldUnavailable;
@@ -267,6 +314,7 @@ struct LLMeshRepoThread
     void failSkin(int id) { mSkinUnavailableQ.emplace_back(id, gMeshRepo.demand(id, -1)); }
 };
 F32 calculate_score(LLVOVolume* object) { return object->urgency; }
+#include "skin_jobs.inc"
 #include "asking.inc"
 #include "intake.inc"
 #include "leaving.inc"
@@ -511,7 +559,7 @@ static void failureGenerations()
     // through the constructors that carry a request on to its retries
     worker.mUnavailableQ.emplace_back(asset->params, 3, lod);
     worker.mSkinUnavailableQ.emplace_back(61, skin);
-    worker.mSkinUnavailableQ.emplace_back(61, 0); // the skin the header asked for on the side
+    worker.mSkinUnavailableQ.emplace_back(61, 0); // an unowned failure has no authority
     worker.notifyLoadedMeshes();
     assert(!old.missing && !next.missing && !asset->missing && repo.isAskedFor(next));
 
@@ -660,7 +708,7 @@ static void dispatch()
     {
         meshes[i].params.id = 100000 + i;
         crowd[i].volume = &meshes[i];
-        crowd[i].urgency = i % 100;
+        crowd[i].urgency = static_cast<F32>(i % 100);
         assert(repo.add(crowd[i]));
     }
     crowd[9999].urgency = 1000;
@@ -685,6 +733,195 @@ static void dispatch()
     repo.mThread = nullptr;
 }
 
+// Exercise the real admission and delivery code. Only transport and decode are stubbed.
+static void skinJobs()
+{
+    auto& repo = gMeshRepo;
+    LLMeshRepoThread worker;
+    repo.mThread = &worker;
+    repo.mPendingRequests.clear();
+    auto next = RequestStats::Clock::time_point::max();
+    auto take = [&]()
+    {
+        assert(worker.mSkinRequests.size() == 1);
+        auto req = worker.mSkinRequests.front();
+        worker.mSkinRequests.pop_front();
+        assert(req.mDemand);
+        return req;
+    };
+    U8 bytes[] = {0, 42};
+    assert(!contains_skin(nullptr, 1, 0, 1) && !contains_skin(bytes, 0, 0, 0));
+    assert(!contains_skin(bytes, 1, 0, 2) && !contains_skin(bytes, 2, -1, 1));
+    assert(!contains_skin(bytes, 2, 0x7fffffffull, 0x7fffffffull));
+    assert(contains_skin(bytes, 2, 0, 1) && contains_skin(bytes, 2, 0, 2));
+    LLMeshSkinInfo binding{800};
+    assert(has_skin_bindings(binding));
+    binding.mInvBindMatrix.clear();
+    assert(!has_skin_bindings(binding));
+    binding.mJointNames.clear();
+    assert(!has_skin_bindings(binding));
+    LLVolume one{{801}}, two{{802}}, three{{803}}, four{{804}}, five{{805}};
+    std::vector<LLVOVolume> crowd(80);
+    for (auto& obj : crowd)
+    {
+        obj.volume = &one;
+        assert(repo.add(obj, -1));
+    }
+    repo.dispatch(0, 1);
+    auto shared = take();
+    worker.header = false;
+    assert(worker.serviceSkin(shared, next) && !shared.getRetries() && !worker.fetches);
+    assert(next == shared.mHeaderDeadline && next != RequestStats::Clock::time_point::max());
+    worker.pending = true;
+    assert(worker.serviceSkin(shared, next) && !shared.getRetries() && !worker.fetches);
+    worker.header = true;
+    worker.pending = false;
+    worker.skinFromHeader(801, bytes, 1, 1, 1); // too short, keep the parked request
+    assert(worker.mSkinRequests.empty() && !worker.decodes);
+    assert(!worker.serviceSkin(shared, next) && worker.fetches == 1);
+    assert(!worker.serviceSkin(shared, next) && worker.fetches == 1);
+    repo.remove(crowd.front(), -1);
+    LLMeshSkinInfo ready{801};
+    worker.mSkinInfoQ.push_back(&ready);
+    worker.failSkin(801);
+    worker.notifyLoadedMeshes();
+    assert(repo.mSkinInFlight.empty() && !repo.demand(801, -1));
+    for (const auto& obj : crowd) assert(!obj.missing && obj.skins == (&obj != &crowd.front()));
+
+    // The complete skin exactly fills the header. Delivery may lag a worker pass.
+    LLVOVolume before(&two);
+    assert(repo.add(before, -1));
+    repo.dispatch(0, 1);
+    auto fromHeader = take();
+    worker.skinFromHeader(802, bytes, 2, 1, 1);
+    assert(worker.decodes == 1 && worker.mSkinRequests.empty());
+    assert(!worker.serviceSkin(fromHeader, next) && worker.fetches == 1);
+    worker.notifyLoadedMeshes();
+    assert(before.skins == 1 && !before.missing && repo.mSkinInFlight.empty());
+    assert(!worker.serviceSkin(fromHeader, next) && worker.fetches == 1);
+
+    // Header first, malformed inline skin. A subscriber joins the one fallback.
+    worker.skinFromHeader(803, bytes, 2, 0, 1);
+    auto first = take();
+    LLVOVolume old(&three), replacement(&three);
+    assert(worker.decodes == 2 && repo.add(old, -1) && repo.demand(803, -1) == first.mDemand);
+    assert(!worker.serviceSkin(first, next) && worker.fetches == 2);
+    repo.remove(old, -1);
+    assert(repo.add(replacement, -1));
+    repo.dispatch(0, 1);
+    auto fresh = take();
+    assert(fresh.mDemand != first.mDemand && worker.serviceSkin(fresh, next) && worker.fetches == 2);
+    assert(worker.mWake.wait(RequestStats::Clock::time_point::max())); // last subscriber left
+    worker.retrySkin(803, first); // canceled during transport
+    assert(worker.mWake.wait(RequestStats::Clock::time_point::max())); // the parked replacement can proceed
+    assert(worker.mSkinRequests.empty() && repo.mSkinInFlight.empty());
+    assert(!worker.serviceSkin(fresh, next) && worker.fetches == 3);
+    worker.mSkinUnavailableQ.push_back(first); // a late failure cannot free the replacement
+    worker.notifyLoadedMeshes();
+    assert(!replacement.missing && repo.mSkinInFlight.at(803) == fresh.mDemand);
+    fresh.updateTime();
+    worker.retrySkin(803, fresh);
+    auto retry = take();
+    assert(retry.getRetries() == 1 && worker.serviceSkin(retry, next));
+    assert(next != RequestStats::Clock::time_point::max() && worker.fetches == 3);
+    repo.remove(replacement, -1);
+    assert(!worker.serviceSkin(retry, next) && repo.mSkinInFlight.empty());
+
+    LLVOVolume canceled(&four), live(&four);
+    assert(repo.add(canceled, -1));
+    repo.dispatch(0, 1);
+    auto canceledReq = take();
+    assert(!worker.serviceSkin(canceledReq, next) && worker.fetches == 4);
+    repo.remove(canceled, -1);
+    assert(repo.add(live, -1));
+    repo.dispatch(0, 1);
+    auto joined = take();
+    assert(worker.serviceSkin(joined, next));
+    LLMeshSkinInfo late{804};
+    worker.mSkinInfoQ.push_back(&late);
+    worker.notifyLoadedMeshes();
+    assert(!canceled.skins && live.skins == 1 && !worker.serviceSkin(joined, next) && worker.fetches == 4);
+
+    LLVOVolume unavailable(&five);
+    assert(repo.add(unavailable, -1));
+    repo.dispatch(0, 1);
+    auto terminal = take();
+    worker.header = false;
+    worker.givenUp = true;
+    assert(!worker.serviceSkin(terminal, next));
+    worker.notifyLoadedMeshes();
+    assert(unavailable.missing == 1 && repo.mSkinInFlight.empty() && worker.fetches == 4);
+
+    // A late physics header overlaps a canceled visual header failure.
+    // Speculation must not create a request without a dispatch path.
+    LLVolume six{{806}};
+    LLVOVolume gone(&six), newcomer(&six);
+    assert(repo.add(gone, -1));
+    repo.dispatch(0, 1);
+    auto failed = take();
+    assert(!worker.serviceSkin(failed, next));
+    repo.remove(gone, -1);
+    worker.skinFromHeader(806, bytes, 2, 1, 1);
+    worker.notifyLoadedMeshes();
+    assert(!repo.mLoadingSkins.count(806) && !repo.mSkinInFlight.count(806) && !gone.missing);
+    assert(repo.add(newcomer, -1));
+    repo.dispatch(0, 1);
+    auto freshAfterFailure = take();
+    worker.header = true;
+    worker.givenUp = false;
+    assert(!worker.serviceSkin(freshAfterFailure, next) && worker.fetches == 5);
+    worker.failSkin(806);
+    worker.notifyLoadedMeshes();
+    assert(newcomer.missing == 1 && repo.mSkinInFlight.empty());
+
+    LLVolume seven{{807}};
+    LLVOVolume noGeometry(&seven);
+    assert(repo.add(noGeometry, -1));
+    repo.dispatch(0, 1);
+    auto orphan = take();
+    worker.header = false;
+    assert(worker.serviceSkin(orphan, next) && !orphan.getRetries());
+    orphan.mHeaderDeadline = RequestStats::Clock::now();
+    assert(!worker.serviceSkin(orphan, next) && worker.failures == 1 && worker.fetches == 5);
+    worker.notifyLoadedMeshes();
+    assert(noGeometry.missing == 1 && repo.mSkinInFlight.empty());
+    repo.mThread = nullptr;
+}
+
+// The enclosing process timeout catches any lost signal, including stop before wait.
+static void workerWake()
+{
+    using Clock = RequestStats::Clock;
+    const auto forever = Clock::time_point::max();
+    MeshRepoWake wake;
+    wake.signal();
+    assert(wake.wait(forever));
+    // No further frame signal. A pending GET must still get its next update.
+    assert(wake.wait(forever, true));
+    auto next = forever;
+    RequestStats later, sooner;
+    later.delayFor(60.f);
+    sooner.delayFor(0.01f);
+    assert(later.isDelayed(next));
+    auto last = next;
+    if (sooner.isDelayed(next))
+    {
+        assert(next < last && wake.wait(next));
+        assert(Clock::now() >= next && !sooner.isDelayed(next));
+    }
+    wake.stop();
+    assert(!wake.wait(forever));
+    for (int i = 0; i != 200; ++i)
+    {
+        MeshRepoWake ending;
+        std::thread consumer([&] { while (ending.wait(forever)) {} });
+        ending.signal();
+        ending.stop();
+        consumer.join();
+        assert(ending.stopped());
+    }
+}
+
 int main()
 {
     stream();
@@ -695,5 +932,8 @@ int main()
     asked();
     leaving();
     dispatch();
+    skinJobs();
+    workerWake();
+    std::puts("PASS skin ownership, cancellation, retry, delivery, wake and shutdown");
     std::puts("PASS mesh delivery: a share per frame, the nearest first, asking again while told, failures of old requests, skin, the wearer's gate, leaving, order of dispatch");
 }

@@ -27,6 +27,11 @@
 #ifndef LL_MESH_REPOSITORY_H
 #define LL_MESH_REPOSITORY_H
 
+#include <algorithm>
+#include <atomic>
+#include <chrono>
+#include <condition_variable>
+#include <mutex>
 #include <unordered_map>
 #include <unordered_set>
 #include "llassettype.h"
@@ -205,16 +210,71 @@ public:
 
     // one more failure: waits by the rule of llmeshretry.h
     void updateTime();
-    // not before this many seconds from now (isDelayed() is true until then), without counting a retry
+    // not before this many seconds from now (isDelayed is true until then), without counting a retry
     void delayFor(F32 seconds);
     bool canRetry() const;
-    bool isDelayed() const;
+    using Clock = std::chrono::steady_clock;
+    bool isDelayed(Clock::time_point& next_wake) const;
     U32 getRetries() { return mRetries; }
 
 private:
     U32 mRetries;
     F64 mFirstFailureAt = 0.0; // LLTimer::getTotalSeconds of the first updateTime()
-    LLFrameTimer mTimer;
+    Clock::time_point mReadyAt{};
+};
+
+// One consumer. A request posted during a pass must survive until the next wait,
+// even when the producer returns before the consumer reaches the condition.
+class MeshRepoWake
+{
+public:
+    void signal()
+    {
+        {
+            std::lock_guard lock(mMutex);
+            mPending = true;
+        }
+        mCondition.notify_one();
+    }
+
+    void stop()
+    {
+        {
+            std::lock_guard lock(mMutex);
+            mStopped = true;
+        }
+        mCondition.notify_one();
+    }
+
+    bool stopped() const { return mStopped.load(); }
+
+    bool wait(RequestStats::Clock::time_point deadline, bool http_pending = false)
+    {
+        // llcorehttp only dispatches replies when update() is called. A frame
+        // normally wakes us sooner, but stalled frames must not stall transfers.
+        if (http_pending)
+        {
+            deadline = std::min(deadline, RequestStats::Clock::now() + std::chrono::milliseconds(50));
+        }
+        std::unique_lock lock(mMutex);
+        auto ready = [this] { return mPending || stopped(); };
+        if (deadline == RequestStats::Clock::time_point::max())
+        {
+            mCondition.wait(lock, ready);
+        }
+        else
+        {
+            mCondition.wait_until(lock, deadline, ready);
+        }
+        mPending = false;
+        return !stopped();
+    }
+
+private:
+    std::mutex mMutex;
+    std::condition_variable mCondition;
+    bool mPending = false;
+    std::atomic<bool> mStopped{false};
 };
 
 class MeshLoadData;
@@ -465,7 +525,7 @@ public:
     LLMutex*    mLoadedMutex;
     LLMutex*    mPendingMutex;
     LLMutex*    mSkinMapMutex;
-    LLCondition* mSignal;
+    MeshRepoWake mWake;
 
     //map of known mesh headers
     typedef std::unordered_map<LLUUID, LLMeshHeader> mesh_header_map; // pair is header_size and data
@@ -518,6 +578,9 @@ public:
     {
     public:
         LLUUID mId;
+        // A skin may win the last admission slot before its LOD can request
+        // the header. Waiting for that handoff is not a failed skin fetch.
+        Clock::time_point mHeaderDeadline{};
 
         UUIDBasedRequest(const LLUUID& id, MeshDemand demand = 0)
             : RequestStats(demand), mId(id)
@@ -664,7 +727,7 @@ public:
 
     virtual void run();
     void cleanup();
-    bool isShuttingDown() { return mShuttingDown; }
+    bool isShuttingDown() const { return mWake.stopped(); }
 
     void lockAndLoadMeshLOD(const LLVolumeParams& mesh_params, S32 lod, MeshDemand demand);
     void loadMeshLOD(const LLVolumeParams& mesh_params, S32 lod, MeshDemand demand);
@@ -719,6 +782,10 @@ public:
     S32 getActualMeshLOD(const LLVolumeParams& mesh_params, S32 lod);
 
     void loadMeshSkinInfo(const LLUUID& mesh_id, MeshDemand demand);
+    void skinFromHeader(const LLUUID& mesh_id, U8* data, S32 data_size, S64 offset, S32 size);
+    bool serviceSkin(UUIDBasedRequest& req, RequestStats::Clock::time_point& next_wake);
+    bool releaseSkinForRetry(const LLUUID& mesh_id, MeshDemand demand);
+    void retrySkin(const LLUUID& mesh_id, const RequestStats& stats);
     void loadMeshDecomposition(const LLUUID& mesh_id);
     void loadMeshPhysicsShape(const LLUUID& mesh_id);
 
@@ -780,7 +847,6 @@ private:
     U8* getDiskCacheBuffer(S32 size);
     S32 mDiskCacheBufferSize = 0;
     U8* mDiskCacheBuffer = nullptr;
-    bool mShuttingDown = false;
 };
 
 
@@ -1083,6 +1149,10 @@ public:
     //list of mesh ids awaiting skin info
     typedef std::unordered_map<LLUUID, MeshLoadData > skin_load_map;
     skin_load_map mLoadingSkins;
+    // mMeshMutex also guards the job currently decoding or awaiting delivery.
+    // It may outlive its last subscriber. Never start a second fetch while
+    // the first can still supply the validated skin for this asset.
+    std::unordered_map<LLUUID, MeshDemand> mSkinInFlight;
 
     //list of mesh ids awaiting decompositions
     std::unordered_set<LLUUID> mLoadingDecompositions;

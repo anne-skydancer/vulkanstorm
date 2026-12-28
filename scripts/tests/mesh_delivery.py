@@ -25,6 +25,11 @@ def extract(work):
     (work / 'requests.inc').write_text(license_text + section(
         header, 'typedef U64 MeshDemand;', 'class MeshLoadData\n'
     ), encoding='utf-8')
+    (work / 'skin_jobs.inc').write_text(license_text + section(
+        source, 'void RequestStats::updateTime()', '// How urgent an object'
+    ) + section(
+        source, 'static bool contains_skin(', '// Mutex:  LLMeshRepoThread::mMutex must be held on entry'
+    ), encoding='utf-8')
     (work / 'results.inc').write_text(license_text + section(
         header, '    class LODRequest : public RequestStats\n', '    //set of requested skin info'
     ), encoding='utf-8')
