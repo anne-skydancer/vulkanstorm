@@ -3,8 +3,10 @@
 #
 # CodeQL code scanning (replaces GitHub's default setup).
 # - Actions, Python and JavaScript/TypeScript: every pull request and push to a line (minutes).
-# - C/C++: weekly and on demand only, without compiling the viewer (build-mode none), so the
-#   scan no longer takes hours on every pull request.
+# - C/C++: every pull request, weekly and on demand, without compiling the viewer (build-mode
+#   none). The weekly run on the default branch reads every file (about three hours) and leaves a
+#   base in the Actions cache; a pull request then reads only what differs from it. Pushes do not
+#   scan C/C++. A pull request without it gets GitHub's warning "configuration not found".
 name: CodeQL
 
 on:
@@ -20,7 +22,7 @@ permissions:
 
 concurrency:
   # The event is part of the group, so a push cannot replace a pending weekly or
-  # on-demand run, which is the only one that scans C/C++.
+  # on-demand run, which scans all of C/C++.
   group: codeql-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
@@ -37,16 +39,16 @@ jobs:
       matrix:
         language: [actions, python, javascript-typescript, c-cpp]
     steps:
-      - name: Skip C/C++ outside the weekly and on-demand runs
+      - name: Skip C/C++ on pushes
         id: gate
         shell: bash
         env:
           LANGUAGE: ${{ matrix.language }}
           EVENT: ${{ github.event_name }}
         run: |
-          if [ "$LANGUAGE" = c-cpp ] && [ "$EVENT" != schedule ] && [ "$EVENT" != workflow_dispatch ]; then
+          if [ "$LANGUAGE" = c-cpp ] && [ "$EVENT" = push ]; then
             echo "run=false" >> "$GITHUB_OUTPUT"
-            echo "C/C++ is scanned weekly and on demand only." >> "$GITHUB_STEP_SUMMARY"
+            echo "C/C++ is scanned on pull requests, weekly and on demand." >> "$GITHUB_STEP_SUMMARY"
           else
             echo "run=true" >> "$GITHUB_OUTPUT"
           fi
