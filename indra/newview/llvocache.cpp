@@ -26,6 +26,7 @@
 
 #include "llviewerprecompiledheaders.h"
 #include "llvocache.h"
+#include "llcircuit.h"
 #include "llregionhandle.h"
 #include "llviewercontrol.h"
 #include "llviewerobjectlist.h"
@@ -281,6 +282,31 @@ void LLVOCacheEntry::updateEntry(U32 crc, LLDataPackerBinaryBuffer &dp)
     mBuffer = new U8[dp.getBufferSize()];
     mDP.assignBuffer(mBuffer, dp.getBufferSize());
     mDP = dp;
+}
+
+bool LLVOCacheEntry::acceptCachePacket(U32 packet_id, bool cancel_child)
+{
+    // An unmapped local ID can cancel a cached child only before creation.
+    const bool pending = isValid() && isChild() && !isState(ACTIVE);
+    if (cancel_child && (!pending || isState(WAITING) || (getEntry() && getEntry()->hasDrawable())))
+    {
+        return false;
+    }
+
+    // Match the viewer object's reorder window, accounting for circuit
+    // wrap. A long-idle cache entry must not reject half a sequence cycle.
+    if ((pending || mCancelledChild) && mLastCachePacket != U32_MAX)
+    {
+        constexpr U32 reorder_window = 65536;
+        const U32 behind = (mLastCachePacket - packet_id) % LL_MAX_OUT_PACKET_ID;
+        if (behind < reorder_window && (behind != 0 || mCancelledChild))
+        {
+            return false;
+        }
+    }
+    mLastCachePacket = isState(ACTIVE) ? U32_MAX : packet_id;
+    mCancelledChild = cancel_child;
+    return true;
 }
 
 void LLVOCacheEntry::setParentID(U32 id)

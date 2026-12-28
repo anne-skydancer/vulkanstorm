@@ -7,12 +7,15 @@
 #endif
 #include <cassert>
 #include <cstdio>
+#include <iostream>
+#include <string_view>
 #include <set>
 #include <map>
 #include <vector>
 #define llassert assert
 #define llassert_always assert
 using U32 = unsigned;
+using U8 = unsigned char;
 using S32 = int;
 struct LLVector3
 {
@@ -21,16 +24,51 @@ struct LLQuaternion
 {
 };
 struct LLViewerRegion;
+constexpr U32 U32_MAX = ~0u;
+constexpr U32 LL_MAX_OUT_PACKET_ID = 0x01000000;
+struct LLUUID
+{
+    static constexpr U32 null = 0;
+    U32 value = 0;
+    bool isNull() const { return value == null; }
+    bool operator==(const LLUUID&) const = default;
+};
+struct LLDataPackerBinaryBuffer
+{
+    U32 parent, local, crc = 100;
+    LLUUID uuid{42};
+};
+struct Message
+{
+    U32 packet = 0;
+    U32 getCurrentRecvPacketID() const { return packet; }
+} message;
+Message* gMessageSystem = &message;
+#define LL_DEBUGS(tag) if (false) std::cerr
+#define LL_ENDL std::endl
+namespace LLStatViewer { constexpr int OBJECT_CACHE_HIT_RATE = 0; }
+namespace LLUnits { struct Ratio { static int fromValue(int x) { return x; } }; }
+void record(int, int) {}
+
 struct LLViewerObject
 {
-    U32 getLocalID() const
-    {
-        assert(false);
-        return 0;
-    }
+    LLViewerRegion* region;
+    U32 local;
+    bool dead = false;
+    bool mDrawable = false;
+    bool isDead() const { return dead; }
+    U32 getLocalID() const { return local; }
+    LLViewerRegion* getRegion() const { return region; }
     void setRegion(LLViewerRegion*) { assert(false); }
-    static void unpackParentID(U32*, U32&) { assert(false); }
-    static U32 extractSpatialExtents(U32* p, LLVector3&, LLVector3&, LLQuaternion&) { return *p; }
+    void loadFlags(U32) { assert(false); }
+    using DP = LLDataPackerBinaryBuffer;
+    static void unpackUUID(DP* p, LLUUID& id, const char*) { id = p->uuid; }
+    static void unpackU32(DP* p, U32& value, std::string_view key)
+    {
+        value = key == "LocalID" ? p->local : p->crc;
+    }
+    static void unpackParentID(DP*, U32&) { assert(false); }
+    static U32 extractSpatialExtents(DP* p, LLVector3&, LLVector3&, LLQuaternion&) { return p->parent; }
 };
 struct LLDrawable
 {
@@ -49,7 +87,7 @@ struct Octree
 {
     bool drawn = false;
     bool hasDrawable() { return drawn; }
-    LLDrawable* getDrawable()
+    LLDrawable* getDrawable() const
     {
         assert(false);
         return nullptr;
@@ -61,18 +99,29 @@ struct LLVOCacheEntry
     using vocache_entry_set_t = std::set<LLVOCacheEntry*>;
     using vocache_entry_map_t = std::map<U32, LLVOCacheEntry*>;
     vocache_entry_set_t mChildrenList;
-    U32 mLocalID, mParentID = 0, mState = INACTIVE, incoming;
+    U32 mLocalID, mParentID = 0, mState = INACTIVE;
+    LLDataPackerBinaryBuffer incoming;
+    bool mCancelledChild = false;
+    U32 mLastCachePacket = U32_MAX;
     Octree leaf;
-    LLVOCacheEntry(U32 id, U32 parent) : mLocalID(id), incoming(parent) {}
+    LLVOCacheEntry(U32 id, U32 parent) : mLocalID(id), incoming{parent, id} {}
+    LLVOCacheEntry(U32 id, U32, LLDataPackerBinaryBuffer& dp) : mLocalID(id), incoming(dp) {}
+    bool isChild() const { return mParentID > 0; }
+    bool acceptCachePacket(U32, bool = false);
+    U32 getCRC() const { return incoming.crc; }
+    void updateEntry(U32, LLDataPackerBinaryBuffer& dp) { incoming = dp; }
+    void recordDupe() {}
+    void recordHit() {}
+    void setUpdateFlags(U32) {}
     bool valid = true;
     bool isValid() const { return valid; }
-    void setValid(bool value) { valid = value; }
+    void setValid(bool value = true) { valid = value; }
     void removeOctreeEntry() {}
     unsigned enqueues = 0, boundsUpdates = 0;
     U32 getParentID() const { return mParentID; }
     U32 getLocalID() const { return mLocalID; }
     Octree* getEntry() { return &leaf; }
-    U32* getDP() { return &incoming; }
+    LLDataPackerBinaryBuffer* getDP() { return &incoming; }
     void setState(U32 s)
     {
         mState = s;
@@ -94,6 +143,9 @@ struct LLVOCacheEntry
 };
 struct ObjectList
 {
+    LLViewerObject* previous = nullptr;
+    LLViewerObject* findObject(LLUUID id) { return id.value == 42 ? previous : nullptr; }
+    void killObject(LLViewerObject* obj) { obj->dead = true; }
     void processObjectUpdateFromCache(LLVOCacheEntry*, LLViewerRegion*) { assert(false); }
 } gObjectList;
 struct Impl
@@ -117,8 +169,27 @@ struct LLViewerRegion
     void removeFromVOCacheTree(LLVOCacheEntry*) {}
     void addToVOCacheTree(LLVOCacheEntry*) {}
     void killCacheEntry(U32) { assert(false); }
-    void killCacheEntry(LLVOCacheEntry*, bool);
-    void addNewObject(LLVOCacheEntry*) { assert(false); }
+    void killCacheEntry(LLVOCacheEntry*, bool = false, U32 = U32_MAX);
+    bool retireReplacedEntry(LLVOCacheEntry*, const LLUUID&, U32);
+    void unlinkCachedChild(LLVOCacheEntry*);
+    void cancelPendingChild(U32, U32);
+    void addToCreatedList(U32);
+    bool updateCacheEntry(U32, LLViewerObject*&, const LLUUID&);
+    LLViewerObject deferred{this, 2};
+    unsigned requests = 0;
+    LLViewerObject* addNewObject(LLVOCacheEntry* entry)
+    {
+        ++requests;
+        entry->setState(LLVOCacheEntry::WAITING);
+        data.mWaitingSet.insert(entry);
+        return &deferred;
+    }
+    enum eCacheUpdateResult { CACHE_UPDATE_DUPE, CACHE_UPDATE_ADDED, CACHE_UPDATE_CHANGED };
+    enum { CACHE_MISS_TYPE_NONE, CACHE_MISS_TYPE_TOTAL, CACHE_MISS_TYPE_CRC };
+    unsigned mRegionCacheHitCount = 0;
+    void addCacheMiss(U32, int) { assert(false); }
+    eCacheUpdateResult cacheFullUpdate(LLDataPackerBinaryBuffer&, U32);
+    bool probeCache(U32, U32, U32, unsigned char&);
     void decodeBoundingInfo(LLVOCacheEntry*);
     LLViewerRegion* getRegion() { return this; }
     void activate(LLVOCacheEntry* vo_entry)
@@ -130,6 +201,18 @@ struct LLViewerRegion
 };
 #include "children.inc"
 #include "region.inc"
+
+// The standard mapped path proceeds to scene object destruction outside this fixture.
+static void unmappedKill(LLViewerRegion* regionp, U32 local_id, U32 packet, bool delete_object = true)
+{
+    U32 id = LLUUID::null;
+    Message notice{packet};
+    Message* mesgsys = &notice;
+    do
+    {
+#include "unmapped.inc"
+    } while (false);
+}
 
 using Entry = LLVOCacheEntry;
 struct Arrival : LLViewerRegion
@@ -182,12 +265,12 @@ static void reparent(U32 state, bool invalidate)
         a.killCacheEntry(&a.parent, false);
         assert(!a.parent.isValid());
     }
-    a.child.incoming = a.other.getLocalID();
-    a.decodeBoundingInfo(&a.child);
+    LLDataPackerBinaryBuffer moved{a.other.getLocalID(), a.child.getLocalID(), 101};
+    a.cacheFullUpdate(moved, 0);
     if (invalidate)
     {
         a.parent.setValid(true);
-        a.parent.incoming = 0; // the cache slot now describes a world object
+        a.parent.incoming.parent = 0; // the cache slot now describes a world object
         a.decodeBoundingInfo(&a.parent);
         assert(a.child.getParentID() == a.other.getLocalID());
     }
@@ -231,21 +314,223 @@ static void deferred(U32 state)
     }
 }
 
+static void conversion(U32 state)
+{
+    Arrival a;
+    a.arrive(a.parent, state);
+    a.decodeBoundingInfo(&a.child);
+    LLViewerObject* existing = state == Entry::WAITING ? &a.deferred : nullptr;
+    assert(a.updateCacheEntry(2, existing, LLUUID{42}) && existing == &a.deferred);
+    assert(a.requests == (state == Entry::WAITING ? 0u : 1u));
+    assert(!a.getCacheEntry(2) && a.isNonCacheableObjectCreated(2));
+    assert(a.parent.getNumOfChildren() == 0 && !a.scheduled());
+    a.findOrphans(2);
+    a.findOrphans(2);
+    assert(a.scheduled() && a.child.enqueues == 1);
+    Entry late{5, 2};
+    a.decodeBoundingInfo(&late);
+    assert(late.enqueues == 1);
+
+    // Replacement full updates must not adopt a prior occupant's linkset.
+    Arrival replacement;
+    replacement.arrive(replacement.parent, state);
+    replacement.decodeBoundingInfo(&replacement.child);
+    LLViewerObject* none = nullptr;
+    assert(replacement.updateCacheEntry(2, none, LLUUID{99}) && !none);
+    replacement.findOrphans(2);
+    assert(!replacement.scheduled() && !replacement.child.isValid() && replacement.requests == 0);
+
+    Arrival move;
+    move.arrive(move.parent, state);
+    move.arrive(move.other, Entry::WAITING);
+    move.decodeBoundingInfo(&move.child);
+    auto* current = &move.deferred;
+    assert(move.updateCacheEntry(2, current, LLUUID{})); // terse with no full ID
+    move.child.incoming.parent = 4;
+    move.decodeBoundingInfo(&move.child);
+    move.findOrphans(2);
+    assert(!move.scheduled());
+    move.checkOnce(move.other);
+
+    // Reparent after the old parent has already handed off to the queue.
+    a.arrive(a.other, Entry::WAITING);
+    a.child.incoming.parent = 4;
+    a.decodeBoundingInfo(&a.child);
+    assert(!a.scheduled() && a.other.getNumOfChildren() == 1);
+    a.activate(&a.other);
+    assert(a.scheduled() && a.child.enqueues == 2);
+}
+
+static void cancellation(bool probe)
+{
+    Arrival a;
+    a.arrive(a.parent, Entry::WAITING);
+    LLDataPackerBinaryBuffer notice{2, 3};
+    auto announce = [&](U32 packet)
+    {
+        message.packet = packet;
+        if (probe)
+        {
+            U8 miss = 99;
+            assert(a.probeCache(3, 100, 0, miss) && miss == LLViewerRegion::CACHE_MISS_TYPE_NONE);
+        }
+        else
+        {
+            a.cacheFullUpdate(notice, 0);
+        }
+    };
+    message.packet = LL_MAX_OUT_PACKET_ID - 4;
+    a.child.setValid(false);
+    announce(message.packet);
+    assert(a.parent.getNumOfChildren() == 1);
+    unmappedKill(nullptr, 3, LL_MAX_OUT_PACKET_ID - 2);
+    unmappedKill(&a, 3, LL_MAX_OUT_PACKET_ID - 2, false);
+    Arrival elsewhere;
+    unmappedKill(&elsewhere, 3, LL_MAX_OUT_PACKET_ID - 2);
+    unmappedKill(&a, 3, LL_MAX_OUT_PACKET_ID - 6);
+    assert(a.child.isValid());
+    unmappedKill(&a, 3, LL_MAX_OUT_PACKET_ID - 2);
+    unmappedKill(&a, 3, LL_MAX_OUT_PACKET_ID - 2);
+    assert(!a.child.isValid() && a.parent.getNumOfChildren() == 0);
+    announce(LL_MAX_OUT_PACKET_ID - 3);
+    LLViewerObject* stale = nullptr;
+    assert(!a.updateCacheEntry(3, stale, LLUUID{42}) && !stale);
+    assert(!a.child.isValid()); // retransmission before the kill
+    announce(1);
+    announce(2);
+    unmappedKill(&a, 3, LL_MAX_OUT_PACKET_ID - 1); // old removal after wrap
+    assert(a.child.isValid() && a.parent.getNumOfChildren() == 1);
+    a.checkOnce(a.parent);
+    unmappedKill(&a, 3, 3); // scheduled, before object creation
+    assert(!a.scheduled() && !a.child.isValid());
+    announce(4);
+    assert(a.scheduled() && a.child.enqueues == 2);
+}
+
+static void replaceParent(U32 state, bool compressed, bool early)
+{
+    Arrival a;
+    if (early) a.decodeBoundingInfo(&a.child);
+    a.arrive(a.parent, state);
+    if (!early) a.decodeBoundingInfo(&a.child);
+    gObjectList.previous = &a.deferred;
+    message.packet = 20;
+    if (compressed)
+    {
+        LLDataPackerBinaryBuffer replacement{1, 2, 101, LLUUID{99}};
+        a.cacheFullUpdate(replacement, 0);
+        assert(a.parent.isValid() && a.parent.isState(Entry::IN_QUEUE));
+        a.activate(&a.parent);
+    }
+    else
+    {
+        LLViewerObject* none = nullptr;
+        assert(a.updateCacheEntry(2, none, LLUUID{99}) && !none);
+    }
+    a.findOrphans(2);
+    assert(!a.scheduled() && !a.child.isValid());
+    assert(a.deferred.dead == (state == Entry::WAITING));
+    gObjectList.previous = nullptr;
+}
+
+static void orderedRemoval(bool newer)
+{
+    Arrival a;
+    a.arrive(a.parent, Entry::IN_QUEUE);
+    assert(a.parent.acceptCachePacket(10));
+    a.child.setValid(false);
+    LLDataPackerBinaryBuffer child{2, 3};
+    message.packet = newer ? 13 : 11;
+    a.cacheFullUpdate(child, 0);
+    unmappedKill(&a, 2, 12);
+    assert(!a.parent.isValid());
+    assert(a.child.isValid() == newer);
+    message.packet = 11;
+    a.cacheFullUpdate(child, 0); // stale retransmission
+    assert(a.child.isValid() == newer);
+    message.packet = 14;
+    LLDataPackerBinaryBuffer parent{1, 2};
+    a.cacheFullUpdate(parent, 0);
+    a.activate(&a.parent);
+    assert(a.scheduled() == newer);
+}
+
+static void cancellationStress()
+{
+    Arrival a;
+    a.child.setValid(false);
+    LLDataPackerBinaryBuffer notice{2, 3};
+    for (U32 packet = 0; packet < 2000; packet += 2)
+    {
+        message.packet = packet;
+        a.cacheFullUpdate(notice, 0);
+        assert(a.mOrphanMap.at(2).size() == 1);
+        unmappedKill(&a, 3, packet + 1);
+        assert(a.mOrphanMap.empty() && !a.child.isValid());
+    }
+    message.packet = LL_MAX_OUT_PACKET_ID / 2 + 3000;
+    a.cacheFullUpdate(notice, 0);
+    assert(a.child.isValid() && a.mOrphanMap.at(2).size() == 1);
+}
+
+static void protectedEntries()
+{
+    Arrival a;
+    a.arrive(a.parent, Entry::WAITING);
+    unmappedKill(&a, 2, 10);
+    assert(a.parent.isValid());
+    a.activate(&a.parent);
+    unmappedKill(&a, 2, 11);
+    assert(a.parent.isValid());
+    unmappedKill(&a, 3, 12); // no known parent yet
+    assert(a.child.isValid());
+    a.child.setParentID(2);
+    a.child.leaf.drawn = true;
+    unmappedKill(&a, 3, 13);
+    assert(a.child.isValid());
+}
+
 int main()
 {
     for (U32 state : {Entry::IN_QUEUE, Entry::WAITING})
     {
         deferred(state);
+        conversion(state);
+        for (bool compressed : {false, true})
+        {
+            replaceParent(state, compressed, true);
+            replaceParent(state, compressed, false);
+        }
         reparent(state, false);
         reparent(state, true);
     }
+
+    cancellation(false);
+    cancellation(true);
+    // A non-cacheable parent can disappear between removal and reannouncement.
+    Arrival lost;
+    lost.data.mNonCacheableCreatedList.insert(2);
+    lost.decodeBoundingInfo(&lost.child);
+    lost.data.mNonCacheableCreatedList.erase(2);
+    unmappedKill(&lost, 3, 10);
+    message.packet = 11;
+    LLDataPackerBinaryBuffer notice{2, 3};
+    lost.cacheFullUpdate(notice, 0);
+    lost.findOrphans(2);
+    assert(lost.scheduled());
+
+    cancellationStress();
+    protectedEntries();
+    orderedRemoval(true);
+    orderedRemoval(false);
 
     Arrival early;
     early.decodeBoundingInfo(&early.child);
     assert(early.mOrphanMap.count(2) == 1);
     early.arrive(early.parent, Entry::IN_QUEUE);
     early.findOrphans(2);
-    assert(early.scheduled() && early.mOrphanMap.empty());
+    assert(!early.scheduled() && early.mOrphanMap.empty());
+    assert(early.parent.getNumOfChildren() == 1);
     early.checkOnce(early.parent);
 
     Arrival inactive;
@@ -263,5 +548,5 @@ int main()
     assert(live.scheduled() && live.parent.getNumOfChildren() == 0);
     live.checkOnce(live.parent);
 
-    std::puts("Cached child delivery, duplicates, cancellation and reparenting passed");
+    std::puts("Cached delivery, reparenting, conversion, cancellation, packet wrap and ID reuse passed");
 }

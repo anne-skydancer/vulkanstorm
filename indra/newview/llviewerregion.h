@@ -273,6 +273,7 @@ public:
     void addActiveCacheEntry(LLVOCacheEntry* entry);
     void removeActiveCacheEntry(LLVOCacheEntry* entry, LLDrawable* drawablep);
     void killCacheEntry(U32 local_id); //physically delete the cache entry
+    void cancelPendingChild(U32 local_id, U32 packet_id);
 
     // Like idleUpdate, but forces everything to complete regardless of
     // how long it takes.
@@ -414,7 +415,8 @@ public:
     void requestCacheMisses();
     void addCacheMissFull(const U32 local_id);
     //update object cache if the object receives a full-update or terse update
-    LLViewerObject* updateCacheEntry(U32 local_id, LLViewerObject* objectp);
+    // False means the update predates a pending child's announcement or removal.
+    bool updateCacheEntry(U32 local_id, LLViewerObject*& objectp, const LLUUID& full_id);
     void findOrphans(U32 parent_id);
     void clearCachedVisibleObjects();
     void dumpCache();
@@ -470,7 +472,9 @@ private:
     LLViewerObject* addNewObject(LLVOCacheEntry* entry);
     void killObject(LLVOCacheEntry* entry, std::vector<LLDrawable*>& delete_list); //adds entry into list if it is safe to move into cache
     void removeFromVOCacheTree(LLVOCacheEntry* entry);
-    void killCacheEntry(LLVOCacheEntry* entry, bool for_rendering = false); //physically delete the cache entry
+    void unlinkCachedChild(LLVOCacheEntry* entry);
+    void killCacheEntry(LLVOCacheEntry* entry, bool for_rendering = false, U32 cancel_packet = U32_MAX);
+    bool retireReplacedEntry(LLVOCacheEntry* entry, const LLUUID& full_id, U32 packet_id);
     void killInvisibleObjects(F32 max_time);
     void createVisibleObjects(F32 max_time);
     void updateVisibleEntries(F32 max_time); //update visible entries

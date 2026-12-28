@@ -4700,6 +4700,12 @@ void process_kill_object(LLMessageSystem *mesgsys, void **user_data)
         gObjectList.getUUIDFromLocal(id, local_id, ip, port);
         if (id == LLUUID::null)
         {
+            // A cached child can still be waiting for its parent's drawable
+            // when the simulator removes it, before local ID registration.
+            if (delete_object && regionp)
+            {
+                regionp->cancelPendingChild(local_id, mesgsys->getCurrentRecvPacketID());
+            }
             LL_DEBUGS("Messaging") << "Unknown kill for local " << local_id << LL_ENDL;
             continue;
         }

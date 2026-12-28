@@ -608,10 +608,9 @@ void LLViewerObjectList::processObjectUpdate(LLMessageSystem *mesgsys,
                                      << " update_cache " << (S32) update_cache << " compressed " << compressed
                                      << " update_type "  << update_type << LL_ENDL;
 
-        if(update_cache)
+        if (update_cache && !regionp->updateCacheEntry(local_id, objectp, update_type == OUT_FULL ? fullid : LLUUID::null))
         {
-            //update object cache if the object receives a full-update or terse update
-            objectp = regionp->updateCacheEntry(local_id, objectp);
+            continue; // stale update for a pending or cancelled cached child
         }
 
         // This looks like it will break if the local_id of the object doesn't change

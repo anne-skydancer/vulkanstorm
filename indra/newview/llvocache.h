@@ -153,6 +153,8 @@ public:
     void updateParentBoundingInfo();
     void saveBoundingSphere();
 
+    // Order pending child announcements and removals on this region's circuit.
+    bool acceptCachePacket(U32 packet_id, bool cancel_child = false);
     void setValid(bool valid = true) {mValid = valid;}
     bool isValid() const {return mValid;}
 
@@ -189,6 +191,10 @@ protected:
     vocache_entry_set_t         mChildrenList; //children entries in a linked set.
 
     bool                        mValid; //if set, this entry is valid, otherwise it is invalid and will be removed.
+
+    // Transient only. Neither field is part of the on-disk object cache.
+    bool                        mCancelledChild = false;
+    U32                         mLastCachePacket = U32_MAX;
 
     LLVector4a                  mBSphereCenter; //bounding sphere center
     F32                         mBSphereRadius; //bounding sphere radius
