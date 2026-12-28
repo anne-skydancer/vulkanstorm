@@ -108,6 +108,8 @@ public:
     // Display-thread queries for the ordinary non-dummy texture binding.
     bool hasKnownAlphaCoverage() const;
     bool hasFullyTransparentTexture() const;
+    // <Vulkanstorm/> The texture drawn with, or null (a preview, a composite of the own avatar, not loaded).
+    const LLImageGL* activeTextureImage() const;
 
     void setTestTexture( U32 name ) { mTestImageName = name; }
 
@@ -134,8 +136,6 @@ public:
     void setIsTransparent(bool is_transparent) { mIsTransparent = is_transparent; }
 
 private:
-    const LLImageGL* activeTextureImage() const;
-
     // Allocate skin data
     bool allocateSkinData( U32 numSkinJoints );
 
