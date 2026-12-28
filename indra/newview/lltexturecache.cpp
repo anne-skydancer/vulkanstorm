@@ -120,10 +120,11 @@ namespace
         }
         w >>= i;
         h >>= i;
-        if (w * h * c <= 0)
+        if (w <= 0 || h <= 0 || c <= 0)
         {
             return picture; // too narrow to be halved that often
         }
+        const size_t bytes = (size_t)w * (size_t)h * (size_t)c;
         if (i)
         {
             // Make a duplicate to keep the original raw image untouched.
@@ -136,7 +137,7 @@ namespace
             raw->scale(w, h);
         }
 
-        memcpy(pixels, raw->getData(), w * h * c);
+        memcpy(pixels, raw->getData(), bytes);
         picture.mWidth = (U16)w;
         picture.mHeight = (U16)h;
         picture.mComponents = (U8)c;
