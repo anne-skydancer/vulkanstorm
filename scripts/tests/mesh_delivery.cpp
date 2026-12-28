@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The generated includes come from llmeshrepository.{h,cpp}, llvovolume.cpp and llvoavatar.cpp.
 #include "llfirstmesh.h"
+#include "llmeshstream.h"
 #include <algorithm>
 #include <atomic>
 #include <cassert>
@@ -51,6 +52,9 @@ struct LLTimer
     static double getTotalSeconds() { return now; }
 };
 using LLFrameTimer = LLTimer;
+struct { double seconds = 0.05; double value() const { return seconds; } } gFrameIntervalSeconds;
+// every look is a new frame, unless a test holds it
+struct { U32 count = 1; bool held = false; operator U32() { return held ? count : ++count; } } gFrameCount;
 enum EMeshRequestType { MESH_REQUEST_LOD, MESH_REQUEST_SKIN };
 struct LLMutexLock
 {
@@ -95,12 +99,12 @@ struct LLVolume
 {
     struct Face { int mNumVertices, mNumIndices; };
     LLVolumeParams params;
-    int detail = 3, copies = 0;
+    int detail = 3, copies = 0, vertices = 3;
     bool loaded = false, missing = false;
     const LLVolumeParams& getParams() const { return params; }
     int getDetail() const { return detail; }
     int getNumVolumeFaces() const { return 1; }
-    Face getVolumeFace(int) const { return {3, 3}; }
+    Face getVolumeFace(int) const { return {vertices, 3}; }
     void setMeshAssetLoaded(bool on) { loaded = on; if (on) missing = false; }
     void setMeshAssetUnavaliable(bool on) { if (!loaded) missing = on; }
     bool isMeshAssetUnavaliable() const { return missing; }
@@ -244,7 +248,9 @@ struct LLMeshRepoThread
     bool mMutex = true;
     bool* mLoadedMutex = &resultLock;
     std::deque<LoadedMesh> mLoadedQ;
-    std::deque<LODRequest> mUnavailableQ;
+    std::deque<LODRequest> mUnavailableQ, mHeldUnavailable;
+    llmeshstream::Buffer<LoadedMesh> mStream;
+    U32 mStreamFrame = 0;
     std::deque<LLPointer<LLMeshSkinInfo>> mSkinInfoQ;
     std::deque<UUIDBasedRequest> mSkinUnavailableQ;
     std::list<LLModel::Decomposition*> mDecompositionQ, mPhysicsQ;
@@ -288,7 +294,92 @@ struct Wearer
     }
 };
 
-// Everything that has arrived is handed over at once, however much it is.
+// A crowd arrives in one go: one share per frame, person by person, the nearest first, and nobody is left out.
+static void stream()
+{
+    auto& repo = gMeshRepo;
+    LLMeshRepoThread worker;
+    constexpr int PEOPLE = 60, PIECES = 4; // 2 MB a piece, 8 MB a person: two people a frame
+    std::vector<LLVolume> meshes(PEOPLE * PIECES);
+    std::vector<LLVOVolume> crowd(PEOPLE * PIECES);
+    for (int i = 0; i < PEOPLE * PIECES; ++i)
+    {
+        meshes[i].params.id = 200000 + i;
+        meshes[i].vertices = 32000;
+        crowd[i].volume = &meshes[i];
+        crowd[i].urgency = 1.f + (i * 7) % PEOPLE; // the pieces of all people mixed
+        assert(repo.add(crowd[i]));
+    }
+    for (auto& mesh : meshes) worker.complete(mesh);
+    LLMeshRepoThread::LODRequest late(meshes[0].params, 3, repo.demand(200000)); // the least urgent also failed once
+    worker.mUnavailableQ.push_back(late);
+    for (int frame = 1; frame <= PEOPLE / 2; ++frame)
+    {
+        gFrameCount.held = true;
+        ++gFrameCount.count;
+        worker.notifyLoadedMeshes();
+        worker.notifyLoadedMeshes(); // the shadow passes of the same frame take nothing
+        gFrameCount.held = false;
+        for (auto& obj : crowd) assert(obj.loaded == (obj.urgency > PEOPLE - 2 * frame) && !obj.missing);
+        assert((int)worker.mStream.size() == (PEOPLE - 2 * frame) * PIECES);
+    }
+    assert(worker.mHeldUnavailable.empty() && repo.mLoadingMeshes[3].empty());
+
+    // a slow frame: at least one piece, and no more than the time allows
+    for (int i = 0; i < 3; ++i)
+    {
+        crowd[i].changed = []() { LLTimer::now += 0.005; };
+        assert(repo.add(crowd[i]));
+        worker.complete(meshes[i]);
+    }
+    for (std::size_t left : {2, 1, 0}) { worker.notifyLoadedMeshes(); assert(worker.mStream.size() == left); }
+
+    // the pace is the clock's: after a frame of half a second ten shares come in, 43 of these pieces of 3.7 MB; after one
+    // that took a minute no more than forty shares, 174 of them
+    for (auto& obj : crowd) obj.changed = nullptr;
+    for (auto& mesh : meshes) mesh.vertices = 60000;
+    for (double length : {0.5, 60.})
+    {
+        for (int i = 0; i < 200; ++i) { assert(repo.add(crowd[i])); worker.complete(meshes[i]); }
+        gFrameIntervalSeconds.seconds = length;
+        worker.notifyLoadedMeshes();
+        assert(worker.mStream.size() == (length < 1. ? 200 - 43 : 200 - 174));
+        while (worker.mStream.size()) worker.notifyLoadedMeshes();
+    }
+    gFrameIntervalSeconds.seconds = 0.025; // half a frame, half a share: two pieces of 3.7 MB
+    for (int i = 0; i < 10; ++i) { assert(repo.add(crowd[i])); worker.complete(meshes[i]); }
+    worker.notifyLoadedMeshes();
+    assert(worker.mStream.size() == 8);
+    // three of the eight left the region: their pieces go without taking up a share, the next two come in as before
+    for (int i = 0, left = 0; left < 3; ++i) if (repo.isAskedFor(crowd[i])) { repo.remove(crowd[i]); ++left; }
+    worker.notifyLoadedMeshes();
+    assert(worker.mStream.size() == 3);
+    while (worker.mStream.size()) worker.notifyLoadedMeshes();
+    gFrameIntervalSeconds.seconds = 0.05;
+
+    // near pieces keep coming: the far one still gets its turn
+    crowd[5].urgency = 0.05f; // 50 m away
+    const int before = crowd[5].loaded;
+    assert(repo.add(crowd[5]));
+    worker.complete(meshes[5]);
+    int frames = 0;
+    for (; crowd[5].loaded == before; ++frames)
+    {
+        assert(frames < 1000);
+        for (int i = 8; i < 18; ++i)
+        {
+            crowd[i].urgency = 2.f;
+            if (!repo.isAskedFor(crowd[i])) { assert(repo.add(crowd[i])); worker.complete(meshes[i]); }
+        }
+        LLTimer::now += 0.05;
+        worker.notifyLoadedMeshes();
+    }
+    assert(frames > 100); // it did have to wait behind the near ones
+    while (worker.mStream.size()) worker.notifyLoadedMeshes();
+    LLTimer::now = 0;
+}
+
+// Whatever fits into one frame's share is handed over in one go.
 static void intake()
 {
     auto& repo = gMeshRepo;
@@ -596,6 +687,7 @@ static void dispatch()
 
 int main()
 {
+    stream();
     intake();
     askAgain();
     lodAndSkin();
@@ -603,5 +695,5 @@ int main()
     asked();
     leaving();
     dispatch();
-    std::puts("PASS mesh delivery: all at once, asking again while told, failures of old requests, skin, the wearer's gate, leaving, order of dispatch");
+    std::puts("PASS mesh delivery: a share per frame, the nearest first, asking again while told, failures of old requests, skin, the wearer's gate, leaving, order of dispatch");
 }
