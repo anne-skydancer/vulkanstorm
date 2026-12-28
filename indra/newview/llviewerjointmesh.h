@@ -64,7 +64,9 @@ public:
     void updateFaceData(LLFace *face, F32 pixel_area, bool damp_wind = false, bool terse_update = false) override;
     bool updateLOD(F32 pixel_area, bool activate) override;
 
-    // <Vulkanstorm> About to be drawn, but its place in the avatar's buffer was not filled while it was hidden.
+    // <Vulkanstorm> Whether the avatar draws this part (LLVOAvatar::isPartShown); updateFaceData sends nothing for one it does not.
+    void setShown(bool shown) { mShown = shown; }
+    // A shown part whose place in the avatar's buffer was not filled while it was hidden.
     bool needsFill() const { return mValid && mVisible && mMesh && !mFilled; }
     // </Vulkanstorm>
     void updateJointGeometry() override;
@@ -73,7 +75,10 @@ public:
     bool isAnimatable() const override { return false; }
 
 private:
-    bool mFilled = false; // <Vulkanstorm/> the avatar's buffer holds this part as it is now
+    // <Vulkanstorm>
+    bool mShown = true;
+    bool mFilled = false; // the avatar's buffer holds this part as it is now
+    // </Vulkanstorm>
 };
 
 #endif // LL_LLVIEWERJOINTMESH_H

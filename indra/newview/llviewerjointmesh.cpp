@@ -360,9 +360,10 @@ void LLViewerJointMesh::updateFaceData(LLFace *face, F32 pixel_area, bool damp_w
         return;
     }
 
-    // <Vulkanstorm> A hidden part (Bakes on Mesh, the skirt of an animesh) is not drawn, so it is not sent. It
-    // is filled when it is shown again (needsFill). A part that is there gets what a morph changes: positions and normals.
-    if (!mVisible)
+    // <Vulkanstorm> A hidden part (Bakes on Mesh: mVisible; an alpha layer, a skirt that is not worn: mShown) is not drawn, so
+    // it is not sent. It is filled when it is shown again (needsFill). A part that is there gets what a morph changes:
+    // positions and normals.
+    if (!mVisible || !mShown)
     {
         mFilled = false;
         return;
