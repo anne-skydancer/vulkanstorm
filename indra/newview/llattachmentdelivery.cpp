@@ -2,6 +2,7 @@
 #include "llviewerprecompiledheaders.h"
 
 #include "llattachmentdelivery.h"
+#include "lldrawable.h"
 #include "llframetimer.h"
 #include "llmeshrepository.h"
 #include "llthread.h"
