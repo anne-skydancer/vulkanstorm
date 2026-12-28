@@ -154,7 +154,8 @@ struct Session
                 Stage::Geometry : Stage::Demand;
         }
         const auto* skin = volume->getSkinInfo();
-        if (skin && skin->mMeshID != id) return Stage::Skin;
+        if (skin && (skin->mMeshID != id || skin->mJointNames.empty() ||
+                     skin->mJointNames.size() != skin->mInvBindMatrix.size())) return Stage::Skin;
         if (!skin)
         {
             if (!volume->isSkinInfoUnavaliable() || !gMeshRepo.hasHeader(id)) return Stage::Skin;

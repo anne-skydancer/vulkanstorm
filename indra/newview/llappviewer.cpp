@@ -1810,6 +1810,16 @@ bool LLAppViewer::doFrame()
                 resumeMainloopTimeout("df snapshot n disconnect");
             }
 
+            // Apply completed jobs before any view starts building draw maps.
+            // A minimized window can still deliver meshes. Shadow, reflection
+            // and snapshot passes do not own another round of scene mutations.
+            if (!LLApp::isExiting() && !gDisconnected && gAgent.getRegion() &&
+                LLStartUp::getStartupState() >= STATE_SEED_CAP_GRANTED)
+            {
+                gMeshRepo.notifyLoadedMeshes();
+                LLAttachmentDelivery::tick();
+            }
+
             // Render scene.
             // *TODO: Should we run display() even during gHeadlessClient?  DK 2011-02-18
             if (!LLApp::isExiting() && !gHeadlessClient && gViewerWindow)
@@ -6176,7 +6186,6 @@ void LLAppViewer::idle()
         //
         idleNameCache();
         idleNetwork();
-        LLAttachmentDelivery::tick();
 
 
         // Check for away from keyboard, kick idle agents.

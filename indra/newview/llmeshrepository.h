@@ -651,7 +651,7 @@ public:
     // and the failures of a mesh that is still among them.
     llmeshstream::Buffer<LoadedMesh> mStream;
     std::deque<LODRequest> mHeldUnavailable;
-    U32 mStreamFrame = 0; // the last frame that took its share: this runs once per view drawn, shadows included
+    U32 mStreamFrame = 0; // last application tick that consumed its geometry allowance
 
     // A shared header needs only the latest demand for each parked LOD.
     typedef std::unordered_map<LLUUID, std::array<MeshDemand, LLModel::NUM_LODS> > pending_lod_map;

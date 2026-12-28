@@ -32,6 +32,7 @@
 #include "apr_dso.h"
 #include "llhttpconstants.h"
 #include "llmeshrepository.h"
+#include "llframetimer.h"
 #include "llmeshretry.h"
 
 #include "llagent.h"
@@ -3788,9 +3789,11 @@ void LLMeshRepoThread::notifyLoadedMeshes()
         }
         mStream.add(std::move(mesh), bytes, LLTimer::getTotalSeconds());
     }
-    if (mStreamFrame != gFrameCount)
+    // Display may skip a view or generate many views during one application tick.
+    const U32 tick = LLFrameTimer::getFrameCount();
+    if (mStreamFrame != tick)
     {
-        mStreamFrame = gFrameCount;
+        mStreamFrame = tick;
         // a teleport, or somebody who left: without anybody who waits it would only take up a share
         mStream.drop([](const LoadedMesh& mesh) { return !gMeshRepo.mLoadingMeshes[mesh.mLOD].count(mesh.mMeshParams.getSculptID()); });
         // as when it was asked for: as urgent as the most urgent of the objects that wait for it

@@ -59,10 +59,13 @@ struct LLTimer
     void reset() { start = now; }
     static double getTotalSeconds() { return now; }
 };
-using LLFrameTimer = LLTimer;
+struct LLFrameTimer : LLTimer
+{
+    static inline U32 count = 1;
+    static inline bool held = false;
+    static U32 getFrameCount() { return held ? count : ++count; }
+};
 struct { double seconds = 0.05; double value() const { return seconds; } } gFrameIntervalSeconds;
-// every look is a new frame, unless a test holds it
-struct { U32 count = 1; bool held = false; operator U32() { return held ? count : ++count; } } gFrameCount;
 enum EMeshRequestType { MESH_REQUEST_LOD, MESH_REQUEST_SKIN };
 struct LLMutexLock
 {
@@ -363,11 +366,12 @@ static void stream()
     worker.mUnavailableQ.push_back(late);
     for (int frame = 1; frame <= PEOPLE / 2; ++frame)
     {
-        gFrameCount.held = true;
-        ++gFrameCount.count;
+        LLFrameTimer::held = true;
+        ++LLFrameTimer::count;
         worker.notifyLoadedMeshes();
-        worker.notifyLoadedMeshes(); // the shadow passes of the same frame take nothing
-        gFrameCount.held = false;
+        // An accidental repeated entry still cannot spend another geometry share.
+        for (int extra = 0; extra < frame % 3 * 24; ++extra) worker.notifyLoadedMeshes();
+        LLFrameTimer::held = false;
         for (auto& obj : crowd) assert(obj.loaded == (obj.urgency > PEOPLE - 2 * frame) && !obj.missing);
         assert((int)worker.mStream.size() == (PEOPLE - 2 * frame) * PIECES);
     }

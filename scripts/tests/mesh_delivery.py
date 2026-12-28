@@ -16,6 +16,12 @@ def extract(work):
     source = (VIEWER / 'llmeshrepository.cpp').read_text(encoding='utf-8-sig')
     header = (VIEWER / 'llmeshrepository.h').read_text(encoding='utf-8-sig')
     avatar = (VIEWER / 'llvoavatar.cpp').read_text(encoding='utf-8-sig')
+    app = (VIEWER / 'llappviewer.cpp').read_text(encoding='utf-8-sig')
+    render = (VIEWER / 'pipeline.cpp').read_text(encoding='utf-8-sig')
+    call = 'gMeshRepo.notifyLoadedMeshes();'
+    assert call not in render and app.count(call) == 1
+    frame = app[app.index('bool LLAppViewer::doFrame()'):app.index('bool LLAppViewer::cleanup()')]
+    assert frame.index('    idle();') < frame.index(call) < frame.index('    display();')
 
     def section(text, first, after):
         begin = text.index(first)

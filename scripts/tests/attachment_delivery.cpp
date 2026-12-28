@@ -48,6 +48,7 @@ struct Part
     bool loaded = false, missing = false, mesh = true, terminal = true;
     S32 mNumVertices = 3, mNumIndices = 3;
     LLUUID asset = 333, mMeshID;
+    std::vector<int> mJointNames{1}, mInvBindMatrix{1};
     const Part& getParams() const { return *this; }
     bool isMeshSculpt() const { return mesh; }
     const LLUUID& getSculptID() const { return asset; }
@@ -193,6 +194,9 @@ int main()
     p.mMeshID = 333;
     expect(Stage::Skin);
     p.mMeshID = 334;
+    p.mJointNames.clear();
+    expect(Stage::Skin);
+    p.mJointNames.push_back(1);
     expect(Stage::Usable);
     p.missing = true;
     expect(Stage::Unavailable);
