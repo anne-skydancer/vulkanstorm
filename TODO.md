@@ -38,6 +38,16 @@ Seen by the owner in 82829 (2026-12-26). Not blocking.
 - [ ] **Leaves in front of a pendant lamp** show a bright edge where there should be none.
 - [ ] **Brightness changes with camera distance** on a lamp, hair and a table. It should stay the same.
 
+## Safety faults
+
+From the code audit of 2026-12-28 (`doc/code-audit-2026-12-28.md`), checked in the code. Not blocking: each is unlikely to happen. They are fixed when the work reaches that code (owner, 2026-12-28).
+
+- [ ] **Animation** (C1.4): the length of a constraint chain is not checked against the room there is for it. The only one of the five that another resident might be able to trigger on purpose. Animations that work today must still play.
+- [ ] **Network packet, length of a field** (C1.1): not checked against the size of the packet. In practice only the region's own server can send one.
+- [ ] **Network packet, unpacking zeros** (C1.2): can write one byte too far. Harmless today, because the byte lands in the viewer's own next buffer.
+- [ ] **PNG** (C1.5, first part): a picture more than 65,535 pixels wide or high gets too little memory.
+- [ ] **JPEG** (C2.1): all decoding threads share one return point for errors, so a broken picture can disturb another that is being decoded.
+
 ## Open decisions
 
 These come from the legacy OpenGL survey of 2026-12-22. The cutoff already answers two of them: 4.6 is the minimum, and there is no GLSL fallback when a driver rejects a shader.
