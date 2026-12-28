@@ -9935,7 +9935,9 @@ void LLVOAvatar::updateRuthTimer(bool loading)
         debugAvatarRezTime("AvatarRezCloudNotification","became cloud");
     }
 
-    const F32 LOADING_TIMEOUT__SECONDS = 120.f;
+    // <Vulkanstorm> 300 s, was 120: in a busy region the worn objects take up to 5 minutes. Asking for the person again
+    // sooner brought only the main objects, without their linked parts, and left a bare body.
+    const F32 LOADING_TIMEOUT__SECONDS = 300.f;
     if (mRuthTimer.getElapsedTimeF32() > LOADING_TIMEOUT__SECONDS)
     {
         LL_DEBUGS("Avatar") << avString()
