@@ -406,7 +406,7 @@
 		 increment="64"
 		 initial_value="1024"
 		 layout="topleft"
-		 max_val="20000"
+		 max_val="8192"
 		 min_val="256"
 		 top_pad="10"
 		 name="cache_size"
