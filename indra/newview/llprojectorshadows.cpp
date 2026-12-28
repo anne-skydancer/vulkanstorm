@@ -507,7 +507,7 @@ bool LLProjectorShadows::ensureAllocated()
             else
                 LL_WARNS_ONCE("ProjectorShadows") << "Sparse shadow storage unavailable, scalable dense coverage" << LL_ENDL;
             LL_INFOS("ProjectorShadows") << "projector shadow pool: two " << size << "x" << size << " depth atlases ("
-                                         << (atlasBytes(size) >> 20) << " MiB), tier " << chosen << " chosen for " << gGLManager.mVRAM
+                                         << (atlasBytes(size) >> 20) << (mPages ? " MiB when full, backed where tiles lie), tier " : " MiB), tier ") << chosen << " chosen for " << gGLManager.mVRAM
                                          << " MB of video memory (" << (dedicated_vram ? "dedicated" : "not known to be dedicated")
                                          << "), GL_MAX_TEXTURE_SIZE " << gGLManager.mGLMaxTextureSize << LL_ENDL;
             return true;
@@ -632,6 +632,11 @@ bool LLProjectorShadows::resizeInPlace(Record& rec, U32 want)
     if (!mBuddy.alloc(want, nr))
     {
         return false;
+    }
+    if (mPages && !mPages->back(nr))
+    {
+        mBuddy.free(nr); // no memory for it now: the tile keeps its size and tries again in the next frame
+        return true;
     }
     const llprojectorgrid::Policy grid{llproxy::enabled()};
     if (grid.canMove(rec, nr.size))
@@ -863,13 +868,6 @@ void LLProjectorShadows::copyTileTexels(const Rect& tile, const llprojectorpool:
     }
 }
 
-void LLProjectorShadows::copyAtlas(U32 from_tex, U32 to_tex)
-{
-    Rect all;
-    all.size = mAtlasSize;
-    copyTile(from_tex, all, to_tex, all);
-}
-
 // A tile into a tile of another size. For a cell (guard > 0) the whole tile goes first (the guard strips then hold the stretched edge,
 // not stale data), then the interior over the interior: the lookup reads a cell at (guard + f * interior) / size, so the interiors are
 // what must register across sizes.
@@ -904,7 +902,7 @@ void LLProjectorShadows::blitRect(U32 from_fbo, const Rect& src, U32 to_fbo, con
     }
 }
 
-// Copy surviving fixed tiles S[old] -> L[new], then L -> S in full.
+// Copy surviving fixed tiles S[old] -> L[new], then the same tiles L -> S.
 // Resized point faces are omitted from moves. Their destination bytes are
 // undefined until the mandatory fixed draws complete.
 void LLProjectorShadows::applyPlan(const std::vector<LayoutRequest>& requests, const RepackPlan& plan)
@@ -938,6 +936,7 @@ void LLProjectorShadows::applyPlan(const std::vector<LayoutRequest>& requests, c
             }
         }
     }
+    std::vector<Rect> back; // what lies in L at its new place
     for (const Move& allocation : plan.moves)
     {
         auto it = mRecords.find(allocation.key);
@@ -946,6 +945,7 @@ void LLProjectorShadows::applyPlan(const std::vector<LayoutRequest>& requests, c
             continue;
         }
         const Move move = grid.transfer(it->second,allocation);
+        back.push_back(move.dst);
         if (move.copy)
         {
             copyTile(mAtlasS, move.src, mAtlasL, move.dst);
@@ -960,12 +960,12 @@ void LLProjectorShadows::applyPlan(const std::vector<LayoutRequest>& requests, c
             it->second.lowres = true; // drawn again at its new size
         }
     }
-    if (!plan.moves.empty())
+    for (const Rect& moved : back)
     {
-        copyAtlas(mAtlasL, mAtlasS);
+        copyTile(mAtlasL, moved, mAtlasS, moved);
         if (mTransAtlasS && mTransAtlasL)
         {
-            copyAtlas(mTransAtlasL, mTransAtlasS);
+            copyTile(mTransAtlasL, moved, mTransAtlasS, moved);
         }
     }
     glBindFramebuffer(GL_FRAMEBUFFER, saved_fbo);
@@ -1074,7 +1074,8 @@ bool LLProjectorShadows::relayout()
             requests.push_back(q);
         }
         const RepackPlan plan = planRepack(requests, mAtlasSize);
-        if (plan.ok)
+        // the square is backed only where tiles lie; without memory for this layout, a smaller one is tried
+        if (plan.ok && (!mPages || std::all_of(plan.placed.begin(), plan.placed.end(), [&](const Rect& r) { return mPages->back(r); })))
         {
             applyPlan(requests, plan);
             return true;
@@ -1100,6 +1101,11 @@ bool LLProjectorShadows::layoutChanged()
 {
     if (mPages) placePages();
     const auto paged = [&](const Record& r) { return mPages && r.placed && mPages->outside(r.rect); };
+    if (mPages)
+    {
+        mPages->settle([&](auto tile) { for (const auto& entry : mRecords) if (entry.second.placed && !paged(entry.second)) tile(entry.second.rect); },
+                       gFrameTimeSeconds);
+    }
     std::vector<U32> bases;
     bases.reserve(mRecords.size());
     for (const auto& entry : mRecords)
@@ -1144,6 +1150,11 @@ bool LLProjectorShadows::layoutChanged()
             Rect r;
             if (mBuddy.alloc(want, r))
             {
+                if (mPages && !mPages->back(r))
+                {
+                    mBuddy.free(r); // no memory for it now: tried again in the next frame
+                    continue;
+                }
                 llpointgrid::place(rec, r);
             }
             else
