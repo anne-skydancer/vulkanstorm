@@ -27,9 +27,10 @@ Clean-up comes first. The first two items below can run alongside the main path.
 
 - [ ] **Find targets in the code** for streamlining, optimisation and correctness fixes.
 - [ ] **Mesh store:** investigate whether the existing code can actually support a project like a mesh store. A mesh store keeps each mesh once, in its own coordinates, with placement, look, pose and draw order held as separate records.
+- [ ] **Clean-room redesign of mesh rendering.** Investigate a redesign based on Aurora Viewer's renderer, focusing on speed, visual accuracy, performance under stress and correctness.
 - [ ] **Hunt bottlenecks:** find out where the GPU and the CPU waste time.
-- [ ] **Multi-threading:** most of the work runs on a single thread, and that throttles the viewer. Find what can move to other cores and what must stay on the main thread.
-- [ ] **SIMD:** find where vector instructions could help.
+- [ ] **Review the code for multithreading and multicore use.** Most of the work runs on a single thread, and that throttles the viewer. Identify which tasks can run in parallel across CPU cores and which must stay on the main thread.
+- [ ] **Review the code for SIMD opportunities.** Identify where vector instructions could improve performance.
 
 ## For later study: image details
 
