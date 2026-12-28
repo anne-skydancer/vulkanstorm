@@ -27,6 +27,7 @@
 #include "llviewerprecompiledheaders.h"
 
 #include "llvoavatar.h"
+#include "llattachmentdelivery.h"
 #include "llavatarpresentation.h"
 #include "llshadowmotion.h"
 
@@ -293,6 +294,7 @@ struct LLAppearanceMessageContents: public LLRefCount
         mCOFVersion(LLViewerInventoryCategory::VERSION_UNKNOWN)
     {
     }
+    LLAttachmentDelivery::Outfit mOutfit;
     LLTEContents mTEContents;
     S32 mAppearanceVersion;
     S32 mParamAppearanceVersion;
@@ -759,7 +761,7 @@ LLVOAvatar::LLVOAvatar(const LLUUID& id,
     mFullyLoaded(false),
     mPreviousFullyLoaded(false),
     mFullyLoadedInitialized(false),
-    mSimAttachmentsUnnamed(0),
+    mSimAttachmentCount(0),
     mLastCloudAttachmentCount(-1),
     mFullyLoadedFrameCounter(0),
     mVisualComplexity(VISUAL_COMPLEXITY_UNKNOWN),
@@ -992,6 +994,7 @@ LLVOAvatar::~LLVOAvatar()
 
 void LLVOAvatar::markDead()
 {
+    LLAttachmentDelivery::depart(*this);
     if (mNameText)
     {
         mNameText->markDead();
@@ -3099,6 +3102,7 @@ U32 LLVOAvatar::processUpdateMessage(LLMessageSystem *mesgsys,
     if (had_no_name && has_name)
     {
         mDebugExistenceTimer.reset();
+        LLAttachmentDelivery::arrive(*this);
         debugAvatarRezTime("AvatarRezArrivedNotification", "avatar arrived");
     }
 
@@ -3821,6 +3825,7 @@ void LLVOAvatar::idleUpdateLoadingEffect()
                 mFirstFullyVisible = false;
                 mLastCloudAttachmentCount = getSimAttachmentCount();
                 mFirstDecloudTime = mFirstAppearanceMessageTimer.getElapsedTimeF32();
+                LLAttachmentDelivery::checkpoint(*this, "decloud");
                 if (isSelf())
                 {
                     LL_INFOS("Avatar") << avString() << "self isFullyLoaded, mFirstFullyVisible after " << mFirstDecloudTime << LL_ENDL;
@@ -9912,6 +9917,7 @@ bool LLVOAvatar::updateIsFullyLoaded()
             }
             else if (!loading)
             {
+                LLAttachmentDelivery::checkpoint(*this, "attachment_deadline");
                 // for hasFirstFullAttachmentData
                 mLastCloudAttachmentCount = getSimAttachmentCount();
             }
@@ -11067,8 +11073,7 @@ void LLVOAvatar::parseAppearanceMessage(LLMessageSystem* mesgsys, LLAppearanceMe
     LL_DEBUGS("AVAppearanceAttachments") << "Agent " << getID() << " has "
                                          << attach_count << " attachments" << LL_ENDL;
     const S32 old_size = getSimAttachmentCount();
-    mSimAttachments.clear();
-    mSimAttachmentsUnnamed = 0;
+    auto& outfit = contents.mOutfit;
     for (S32 attach_i = 0; attach_i < attach_count; attach_i++)
     {
         mesgsys->getUUIDFast(_PREHASH_AttachmentBlock, _PREHASH_ID, attachment_id, attach_i);
@@ -11079,17 +11084,19 @@ void LLVOAvatar::parseAppearanceMessage(LLMessageSystem* mesgsys, LLAppearanceMe
 
         if (attachment_id.notNull())
         {
-            mSimAttachments[attachment_id] = attach_point;
+            outfit.tasks[attachment_id] = attach_point;
         }
         else
         {
             // Worn, but the simulator has no id for it yet: a later list names it. It counts as still to come,
             // so the cloud does not end on a list that looks empty.
-            ++mSimAttachmentsUnnamed;
+            outfit.unnamed.push_back(attach_point);
         }
     }
 
-    // todo? Doesn't detect if attachments were switched
+    // Keep the historical count and timer behavior, even for an appearance
+    // whose visual parameters are rejected later. Only accepted lists own tasks.
+    mSimAttachmentCount = outfit.size();
     if (old_size != getSimAttachmentCount())
     {
         mLastCloudAttachmentCount = 0;
@@ -11328,6 +11335,7 @@ void LLVOAvatar::processAvatarAppearance( LLMessageSystem* mesgsys )
 
     // <FS:Ansariel> [Legacy Bake]
     setIsUsingServerBakes(appearance_version > 0);
+    LLAttachmentDelivery::appearance(*this, std::move(contents->mOutfit));
     mLastProcessedAppearance = contents;
 
     bool slam_params = false;

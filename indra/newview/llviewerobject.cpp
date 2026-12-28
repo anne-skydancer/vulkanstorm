@@ -27,6 +27,7 @@
 #include "llviewerprecompiledheaders.h"
 
 #include "llviewerobject.h"
+#include "llattachmentdelivery.h"
 #include "llshadowdirtyfeed.h" // <Vulkanstorm/> the projector shadow pool's classifier
 #include "llscripteditorws.h"
 
@@ -2038,11 +2039,19 @@ U32 LLViewerObject::processUpdateMessage(LLMessageSystem *mesgsys,
     // Fix object parenting.
     //
     bool b_changed_status = false;
+    const U32 packet_id = mesgsys ? mesgsys->getCurrentRecvPacketID() : 0;
+    const bool stale_update = mesgsys && packet_id < mLatestRecvPacketID &&
+                              mLatestRecvPacketID - packet_id < 65536;
 
-    if (OUT_TERSE_IMPROVED != update_type)
+    if (!stale_update && OUT_TERSE_IMPROVED != update_type)
     {
-        // We only need to update parenting on full updates, terse updates
-        // don't send parenting information.
+        // Cached objects were recorded on receipt, before deferred creation.
+        if (mesgsys)
+        {
+            const auto route = update_type == OUT_FULL_COMPRESSED ? LLAttachmentDelivery::Route::Compressed
+                                                                 : LLAttachmentDelivery::Route::Ordinary;
+            LLAttachmentDelivery::receipt(getRegion(), getLocalID(), getID(), parent_id, packet_id, route);
+        }
         if (!cur_parentp)
         {
             if (parent_id == 0)
@@ -2343,6 +2352,19 @@ U32 LLViewerObject::processUpdateMessage(LLMessageSystem *mesgsys,
                 }
             }
         }
+
+        // A direct adoption or explicit detach supersedes any missing-parent wait.
+        LLViewerObject* parent = static_cast<LLViewerObject*>(getParent());
+        if ((!parent && !parent_id && (cur_parentp || mOrphaned)) ||
+            (parent && parent->getLocalID() == parent_id && parent->getRegion() == getRegion()))
+        {
+            if (mOrphaned)
+            {
+                gObjectList.cancelOrphan(this);
+                hideExtraDisplayItems(false);
+            }
+            LLAttachmentDelivery::resolved(this, parent);
+        }
     }
 
     new_rot.normQuat();
@@ -2370,18 +2392,13 @@ U32 LLViewerObject::processUpdateMessage(LLMessageSystem *mesgsys,
     //
     //
 
-    // If we're going to skip this message, why are we
-    // doing all the parenting, etc above?
-    if(mesgsys != NULL)
+    if (stale_update)
     {
-    U32 packet_id = mesgsys->getCurrentRecvPacketID();
-    if (packet_id < mLatestRecvPacketID &&
-        mLatestRecvPacketID - packet_id < 65536)
-    {
-        //skip application of this message, it's old
         return retval;
     }
-    mLatestRecvPacketID = packet_id;
+    if (mesgsys)
+    {
+        mLatestRecvPacketID = packet_id;
     }
 
     // Set the change flags for scale

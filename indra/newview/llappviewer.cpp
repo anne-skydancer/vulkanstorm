@@ -42,6 +42,7 @@
 #include "llviewertexturelist.h"
 #include "llgroupmgr.h"
 #include "llagent.h"
+#include "llattachmentdelivery.h"
 #include "llagentcamera.h"
 #include "llagentlanguage.h"
 #include "llagentui.h"
@@ -1500,6 +1501,7 @@ bool LLAppViewer::init()
     //LLSimpleton creations
     LLEnvironment::createInstance();
     LLWorld::createInstance();
+    LLAttachmentDelivery::start();
     LLViewerStatsRecorder::createInstance();
     LLSelectMgr::createInstance();
     LLViewerCamera::createInstance();
@@ -2042,6 +2044,7 @@ void LLAppViewer::flushLFSIO()
 
 bool LLAppViewer::cleanup()
 {
+    LLAttachmentDelivery::finish();
 #if LL_VELOPACK
     // Apply any pending Velopack update before shutdown
     if (velopack_is_update_pending())
@@ -6173,6 +6176,7 @@ void LLAppViewer::idle()
         //
         idleNameCache();
         idleNetwork();
+        LLAttachmentDelivery::tick();
 
 
         // Check for away from keyboard, kick idle agents.
@@ -6892,6 +6896,7 @@ void LLAppViewer::disconnectViewer()
     // Save snapshot for next time, if we made it through initialization
 
     LL_INFOS() << "Disconnecting viewer!" << LL_ENDL;
+    LLAttachmentDelivery::finish();
 
     // Dump our frame statistics
 

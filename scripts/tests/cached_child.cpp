@@ -33,6 +33,29 @@ struct LLUUID
     bool isNull() const { return value == null; }
     bool operator==(const LLUUID&) const = default;
 };
+namespace LLAttachmentDelivery
+{
+enum class Route { Ordinary, Compressed, Cached };
+unsigned receipts = 0, retirements = 0;
+U32 last_local = 0, last_parent = 0, last_packet = 0;
+LLUUID last_object;
+Route last_route = Route::Ordinary;
+void receipt(LLViewerRegion* instance, U32 local, const LLUUID& id, U32 parent, U32 packet, Route route)
+{
+    assert(instance && !id.isNull());
+    ++receipts;
+    last_object = id;
+    last_local = local;
+    last_parent = parent;
+    last_packet = packet;
+    last_route = route;
+}
+void retire(LLViewerRegion* instance, U32 local, const LLUUID& id)
+{
+    assert(instance && local && !id.isNull());
+    ++retirements;
+}
+}
 struct LLDataPackerBinaryBuffer
 {
     U32 parent, local, crc = 100;
@@ -67,7 +90,7 @@ struct LLViewerObject
     {
         value = key == "LocalID" ? p->local : p->crc;
     }
-    static void unpackParentID(DP*, U32&) { assert(false); }
+    static void unpackParentID(DP* p, U32& parent) { parent = p->parent; }
     static U32 extractSpatialExtents(DP* p, LLVector3&, LLVector3&, LLQuaternion&) { return p->parent; }
 };
 struct LLDrawable
@@ -381,7 +404,12 @@ static void cancellation(bool probe)
     };
     message.packet = LL_MAX_OUT_PACKET_ID - 4;
     a.child.setValid(false);
+    namespace delivery = LLAttachmentDelivery;
+    const auto before = delivery::receipts;
     announce(message.packet);
+    assert(delivery::receipts == before + 1 && delivery::last_local == 3 && delivery::last_parent == 2);
+    assert(delivery::last_object == LLUUID{42} && delivery::last_packet == message.packet);
+    assert(delivery::last_route == (probe ? delivery::Route::Cached : delivery::Route::Compressed));
     assert(a.parent.getNumOfChildren() == 1);
     unmappedKill(nullptr, 3, LL_MAX_OUT_PACKET_ID - 2);
     unmappedKill(&a, 3, LL_MAX_OUT_PACKET_ID - 2, false);
@@ -389,13 +417,16 @@ static void cancellation(bool probe)
     unmappedKill(&elsewhere, 3, LL_MAX_OUT_PACKET_ID - 2);
     unmappedKill(&a, 3, LL_MAX_OUT_PACKET_ID - 6);
     assert(a.child.isValid());
+    const auto retired = delivery::retirements;
     unmappedKill(&a, 3, LL_MAX_OUT_PACKET_ID - 2);
     unmappedKill(&a, 3, LL_MAX_OUT_PACKET_ID - 2);
+    assert(delivery::retirements == retired + 1);
     assert(!a.child.isValid() && a.parent.getNumOfChildren() == 0);
     announce(LL_MAX_OUT_PACKET_ID - 3);
     LLViewerObject* stale = nullptr;
     assert(!a.updateCacheEntry(3, stale, LLUUID{42}) && !stale);
     assert(!a.child.isValid()); // retransmission before the kill
+    assert(delivery::receipts == before + 1);
     announce(1);
     announce(2);
     unmappedKill(&a, 3, LL_MAX_OUT_PACKET_ID - 1); // old removal after wrap

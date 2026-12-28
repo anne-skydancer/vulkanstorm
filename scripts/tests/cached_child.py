@@ -44,7 +44,8 @@ def extract(work, read=lambda name: (VIEWER / name).read_text(encoding='utf-8-si
         'void LLVOCacheEntry::addChild(', 'void LLVOCacheEntry::removeChild(',
         'LLVOCacheEntry* LLVOCacheEntry::getChild(')), cache)
     write('region.inc', ''.join(method(region, sig) for sig in (
-        'void LLViewerRegion::addVisibleChildCacheEntry(', 'void LLViewerRegion::addActiveCacheEntry(',
+        'static void recordCacheReceipt(', 'void LLViewerRegion::addVisibleChildCacheEntry(',
+        'void LLViewerRegion::addActiveCacheEntry(',
         'void LLViewerRegion::decodeBoundingInfo(', 'void LLViewerRegion::findOrphans(',
         'void LLViewerRegion::unlinkCachedChild(', 'void LLViewerRegion::killCacheEntry(LLVOCacheEntry*',
         'void LLViewerRegion::cancelPendingChild(', 'void LLViewerRegion::addToCreatedList(',

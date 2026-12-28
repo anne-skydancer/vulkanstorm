@@ -1,0 +1,37 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Run the actual viewer tracker with a deterministic clock and fake scene."""
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import tempfile
+
+HERE = Path(__file__).resolve().parent
+REPO = HERE.parents[1]
+VIEWER = REPO / 'indra' / 'newview'
+
+
+def main():
+    scratch = REPO / '.fixture-tmp'
+    scratch.mkdir(exist_ok=True)
+    env = dict(os.environ, TEMP=str(scratch), TMP=str(scratch), TMPDIR=str(scratch))
+    with tempfile.TemporaryDirectory(dir=scratch, prefix='attachment-delivery-') as name:
+        work = Path(name)
+        with (work / 'delivery.inc').open('w', encoding='utf-8') as inc:
+            for suffix in ('.h', '.cpp'):
+                path = VIEWER / ('llattachmentdelivery' + suffix)
+                print(f'#line 1 "{path.as_posix()}"', file=inc)
+                for line in path.read_text(encoding='utf-8-sig').splitlines():
+                    print('' if line.startswith(('#include "', '#pragma once')) else line, file=inc)
+        cc = os.environ.get('CXX') or shutil.which('cl.exe') or 'c++'
+        exe = work / 'attachment_delivery.exe'
+        if Path(cc).stem.lower() in ('cl', 'clang-cl'):
+            flags = ['/nologo', '/std:c++20', '/O2', '/EHsc', '/W4', '/WX', '/I' + name, '/Fe:' + str(exe)]
+        else:
+            flags = ['-std=c++20', '-O2', '-Wall', '-Wextra', '-Werror', '-I', name, '-o', exe]
+        subprocess.run([cc, *flags, HERE / 'attachment_delivery.cpp'], check=True, cwd=work, env=env)
+        subprocess.run([exe], check=True, cwd=work, env=env, timeout=30)
+
+
+if __name__ == '__main__':
+    main()

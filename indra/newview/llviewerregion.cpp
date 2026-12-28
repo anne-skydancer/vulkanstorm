@@ -27,6 +27,7 @@
 #include "llviewerprecompiledheaders.h"
 
 #include "llviewerregion.h"
+#include "llattachmentdelivery.h"
 
 // linden libraries
 #include "indra_constants.h"
@@ -784,6 +785,7 @@ LLViewerRegion::~LLViewerRegion()
         LL_RECORD_BLOCK_TIME(FTM_CLEANUP_REGION_OBJECTS);
         gObjectList.killObjects(this);
     }
+    LLAttachmentDelivery::leaveRegion(this);
 
     delete mImpl->mCompositionp;
     delete mParcelOverlay;
@@ -1277,6 +1279,13 @@ void LLViewerRegion::killCacheEntry(LLVOCacheEntry* entry, bool for_rendering, U
     {
         unlinkCachedChild(entry);
     }
+    if (!for_rendering && entry->getDP())
+    {
+        LLUUID object_id;
+        LLViewerObject::unpackUUID(entry->getDP(), object_id, "ID");
+        LLAttachmentDelivery::retire(this, entry->getLocalID(), object_id);
+    }
+
     // Kill the assocaited overrides
     mImpl->mGLTFOverridesLLSD.erase(entry->getLocalID());
     //will remove it from the object cache, real deletion
@@ -3027,6 +3036,20 @@ void LLViewerRegion::decodeBoundingInfo(LLVOCacheEntry* entry)
     return ;
 }
 
+// Record before decoding can create the object or resolve its parent inline.
+static void recordCacheReceipt(LLViewerRegion* region, LLVOCacheEntry* entry, U32 packet_id,
+                               LLAttachmentDelivery::Route route)
+{
+    if (auto* dp = entry->getDP())
+    {
+        LLUUID object_id;
+        U32 parent_id = 0;
+        LLViewerObject::unpackUUID(dp, object_id, "ID");
+        LLViewerObject::unpackParentID(dp, parent_id);
+        LLAttachmentDelivery::receipt(region, entry->getLocalID(), object_id, parent_id, packet_id, route);
+    }
+}
+
 LLViewerRegion::eCacheUpdateResult LLViewerRegion::cacheFullUpdate(LLDataPackerBinaryBuffer &dp, U32 flags)
 {
     eCacheUpdateResult result;
@@ -3057,6 +3080,7 @@ LLViewerRegion::eCacheUpdateResult LLViewerRegion::cacheFullUpdate(LLDataPackerB
             // when the bytes already in the cache are unchanged.
             if (!was_valid)
             {
+                recordCacheReceipt(this, entry, packet_id, LLAttachmentDelivery::Route::Compressed);
                 decodeBoundingInfo(entry);
             }
             entry->recordDupe();
@@ -3077,6 +3101,7 @@ LLViewerRegion::eCacheUpdateResult LLViewerRegion::cacheFullUpdate(LLDataPackerB
             }
             entry->updateEntry(crc, dp);
 
+            recordCacheReceipt(this, entry, packet_id, LLAttachmentDelivery::Route::Compressed);
             decodeBoundingInfo(entry);
 
             result = CACHE_UPDATE_CHANGED;
@@ -3095,6 +3120,7 @@ LLViewerRegion::eCacheUpdateResult LLViewerRegion::cacheFullUpdate(LLDataPackerB
 
         mImpl->mCacheMap[local_id] = entry;
 
+        recordCacheReceipt(this, entry, packet_id, LLAttachmentDelivery::Route::Compressed);
         decodeBoundingInfo(entry);
     }
     entry->setUpdateFlags(flags);
@@ -3240,6 +3266,7 @@ bool LLViewerRegion::probeCache(U32 local_id, U32 crc, U32 flags, U8 &cache_miss
             }
 
             entry->setValid();
+            recordCacheReceipt(this, entry, gMessageSystem->getCurrentRecvPacketID(), LLAttachmentDelivery::Route::Cached);
             decodeBoundingInfo(entry);
 
             //loadCacheMiscExtras(local_id, entry, crc);

@@ -27,6 +27,7 @@
 #include "llviewerprecompiledheaders.h"
 
 #include "llviewerobjectlist.h"
+#include "llattachmentdelivery.h"
 
 #include "message.h"
 #include "llfasttimer.h"
@@ -362,6 +363,7 @@ LLViewerObject* LLViewerObjectList::processObjectUpdateFromCache(LLVOCacheEntry*
     // <FS:Ansariel> Don't process derendered objects
     if (mDerendered.end() != mDerendered.find(fullid))
     {
+        LLAttachmentDelivery::receipt(regionp, local_id, fullid, 0, 0, LLAttachmentDelivery::Route::Filtered);
         return NULL;
     }
     // </FS:Ansariel>
@@ -683,6 +685,7 @@ void LLViewerObjectList::processObjectUpdate(LLMessageSystem *mesgsys,
 
             if (FSAssetBlacklist::getInstance()->isBlacklisted(fullid, (pcode == LL_PCODE_LEGACY_AVATAR ? LLAssetType::AT_PERSON : LLAssetType::AT_OBJECT)))
             {
+                LLAttachmentDelivery::receipt(regionp, local_id, fullid, 0, 0, LLAttachmentDelivery::Route::Filtered);
                 LL_INFOS() << "Blacklisted " << (pcode == LL_PCODE_LEGACY_AVATAR ? "avatar" : "object") << " blocked." << LL_ENDL;
                 continue;
             }
@@ -1569,6 +1572,12 @@ void LLViewerObjectList::cleanupReferences(LLViewerObject *objectp)
     // </FS:Beq>
     }
 
+    cancelOrphan(objectp);
+    if (objectp->getRegion() && objectp->getLocalID())
+    {
+        LLAttachmentDelivery::retire(objectp->getRegion(), objectp->getLocalID(), objectp->getID());
+    }
+
     // Cleanup any references we have to this object
     // Remove from object map so noone can look it up.
 
@@ -2296,6 +2305,7 @@ LLViewerObject *LLViewerObjectList::createObject(const LLPCode pcode, LLViewerRe
     // <FS:Ansariel> Don't create derendered objects
     if (mDerendered.end() != mDerendered.find(uuid))
     {
+        LLAttachmentDelivery::receipt(regionp, local_id, uuid, 0, 0, LLAttachmentDelivery::Route::Filtered);
         return NULL;
     }
     // </FS:Ansariel>
@@ -2394,12 +2404,49 @@ std::vector<LLUUID> LLViewerObjectList::findMeshObjectsBySculptID(LLUUID target_
     return result;
 }
 
+void LLViewerObjectList::cancelOrphan(LLViewerObject* childp)
+{
+    if (!childp->mOrphaned)
+    {
+        return;
+    }
+    childp->mOrphaned = false;
+    auto wait = std::find_if(mOrphanChildren.begin(), mOrphanChildren.end(),
+                             [childp](const OrphanInfo& item) { return item.mChildInfo == childp->getID(); });
+    if (wait != mOrphanChildren.end())
+    {
+        const U64 parent = wait->mParentInfo;
+        mOrphanChildren.erase(wait);
+        --mNumOrphans;
+        if (std::none_of(mOrphanChildren.begin(), mOrphanChildren.end(),
+                         [parent](const OrphanInfo& item) { return item.mParentInfo == parent; }))
+        {
+            std::erase(mOrphanParents, parent);
+        }
+    }
+}
+
 void LLViewerObjectList::orphanize(LLViewerObject *childp, U32 parent_id, U32 ip, U32 port)
 {
     LL_DEBUGS("ORPHANS") << "Orphaning object " << childp->getID() << " with parent " << parent_id << LL_ENDL;
 
+    const U64 parent_info = getIndex(parent_id, ip, port);
+    const OrphanInfo wait(parent_info, childp->mID);
+    if (std::find(mOrphanChildren.begin(), mOrphanChildren.end(), wait) == mOrphanChildren.end())
+    {
+        // Only the most recently accepted parent may wake this child.
+        cancelOrphan(childp);
+        if (std::find(mOrphanParents.begin(), mOrphanParents.end(), parent_info) == mOrphanParents.end())
+        {
+            mOrphanParents.push_back(parent_info);
+        }
+        mOrphanChildren.push_back(wait);
+        ++mNumOrphans;
+    }
+
     // We're an orphan, flag things appropriately.
     childp->mOrphaned = true;
+    LLAttachmentDelivery::wait(childp, parent_id);
     if (childp->mDrawable.notNull())
     {
         bool make_invisible = true;
@@ -2421,21 +2468,6 @@ void LLViewerObjectList::orphanize(LLViewerObject *childp, U32 parent_id, U32 ip
             // Make sure that this object becomes invisible if it's an orphan
             childp->mDrawable->setState(LLDrawable::FORCE_INVISIBLE);
         }
-    }
-
-    // Unknown parent, add to orpaned child list
-    U64 parent_info = getIndex(parent_id, ip, port);
-
-    if (std::find(mOrphanParents.begin(), mOrphanParents.end(), parent_info) == mOrphanParents.end())
-    {
-        mOrphanParents.push_back(parent_info);
-    }
-
-    LLViewerObjectList::OrphanInfo oi(parent_info, childp->mID);
-    if (std::find(mOrphanChildren.begin(), mOrphanChildren.end(), oi) == mOrphanChildren.end())
-    {
-        mOrphanChildren.push_back(oi);
-        mNumOrphans++;
     }
 }
 
@@ -2517,6 +2549,10 @@ void LLViewerObjectList::findOrphans(LLViewerObject* objectp, U32 ip, U32 port)
             childp->hideExtraDisplayItems( false );
 
             objectp->addChild(childp);
+            if (childp->getParent() == objectp)
+            {
+                LLAttachmentDelivery::resolved(childp, objectp);
+            }
             orphans_found = true;
             ++iter;
         }
@@ -2527,6 +2563,7 @@ void LLViewerObjectList::findOrphans(LLViewerObject* objectp, U32 ip, U32 port)
             LL_DEBUGS() << "Missing orphan child, removing from list" << LL_ENDL;
 
             iter = mOrphanChildren.erase(iter);
+            --mNumOrphans;
         }
     }
 

@@ -31,6 +31,7 @@
 #include <utility> // </FS:Beq> Move shared matrix ownership into a new draw batch.
 
 #include "llvovolume.h"
+#include "llattachmentdelivery.h"
 
 #include <limits>
 #include <sstream>
@@ -1379,6 +1380,7 @@ bool LLVOVolume::setVolume(const LLVolumeParams &params_in, const S32 detail, bo
                 if (!getVolume()->isMeshAssetLoaded())
                 {
                     //load request not yet issued, request pipeline load this mesh
+                    LLAttachmentDelivery::request(*this, volume_params.getSculptID(), lod);
                     S32 available_lod = gMeshRepo.loadMesh(this, volume_params, lod, last_lod);
                     if (available_lod != lod)
                     {
