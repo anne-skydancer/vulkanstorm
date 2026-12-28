@@ -3003,7 +3003,8 @@ void LLVOAvatar::updateMeshData()
                 if (buff->getNumIndices() == num_indices &&
                     buff->getNumVerts() == num_vertices)
                 {
-                    terse_update = true;
+                    // <Vulkanstorm/> a change of detail is sent whole, also when it leaves both counts as they were
+                    terse_update = mDirtyMesh < 2 && !mDrawable->isState(LLDrawable::REBUILD_GEOMETRY);
                 }
                 else
                 {
@@ -6197,6 +6198,25 @@ bool LLVOAvatar::shouldAlphaMask()
 
 }
 
+// <Vulkanstorm> A part of the plain body that is hidden is not sent (LLViewerJointMesh::updateFaceData). Bakes on Mesh can show
+// it again at any moment: a mesh body is taken off, or a script gives one of its faces another texture. So this looks at the
+// parts themselves right before they are drawn, whatever made them visible.
+void LLVOAvatar::fillShownParts()
+{
+    for (LLAvatarJoint* joint : mMeshLOD)
+    {
+        for (LLAvatarJointMesh* mesh : joint->mMeshParts)
+        {
+            if (static_cast<LLViewerJointMesh*>(mesh)->needsFill())
+            {
+                updateMeshData();
+                return;
+            }
+        }
+    }
+}
+// </Vulkanstorm>
+
 //-----------------------------------------------------------------------------
 // renderSkinned()
 //-----------------------------------------------------------------------------
@@ -6227,6 +6247,7 @@ U32 LLVOAvatar::renderSkinned()
             updateMeshData();
         }
     }
+    fillShownParts(); // <Vulkanstorm/>
 
     if (LLViewerShaderMgr::instance()->getShaderLevel(LLViewerShaderMgr::SHADER_AVATAR) <= 0)
     {
@@ -6455,6 +6476,7 @@ U32 LLVOAvatar::renderRigid()
 
     if (isTextureVisible(TEX_EYES_BAKED) || (getOverallAppearance() == AOA_JELLYDOLL && !isControlAvatar()) || isUIAvatar())
     {
+        fillShownParts(); // <Vulkanstorm/>
         LLViewerJoint* eyeball_left = getViewerJoint(MESH_ID_EYEBALL_LEFT);
         LLViewerJoint* eyeball_right = getViewerJoint(MESH_ID_EYEBALL_RIGHT);
         if (eyeball_left)

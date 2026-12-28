@@ -354,81 +354,73 @@ void LLViewerJointMesh::updateFaceData(LLFace *face, F32 pixel_area, bool damp_w
 
     mFace = face;
 
-    if (!mFace->getVertexBuffer())
+    LLVertexBuffer* buff = mFace->getVertexBuffer();
+    if (!buff || !mMesh || !mValid)
+    {
+        return;
+    }
+
+    // <Vulkanstorm> A hidden part (Bakes on Mesh, the skirt of an animesh) is not drawn, so it is not sent. It
+    // is filled when it is shown again (needsFill). A part that is there gets what a morph changes: positions and normals.
+    if (!mVisible)
+    {
+        mFilled = false;
+        return;
+    }
+    const bool fill = !terse_update || !mFilled;
+    mFilled = true;
+    // </Vulkanstorm>
+
+    const U32 num_verts = mMesh->getNumVertices();
+    if (!num_verts)
     {
         return;
     }
 
     LL_PROFILE_ZONE_SCOPED;
 
+    // Copy data into the faces from the polymesh data: this part's range only.
+    const U32 first = mFace->getGeomIndex() + mMesh->mFaceVertexOffset;
+
     LLStrider<LLVector3> verticesp;
     LLStrider<LLVector3> normalsp;
+    buff->getVertexStrider(verticesp, first, num_verts);
+    buff->getNormalStrider(normalsp, first, num_verts);
+
+    const U32 words = num_verts*4;
+    LLVector4a::memcpyNonAliased16((F32*) verticesp.get(), (F32*) mMesh->getCoords(), words*sizeof(F32));
+    LLVector4a::memcpyNonAliased16((F32*) normalsp.get(), (F32*) mMesh->getNormals(), words*sizeof(F32));
+
+    if (!fill)
+    {
+        return;
+    }
+
     LLStrider<LLVector2> tex_coordsp;
     LLStrider<F32>       vertex_weightsp;
     // <FS:Ansariel> Vectorized Weight4Strider and ClothWeightStrider by Drake Arconis
-    //LLStrider<LLVector4> clothing_weightsp;
     LLStrider<LLVector4a> clothing_weightsp;
     LLStrider<U16> indicesp;
+    buff->getTexCoord0Strider(tex_coordsp, first, num_verts);
+    buff->getWeightStrider(vertex_weightsp, first, num_verts);
+    buff->getClothWeightStrider(clothing_weightsp, first, num_verts);
 
-    // Copy data into the faces from the polymesh data.
-    if (mMesh && mValid)
+    // Both allocated in LLPolyMeshSharedData::allocateVertexData(unsigned int)
+    memcpy(tex_coordsp.get(), mMesh->getTexCoords(), num_verts*2*sizeof(F32) );
+    memcpy(vertex_weightsp.get(), mMesh->getWeights(), num_verts*sizeof(F32) );
+    LLVector4a::memcpyNonAliased16((F32*) clothing_weightsp.get(), (F32*) mMesh->getClothingWeights(), num_verts*4*sizeof(F32));
+
+    const U32 idx_count = mMesh->getNumFaces()*3;
+    buff->getIndexStrider(indicesp, mMesh->mFaceIndexOffset, idx_count);
+
+    U16* __restrict idx = indicesp.get();
+    S32* __restrict src_idx = (S32*) mMesh->getFaces();
+
+    const S32 offset = (S32) mMesh->mFaceVertexOffset;
+
+    for (U32 i = 0; i < idx_count; ++i)
     {
-        const U32 num_verts = mMesh->getNumVertices();
-
-        if (num_verts)
-        {
-            face->getVertexBuffer()->getIndexStrider(indicesp);
-            face->getGeometryAvatar(verticesp, normalsp, tex_coordsp, vertex_weightsp, clothing_weightsp);
-
-            verticesp += mMesh->mFaceVertexOffset;
-            normalsp += mMesh->mFaceVertexOffset;
-
-            F32* v = (F32*) verticesp.get();
-            F32* n = (F32*) normalsp.get();
-
-            U32 words = num_verts*4;
-
-            LLVector4a::memcpyNonAliased16(v, (F32*) mMesh->getCoords(), words*sizeof(F32));
-            LLVector4a::memcpyNonAliased16(n, (F32*) mMesh->getNormals(), words*sizeof(F32));
-
-
-            if (!terse_update)
-            {
-                vertex_weightsp += mMesh->mFaceVertexOffset;
-                clothing_weightsp += mMesh->mFaceVertexOffset;
-                tex_coordsp += mMesh->mFaceVertexOffset;
-
-                F32* tc = (F32*) tex_coordsp.get();
-                F32* vw = (F32*) vertex_weightsp.get();
-                F32* cw = (F32*) clothing_weightsp.get();
-
-                //S32 tc_size = (num_verts*2*sizeof(F32)+0xF) & ~0xF;
-                //LLVector4a::memcpyNonAliased16(tc, (F32*) mMesh->getTexCoords(), tc_size);
-                //S32 vw_size = (num_verts*sizeof(F32)+0xF) & ~0xF;
-                //LLVector4a::memcpyNonAliased16(vw, (F32*) mMesh->getWeights(), vw_size);
-
-                // Both allocated in LLPolyMeshSharedData::allocateVertexData(unsigned int)
-
-                memcpy(tc, mMesh->getTexCoords(), num_verts*2*sizeof(F32) );
-                memcpy(vw, mMesh->getWeights(), num_verts*sizeof(F32) );
-
-                LLVector4a::memcpyNonAliased16(cw, (F32*) mMesh->getClothingWeights(), num_verts*4*sizeof(F32));
-            }
-
-            const U32 idx_count = mMesh->getNumFaces()*3;
-
-            indicesp += mMesh->mFaceIndexOffset;
-
-            U16* __restrict idx = indicesp.get();
-            S32* __restrict src_idx = (S32*) mMesh->getFaces();
-
-            const S32 offset = (S32) mMesh->mFaceVertexOffset;
-
-            for (U32 i = 0; i < idx_count; ++i)
-            {
-                *(idx++) = *(src_idx++)+offset;
-            }
-        }
+        *(idx++) = *(src_idx++)+offset;
     }
 }
 
@@ -441,6 +433,10 @@ bool LLViewerJointMesh::updateLOD(F32 pixel_area, bool activate)
 {
     bool valid = mValid;
     setValid(activate, true);
+    if (valid != activate)
+    {
+        mFilled = false; // <Vulkanstorm/> another level of detail has, or gets, the place in the buffer
+    }
     return (valid != activate);
 }
 
