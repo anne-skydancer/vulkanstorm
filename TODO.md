@@ -21,6 +21,10 @@ These come before the main path.
 - [ ] **Migrate to Clang.** Build with Clang on every platform, in place of MSVC on Windows and GCC on Linux. Linux moves first, with the one-Linux-build item above.
 - [ ] **C++20.** Rewrite old-style code in modern C++20, module by module. The build already compiles as C++20; this step changes the code, not the language setting.
 
+## Networking
+
+- [ ] **Investigate the feasibility of using HTTP/2 for data transport.** Identify which services support HTTP/2, what changes the viewer would need and how throughput and latency would compare with the current transport.
+
 ## Investigations
 
 Clean-up comes first. The first two items below can run alongside the main path. The last three are performance work and follow the main path.
