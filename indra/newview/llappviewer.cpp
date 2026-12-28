@@ -5334,7 +5334,8 @@ U32 LLAppViewer::getTextureCacheVersion()
     //            produced, and the OpenJPEG package 2.5.4.44499299587 decodes cut downloads differently, so entries
     //            from the old decoder are dropped. The whole texture cache (J2C data and previews) is purged once
     //            at the next start.
-    const U32 TEXTURE_CACHE_VERSION = 10;
+    // <Vulkanstorm> 2026-12-28: 11, once. Two files (textures.store, sculpts.store) in place of four per texture.
+    const U32 TEXTURE_CACHE_VERSION = 11;
 
     return TEXTURE_CACHE_VERSION ;
 }
@@ -5535,10 +5536,6 @@ bool LLAppViewer::initCache()
     }
     // </FS:Ansariel>
 
-    // <FS:ND> For Windows, purging the cache can take an extraordinary amount of time. Rename the cache dir and purge it using another thread.
-    startCachePurge(cache_purge_path);
-    // </FS:ND>
-
     LLSplashScreen::update(LLTrans::getString("StartupInitializingTextureCache"));
 
     // Init the texture cache
@@ -5549,6 +5546,11 @@ bool LLAppViewer::initCache()
     // </FS:Ansariel>
 
     LLAppViewer::getTextureCache()->initCache(LL_PATH_CACHE, texture_cache_size, texture_cache_mismatch);
+
+    // <FS:ND> For Windows, purging the cache can take an extraordinary amount of time. Rename the cache dir and purge it using another thread.
+    // <Vulkanstorm/> After initCache: a new cache version renames the folder there.
+    startCachePurge(cache_purge_path);
+    // </FS:ND>
 
     const U32 CACHE_NUMBER_OF_REGIONS_FOR_OBJECTS = 128;
     LLVOCache::getInstance()->initCache(LL_PATH_CACHE, CACHE_NUMBER_OF_REGIONS_FOR_OBJECTS, getObjectCacheVersion());
@@ -5693,7 +5695,7 @@ void LLAppViewer::purgeCache()
 void LLAppViewer::purgeCacheImmediate()
 {
     LL_INFOS("AppCache") << "Purging Object Cache and Texture Cache immediately..." << LL_ENDL;
-    LLAppViewer::getTextureCache()->purgeCache(LL_PATH_CACHE, false);
+    LLAppViewer::getTextureCache()->purgeCache(LL_PATH_CACHE);
     if (LLVOCache::instanceExists())
     {
         LLVOCache::getInstance()->removeCache(LL_PATH_CACHE, true);
