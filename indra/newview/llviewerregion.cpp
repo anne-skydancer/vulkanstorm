@@ -2839,7 +2839,9 @@ void LLViewerRegion::decodeBoundingInfo(LLVOCacheEntry* entry)
     {
         if(old_parent_id > 0) //has an old parent, disconnect it
         {
-            LLVOCacheEntry* old_parent = getCacheEntry(old_parent_id);
+            // An invalidated attachment root can still hold this child. Unlink
+            // it before reuse of the old cache entry can clear the new parent.
+            LLVOCacheEntry* old_parent = getCacheEntry(old_parent_id, false);
             if(old_parent)
             {
                 old_parent->removeChild(entry);
@@ -2886,10 +2888,18 @@ void LLViewerRegion::decodeBoundingInfo(LLVOCacheEntry* entry)
         }
         else //parent in cache.
         {
-            if(!parent->isState(LLVOCacheEntry::INACTIVE))
+            if (parent->isState(LLVOCacheEntry::ACTIVE))
             {
-                //parent is visible, so is the child.
                 addVisibleChildCacheEntry(parent, entry);
+            }
+            else if (!parent->isState(LLVOCacheEntry::INACTIVE))
+            {
+                // A queued or waiting parent cannot schedule children yet.
+                // LLDrawable::init drains this set when the parent becomes active.
+                if (entry->isState(LLVOCacheEntry::INACTIVE))
+                {
+                    parent->addChild(entry);
+                }
             }
             else
             {
