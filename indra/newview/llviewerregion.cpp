@@ -2674,24 +2674,25 @@ void LLViewerRegion::setSimulatorFeatures(const LLSD& sim_features)
                 gSavedSettings.setBOOL("UIPreviewMaterial", false);
             }
 
-            if (features.has("GLTFEnabled"))
-            {
-                bool enabled = features["GLTFEnabled"];
+            // glTF scenes parked 2026-12-27, see gltfscenemanager.h
+            // if (features.has("GLTFEnabled"))
+            // {
+            //     bool enabled = features["GLTFEnabled"];
 
-                // call setShaders the first time GLTFEnabled is received as true (causes GLTF specific shaders to be loaded)
-                if (enabled != gSavedSettings.getBOOL("GLTFEnabled"))
-                {
-                    gSavedSettings.setBOOL("GLTFEnabled", enabled);
-                    if (enabled)
-                    {
-                        LLViewerShaderMgr::instance()->setShaders();
-                    }
-                }
-            }
-            else
-            {
-                gSavedSettings.setBOOL("GLTFEnabled", false);
-            }
+            //     // call setShaders the first time GLTFEnabled is received as true (causes GLTF specific shaders to be loaded)
+            //     if (enabled != gSavedSettings.getBOOL("GLTFEnabled"))
+            //     {
+            //         gSavedSettings.setBOOL("GLTFEnabled", enabled);
+            //         if (enabled)
+            //         {
+            //             LLViewerShaderMgr::instance()->setShaders();
+            //         }
+            //     }
+            // }
+            // else
+            // {
+            //     gSavedSettings.setBOOL("GLTFEnabled", false);
+            // }
 
             if (features.has("PBRTerrainTransformsEnabled"))
             {

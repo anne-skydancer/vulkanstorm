@@ -1105,7 +1105,11 @@ void LLViewerTextureList::updateImageDecodePriority(LLViewerFetchedTexture* imag
     else
     {
         // still referenced outside of image list, reset timer
-        imagep->getLastReferencedTimer()->reset();
+        // (with flush_images false an unused texture comes here too and keeps its timer)
+        if (num_refs > min_refs)
+        {
+            imagep->getLastReferencedTimer()->reset();
+        }
 
         if (imagep->hasSavedRawImage())
         {

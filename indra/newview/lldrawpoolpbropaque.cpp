@@ -30,7 +30,8 @@
 #include "lldrawpoolpbropaque.h"
 #include "llviewershadermgr.h"
 #include "pipeline.h"
-#include "gltfscenemanager.h"
+// glTF scenes parked 2026-12-27, see gltfscenemanager.h
+// #include "gltfscenemanager.h"
 
 LLDrawPoolGLTFPBR::LLDrawPoolGLTFPBR(U32 type) :
     LLRenderPass(type)
@@ -54,15 +55,17 @@ void LLDrawPoolGLTFPBR::renderDeferred(S32 pass)
 {
     llassert(!LLPipeline::sRenderingHUDs);
 
-    if (mRenderType == LLPipeline::RENDER_TYPE_PASS_GLTF_PBR_ALPHA_MASK)
-    {
-        LL::GLTFSceneManager::instance().renderOpaque();
-    }
+    // glTF scenes parked 2026-12-27, see gltfscenemanager.h
+    // if (mRenderType == LLPipeline::RENDER_TYPE_PASS_GLTF_PBR_ALPHA_MASK)
+    // {
+    //     LL::GLTFSceneManager::instance().renderOpaque();
+    // }
 
     gDeferredPBROpaqueProgram.bind();
     pushGLTFBatches(mRenderType);
 
-    LL::GLTFSceneManager::instance().render(true, true);
+    // glTF scenes parked 2026-12-27, see gltfscenemanager.h
+    // LL::GLTFSceneManager::instance().render(true, true);
 
     gDeferredPBROpaqueProgram.bind(true);
     pushRiggedGLTFBatches(mRenderType + 1);

@@ -597,15 +597,17 @@ void LLManipRotate::drag( S32 x, S32 y )
             (object->isRootEdit() || selectNode->mIndividualSelection))
         {
 
-            if (selectNode->mSelectedGLTFNode != -1)
-            {
-                LLQuaternion new_rot = selectNode->mSavedRotation * mRotation;
+            // glTF scenes parked 2026-12-27, see gltfscenemanager.h
+            // if (selectNode->mSelectedGLTFNode != -1)
+            // {
+            //     LLQuaternion new_rot = selectNode->mSavedRotation * mRotation;
 
-                object->setGLTFNodeRotationAgent(selectNode->mSelectedGLTFNode, new_rot);
+            //     object->setGLTFNodeRotationAgent(selectNode->mSelectedGLTFNode, new_rot);
 
-                gltf_mode = true;
-            }
-            else if (!gltf_mode)
+            //     gltf_mode = true;
+            // }
+            // else if (!gltf_mode)
+            if (!gltf_mode)
             {
                 if (!object->isRootEdit())
                 {
@@ -692,11 +694,12 @@ void LLManipRotate::drag( S32 x, S32 y )
                 LLVector3 old_position;
                 LLVector3 new_position;
 
-                if (selectNode->mSelectedGLTFNode != -1)
-                {
+                // glTF scenes parked 2026-12-27, see gltfscenemanager.h
+                // if (selectNode->mSelectedGLTFNode != -1)
+                // {
 
-                }
-                else
+                // }
+                // else
                 {
                     if (object->isAttachment() && object->mDrawable.notNull())
                     {

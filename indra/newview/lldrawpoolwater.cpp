@@ -311,7 +311,7 @@ void LLDrawPoolWater::renderPostDeferred(S32 pass)
     // They also had the same exact state with the sole exception setting an edge water flag.
     // That flag was not actually used anywhere in the shaders.
     // - Geenz 2025-02-11
-    pushWaterPlanes(0);
+    pushWaterPlanes();
 
     // clean up
     gPipeline.unbindDeferredShader(*shader);
@@ -319,7 +319,7 @@ void LLDrawPoolWater::renderPostDeferred(S32 pass)
     gGL.setColorMask(true, false);
 }
 
-void LLDrawPoolWater::pushWaterPlanes(int pass)
+void LLDrawPoolWater::pushWaterPlanes()
 {
     LLVOWater* water = nullptr;
     for (LLFace* const& face : mDrawFace)

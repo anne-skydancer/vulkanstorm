@@ -699,10 +699,10 @@ public:
 
             }
 
-            addText(xpos, ypos, llformat("%d Texture Binds", LLImageGL::sBindCount));
+            addText(xpos, ypos, llformat("%d Texture Binds", LLImageGL::sBindCount.load()));
             ypos += y_inc;
 
-            addText(xpos, ypos, llformat("%d Unique Textures", LLImageGL::sUniqueCount));
+            addText(xpos, ypos, llformat("%d Unique Textures", LLImageGL::sUniqueCount.load()));
             ypos += y_inc;
 
             addText(xpos, ypos, llformat("%d Render Calls", (U32)last_frame_recording.getSampleCount(LLPipeline::sStatBatchSize)));

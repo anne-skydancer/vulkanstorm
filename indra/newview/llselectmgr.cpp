@@ -58,7 +58,8 @@
 #include "llaudioengine.h" // <FS:PP> For object deletion sound
 #include "llviewerwindow.h"
 #include "lldrawable.h"
-#include "llfloatergltfasseteditor.h"
+// glTF scenes parked 2026-12-27, see gltfscenemanager.h
+// #include "llfloatergltfasseteditor.h"
 #include "llfloaterinspect.h"
 #include "llfloaterproperties.h" // <FS:Ansariel> Keep legacy properties floater
 #include "llfloaterreporter.h"
@@ -5697,14 +5698,15 @@ void LLSelectMgr::saveSelectedObjectTransform(EActionType action_type)
                 return true; // skip
             }
 
-            if (selectNode->mSelectedGLTFNode != -1)
-            {
-                // save GLTF node state
-                object->getGLTFNodeTransformAgent(selectNode->mSelectedGLTFNode, &selectNode->mSavedPositionLocal, &selectNode->mSavedRotation, &selectNode->mSavedScale);
-                selectNode->mSavedPositionGlobal = gAgent.getPosGlobalFromAgent(selectNode->mSavedPositionLocal);
-                selectNode->mLastMoveLocal.setZero();
-            }
-            else
+            // glTF scenes parked 2026-12-27, see gltfscenemanager.h
+            // if (selectNode->mSelectedGLTFNode != -1)
+            // {
+            //     // save GLTF node state
+            //     object->getGLTFNodeTransformAgent(selectNode->mSelectedGLTFNode, &selectNode->mSavedPositionLocal, &selectNode->mSavedRotation, &selectNode->mSavedScale);
+            //     selectNode->mSavedPositionGlobal = gAgent.getPosGlobalFromAgent(selectNode->mSavedPositionLocal);
+            //     selectNode->mLastMoveLocal.setZero();
+            // }
+            // else
             {
                 selectNode->mSavedPositionLocal = object->getPosition();
                 if (object->isAttachment())
@@ -7779,11 +7781,12 @@ void dialog_refresh_all()
         panel_task_info->dirty();
     }
 
-    LLFloaterGLTFAssetEditor * gltf_editor = LLFloaterReg::findTypedInstance<LLFloaterGLTFAssetEditor>("gltf_asset_editor");
-    if (gltf_editor)
-    {
-        gltf_editor->dirty();
-    }
+    // glTF scenes parked 2026-12-27, see gltfscenemanager.h
+    // LLFloaterGLTFAssetEditor * gltf_editor = LLFloaterReg::findTypedInstance<LLFloaterGLTFAssetEditor>("gltf_asset_editor");
+    // if (gltf_editor)
+    // {
+    //     gltf_editor->dirty();
+    // }
 }
 
 S32 get_family_count(LLViewerObject *parent)

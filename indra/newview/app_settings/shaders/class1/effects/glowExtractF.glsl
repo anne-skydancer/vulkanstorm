@@ -32,22 +32,12 @@ uniform sampler2D diffuseMap;
 uniform sampler2D glowNoiseMap;
 uniform vec2 screen_res;
 #endif
-uniform float minLuminance;
-uniform float maxExtractAlpha;
-uniform vec3 lumWeights;
-uniform vec3 warmthWeights;
-uniform float warmthAmount;
 
 in vec2 vary_texcoord0;
 
 void main()
 {
     vec4 col = texture(diffuseMap, vary_texcoord0.xy);
-    /// CALCULATING LUMINANCE (Using NTSC lum weights)
-    /// http://en.wikipedia.org/wiki/Luma_%28video%29
-    float lum = smoothstep(minLuminance, minLuminance+1.0, dot(col.rgb, lumWeights ) );
-    float warmth = smoothstep(minLuminance, minLuminance+1.0, max(col.r * warmthWeights.r, max(col.g * warmthWeights.g, col.b * warmthWeights.b)) );
-
 #if HAS_NOISE
     float TRUE_NOISE_RES = 128; // See mTrueNoiseMap
     // *NOTE: Usually this is vary_fragcoord not vary_texcoord0, but glow extraction is in screen space
@@ -58,6 +48,6 @@ void main()
     col.rgb = max(col.rgb, vec3(0));
 #endif
     frag_color.rgb = col.rgb;
-    frag_color.a = max(col.a, mix(lum, warmth, warmthAmount) * maxExtractAlpha);
+    frag_color.a = max(col.a, 0.0); // no automatic glow from brightness, only the glow written into alpha
 
 }

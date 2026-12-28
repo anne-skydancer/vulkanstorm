@@ -217,7 +217,8 @@ extern LLGLSLShader         gPostSnapshotFrameProgram;   // <FS:Beq/> Snapshot F
 
 // <Vulkanstorm> stochastic transparency: the depth spread, the composite, and whether every
 // alpha program has its alpha-only variant (LLGLSLShader::mStochasticVariant)
-extern LLGLSLShader         gGLTFAlphaStochasticProgram[LLGLSLShader::NUM_GLTF_VARIANTS]; // alpha-only variants of the GLTF scene's blended variants, by variant bits
+// glTF scenes parked 2026-12-27, see gltfscenemanager.h
+// extern LLGLSLShader         gGLTFAlphaStochasticProgram[LLGLSLShader::NUM_GLTF_VARIANTS]; // alpha-only variants of the GLTF scene's blended variants, by variant bits
 extern LLGLSLShader         gAlphaStochasticExpandProgram;
 extern LLGLSLShader         gAlphaStochasticCompositeProgram;
 extern LLGLSLShader         gAlphaStochasticResolveProgram; // the temporal accumulation: fragment resolve (default); compute is kept for the Vulkan renderer only
@@ -337,8 +338,9 @@ extern LLGLSLShader         gDeferredPBROpaqueProgram;
 extern LLGLSLShader         gDeferredPBRAlphaProgram;
 extern LLGLSLShader         gHUDPBRAlphaProgram;
 
-// GLTF shaders
-extern LLGLSLShader         gGLTFPBRMetallicRoughnessProgram;
+// glTF scenes parked 2026-12-27, see gltfscenemanager.h
+// // GLTF shaders
+// extern LLGLSLShader         gGLTFPBRMetallicRoughnessProgram;
 
 // Encodes detail level for dropping textures, in accordance with the GLTF spec where possible
 // 0 is highest detail, -1 drops emissive, etc

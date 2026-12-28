@@ -128,7 +128,8 @@
 #include "llscenemonitor.h"
 #include "llprogressview.h"
 #include "llcleanup.h"
-#include "gltfscenemanager.h"
+// glTF scenes parked 2026-12-27, see gltfscenemanager.h
+// #include "gltfscenemanager.h"
 // [RLVa:KB] - Checked: RLVa-2.0.0
 #include "llvisualeffect.h"
 #include "rlvactions.h"
@@ -189,10 +190,6 @@ LLColor4 LLPipeline::PreviewSpecular2;
 LLVector3 LLPipeline::PreviewDirection0;
 LLVector3 LLPipeline::PreviewDirection1;
 LLVector3 LLPipeline::PreviewDirection2;
-F32 LLPipeline::RenderGlowMaxExtractAlpha;
-F32 LLPipeline::RenderGlowWarmthAmount;
-LLVector3 LLPipeline::RenderGlowLumWeights;
-LLVector3 LLPipeline::RenderGlowWarmthWeights;
 S32 LLPipeline::RenderGlowResolutionPow;
 S32 LLPipeline::RenderGlowIterations;
 F32 LLPipeline::RenderGlowWidth;
@@ -636,10 +633,6 @@ void LLPipeline::init()
     connectRefreshCachedSettingsSafe("PreviewDirection0");
     connectRefreshCachedSettingsSafe("PreviewDirection1");
     connectRefreshCachedSettingsSafe("PreviewDirection2");
-    connectRefreshCachedSettingsSafe("RenderGlowMaxExtractAlpha");
-    connectRefreshCachedSettingsSafe("RenderGlowWarmthAmount");
-    connectRefreshCachedSettingsSafe("RenderGlowLumWeights");
-    connectRefreshCachedSettingsSafe("RenderGlowWarmthWeights");
     connectRefreshCachedSettingsSafe("RenderGlowResolutionPow");
     connectRefreshCachedSettingsSafe("RenderGlowIterations");
     connectRefreshCachedSettingsSafe("RenderGlowWidth");
@@ -1370,10 +1363,6 @@ void LLPipeline::refreshCachedSettings()
     PreviewDirection0 = gSavedSettings.getVector3("PreviewDirection0");
     PreviewDirection1 = gSavedSettings.getVector3("PreviewDirection1");
     PreviewDirection2 = gSavedSettings.getVector3("PreviewDirection2");
-    RenderGlowMaxExtractAlpha = gSavedSettings.getF32("RenderGlowMaxExtractAlpha");
-    RenderGlowWarmthAmount = gSavedSettings.getF32("RenderGlowWarmthAmount");
-    RenderGlowLumWeights = gSavedSettings.getVector3("RenderGlowLumWeights");
-    RenderGlowWarmthWeights = gSavedSettings.getVector3("RenderGlowWarmthWeights");
     RenderGlowResolutionPow = gSavedSettings.getS32("RenderGlowResolutionPow");
     RenderGlowIterations = gSavedSettings.getS32("RenderGlowIterations");
     RenderGlowWidth = gSavedSettings.getF32("RenderGlowWidth");
@@ -5638,7 +5627,8 @@ void LLPipeline::renderDebug()
         }
     }
 
-    LL::GLTFSceneManager::instance().renderDebug();
+    // glTF scenes parked 2026-12-27, see gltfscenemanager.h
+    // LL::GLTFSceneManager::instance().renderDebug();
 
     if (gPipeline.hasRenderDebugMask(LLPipeline::RENDER_DEBUG_OCCLUSION))
     { //render visible selected group occlusion geometry
@@ -6714,6 +6704,12 @@ void LLPipeline::setupHWLights()
 
     if (local_light_count >= 1)
     {
+        // several calls a frame (the scene, reflection faces, previews): the fades move on in the first one only,
+        // so that all of them see the same value
+        static U32 fade_frame = U32_MAX;
+        const bool advance_fade = fade_frame != LLFrameTimer::getFrameCount();
+        fade_frame = LLFrameTimer::getFrameCount();
+
         for (light_set_t::iterator iter = mNearbyLights.begin();
              iter != mNearbyLights.end(); ++iter)
         {
@@ -6745,15 +6741,18 @@ void LLPipeline::setupHWLights()
             if (fade < LIGHT_FADE_TIME)
             {
                 // fade in/out light
+                if (advance_fade)
+                {
+                    fade += fade >= 0.f ? gFrameIntervalSeconds.value() : -gFrameIntervalSeconds.value();
+                    ((Light*) (&(*iter)))->fade = fade;
+                }
                 if (fade >= 0.f)
                 {
                     fade = fade / LIGHT_FADE_TIME;
-                    ((Light*) (&(*iter)))->fade += gFrameIntervalSeconds.value();
                 }
                 else
                 {
                     fade = 1.f + fade / LIGHT_FADE_TIME;
-                    ((Light*) (&(*iter)))->fade -= gFrameIntervalSeconds.value();
                 }
                 fade = llclamp(fade,0.f,1.f);
                 light_color *= fade;
@@ -7620,12 +7619,13 @@ LLViewerObject* LLPipeline::lineSegmentIntersectInWorld(const LLVector4a& start,
 
     S32 node_hit = -1;
     S32 primitive_hit = -1;
-    LLDrawable* hit = LL::GLTFSceneManager::instance().lineSegmentIntersect(start, local_end, pick_transparent, pick_rigged, pick_unselectable, pick_reflection_probe, &node_hit, &primitive_hit, &position, tex_coord, normal, tangent);
-    if (hit)
-    {
-        drawable = hit;
-        local_end = position;
-    }
+    // glTF scenes parked 2026-12-27, see gltfscenemanager.h
+    // LLDrawable* hit = LL::GLTFSceneManager::instance().lineSegmentIntersect(start, local_end, pick_transparent, pick_rigged, pick_unselectable, pick_reflection_probe, &node_hit, &primitive_hit, &position, tex_coord, normal, tangent);
+    // if (hit)
+    // {
+    //     drawable = hit;
+    //     local_end = position;
+    // }
 
     if (gltf_node_hit)
     {
@@ -7753,14 +7753,15 @@ void LLPipeline::renderGLTFObjects(U32 type, bool texture, bool rigged)
     gGL.loadMatrix(gGLModelView);
     gGLLastMatrix = NULL;
 
-    if (!rigged)
-    {
-        LL::GLTFSceneManager::instance().renderOpaque();
-    }
-    else
-    {
-        LL::GLTFSceneManager::instance().render(true, true);
-    }
+    // glTF scenes parked 2026-12-27, see gltfscenemanager.h
+    // if (!rigged)
+    // {
+    //     LL::GLTFSceneManager::instance().renderOpaque();
+    // }
+    // else
+    // {
+    //     LL::GLTFSceneManager::instance().render(true, true);
+    // }
 }
 
 // Currently only used for shadows -Cosmic,2023-04-19
@@ -9107,18 +9108,6 @@ void LLPipeline::generateGlow(LLRenderTarget* src)
         mGlow[2].clear();
 
         gGlowExtractProgram.bind();
-        F32 maxAlpha = RenderGlowMaxExtractAlpha;
-        F32 warmthAmount = RenderGlowWarmthAmount;
-        LLVector3 lumWeights = RenderGlowLumWeights;
-        LLVector3 warmthWeights = RenderGlowWarmthWeights;
-
-        gGlowExtractProgram.uniform1f(LLShaderMgr::GLOW_MIN_LUMINANCE, 9999);
-        gGlowExtractProgram.uniform1f(LLShaderMgr::GLOW_MAX_EXTRACT_ALPHA, maxAlpha);
-        gGlowExtractProgram.uniform3f(LLShaderMgr::GLOW_LUM_WEIGHTS, lumWeights.mV[0], lumWeights.mV[1],
-            lumWeights.mV[2]);
-        gGlowExtractProgram.uniform3f(LLShaderMgr::GLOW_WARMTH_WEIGHTS, warmthWeights.mV[0], warmthWeights.mV[1],
-            warmthWeights.mV[2]);
-        gGlowExtractProgram.uniform1f(LLShaderMgr::GLOW_WARMTH_AMOUNT, warmthAmount);
 
         if (RenderGlowNoise)
         {
@@ -10107,6 +10096,10 @@ void LLPipeline::renderFinalize()
         renderDoF(sourceBuffer, targetBuffer);
         std::swap(sourceBuffer, targetBuffer);
     }
+    else
+    {
+        sDoFEnabled = false; // renderDoF did not run, so the focus point cross must go too
+    }
 
      if (RenderFSAAType == 1)
     {
@@ -10833,7 +10826,7 @@ void LLPipeline::renderDeferredLighting()
                 static LLCachedControl<bool> desaturate_irr(gSavedSettings, "RenderDesaturateIrradiance", true);
                 static LLCachedControl<F32> exposure_ctrl(gSavedSettings, "RenderExposure", 1.f);
                 static LLCachedControl<U32> tonemap_type_ctrl(gSavedSettings, "RenderTonemapType", 0U);
-                static LLCachedControl<bool> should_auto_adjust(gSavedSettings, "RenderAutoAdjustLegacySky", true);
+                static LLCachedControl<bool> should_auto_adjust(gSavedSettings, "RenderSkyAutoAdjustLegacy", false);
 
                 const bool at2_sky = mAtmosphereLUTs.isBuilt();
                 soften_shader.uniform1i(sAtSkyActive, at2_sky ? 1 : 0);

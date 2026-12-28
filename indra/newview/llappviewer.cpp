@@ -267,7 +267,8 @@
 #include "llavatariconctrl.h"
 #include "llgroupiconctrl.h"
 #include "llviewerassetstats.h"
-#include "gltfscenemanager.h"
+// glTF scenes parked 2026-12-27, see gltfscenemanager.h
+// #include "gltfscenemanager.h"
 
 #include "workqueue.h"
 using namespace LL;
@@ -1502,7 +1503,8 @@ bool LLAppViewer::init()
     LLViewerStatsRecorder::createInstance();
     LLSelectMgr::createInstance();
     LLViewerCamera::createInstance();
-    LL::GLTFSceneManager::createInstance();
+    // glTF scenes parked 2026-12-27, see gltfscenemanager.h
+    // LL::GLTFSceneManager::createInstance();
 
     gSavedSettings.setU32("DebugQualityPerformance", gSavedSettings.getU32("RenderQualityPerformance"));
 
@@ -2573,7 +2575,8 @@ bool LLAppViewer::cleanup()
     ll_close_fail_log();
 
     LLError::LLCallStacks::cleanup();
-    LL::GLTFSceneManager::deleteSingleton();
+    // glTF scenes parked 2026-12-27, see gltfscenemanager.h
+    // LL::GLTFSceneManager::deleteSingleton();
     LLEnvironment::deleteSingleton();
     LLSelectMgr::deleteSingleton();
     LLViewerStatsRecorder::deleteSingleton();
@@ -6282,7 +6285,8 @@ void LLAppViewer::idle()
         {
             LLPerfStats::tunedAvatars=0; // <FS:Beq> reset the number of avatars that have been tweaked.
             gObjectList.update(gAgent);
-            LL::GLTFSceneManager::instance().update();
+            // glTF scenes parked 2026-12-27, see gltfscenemanager.h
+            // LL::GLTFSceneManager::instance().update();
         }
     }
 

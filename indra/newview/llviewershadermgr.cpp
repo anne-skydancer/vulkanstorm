@@ -154,7 +154,8 @@ LLGLSLShader            gDeferredAlphaStochasticProgram[2];
 LLGLSLShader            gDeferredFullbrightAlphaMaskAlphaStochasticProgram[2];
 LLGLSLShader            gDeferredPBRAlphaStochasticProgram[2];
 LLGLSLShader            gDeferredMaterialStochasticProgram[LLMaterial::SHADER_COUNT*2];
-LLGLSLShader            gGLTFAlphaStochasticProgram[LLGLSLShader::NUM_GLTF_VARIANTS]; // the alpha-only variants of the GLTF scene's blended variants (by variant bits)
+// glTF scenes parked 2026-12-27, see gltfscenemanager.h
+// LLGLSLShader            gGLTFAlphaStochasticProgram[LLGLSLShader::NUM_GLTF_VARIANTS]; // the alpha-only variants of the GLTF scene's blended variants (by variant bits)
 LLGLSLShader            gAlphaStochasticExpandProgram;
 LLGLSLShader            gAlphaStochasticCompositeProgram;
 LLGLSLShader            gAlphaStochasticResolveProgram;
@@ -286,7 +287,8 @@ LLGLSLShader            gDeferredPBRAlphaProgram;
 LLGLSLShader            gDeferredSkinnedPBRAlphaProgram;
 LLGLSLShader            gDeferredPBRTerrainProgram[TERRAIN_PAINT_TYPE_COUNT];
 
-LLGLSLShader            gGLTFPBRMetallicRoughnessProgram;
+// glTF scenes parked 2026-12-27, see gltfscenemanager.h
+// LLGLSLShader            gGLTFPBRMetallicRoughnessProgram;
 
 
 //helper for making a rigged variant of a given shader
@@ -399,15 +401,16 @@ static void unload_stochastic_shaders()
     {
         gDeferredMaterialStochasticProgram[i].unload();
     }
-    for (LLGLSLShader& shader : gGLTFAlphaStochasticProgram)
-    {
-        shader.unload();
-    }
-    // the GLTF base variants point at the programs just unloaded
-    for (LLGLSLShader& variant : gGLTFPBRMetallicRoughnessProgram.mGLTFVariants)
-    {
-        variant.mStochasticVariant = nullptr;
-    }
+    // glTF scenes parked 2026-12-27, see gltfscenemanager.h
+    // for (LLGLSLShader& shader : gGLTFAlphaStochasticProgram)
+    // {
+    //     shader.unload();
+    // }
+    // // the GLTF base variants point at the programs just unloaded
+    // for (LLGLSLShader& variant : gGLTFPBRMetallicRoughnessProgram.mGLTFVariants)
+    // {
+    //     variant.mStochasticVariant = nullptr;
+    // }
 }
 // </Vulkanstorm>
 
@@ -463,115 +466,116 @@ static void add_common_permutations(LLGLSLShader* shader)
 }
 
 
-static bool make_gltf_variant(LLGLSLShader& shader, LLGLSLShader& variant, LLGLSLShader& stochastic, bool alpha_blend, bool rigged, bool unlit, bool multi_uv, bool use_sun_shadow)
-{
-    variant.mName = shader.mName.c_str();
-    variant.mFeatures = shader.mFeatures;
-    variant.mShaderFiles = shader.mShaderFiles;
-    variant.mShaderLevel = shader.mShaderLevel;
-    variant.mShaderGroup = shader.mShaderGroup;
+// glTF scenes parked 2026-12-27, see gltfscenemanager.h
+// static bool make_gltf_variant(LLGLSLShader& shader, LLGLSLShader& variant, LLGLSLShader& stochastic, bool alpha_blend, bool rigged, bool unlit, bool multi_uv, bool use_sun_shadow)
+// {
+//     variant.mName = shader.mName.c_str();
+//     variant.mFeatures = shader.mFeatures;
+//     variant.mShaderFiles = shader.mShaderFiles;
+//     variant.mShaderLevel = shader.mShaderLevel;
+//     variant.mShaderGroup = shader.mShaderGroup;
 
-    variant.mDefines = shader.mDefines;    // NOTE: Must come before addPermutation
+//     variant.mDefines = shader.mDefines;    // NOTE: Must come before addPermutation
 
-    U32 node_size = 16 * 3;
-    U32 max_nodes = gGLManager.mMaxUniformBlockSize / node_size;
-    // Vulkanstorm: the shader declares MAX_NODES_PER_GLTF_OBJECT as a count of vec4, three per node,
-    // so the block is max_nodes * 48 bytes (<= the uniform block limit), the size
-    // LLSkinningUtil::getMaxGLTFJointCount() uploads
-    variant.addPermutation("MAX_NODES_PER_GLTF_OBJECT", std::to_string(max_nodes * 3));
+//     U32 node_size = 16 * 3;
+//     U32 max_nodes = gGLManager.mMaxUniformBlockSize / node_size;
+//     // Vulkanstorm: the shader declares MAX_NODES_PER_GLTF_OBJECT as a count of vec4, three per node,
+//     // so the block is max_nodes * 48 bytes (<= the uniform block limit), the size
+//     // LLSkinningUtil::getMaxGLTFJointCount() uploads
+//     variant.addPermutation("MAX_NODES_PER_GLTF_OBJECT", std::to_string(max_nodes * 3));
 
-    U32 material_size = 16 * 12;
-    U32 max_materials = gGLManager.mMaxUniformBlockSize / material_size;
-    LLGLSLShader::sMaxGLTFMaterials = max_materials;
+//     U32 material_size = 16 * 12;
+//     U32 max_materials = gGLManager.mMaxUniformBlockSize / material_size;
+//     LLGLSLShader::sMaxGLTFMaterials = max_materials;
 
-    variant.addPermutation("MAX_MATERIALS_PER_GLTF_OBJECT", std::to_string(max_materials));
+//     variant.addPermutation("MAX_MATERIALS_PER_GLTF_OBJECT", std::to_string(max_materials));
 
-    U32 max_vec4s = gGLManager.mMaxUniformBlockSize / 16;
-    variant.addPermutation("MAX_UBO_VEC4S", std::to_string(max_vec4s));
+//     U32 max_vec4s = gGLManager.mMaxUniformBlockSize / 16;
+//     variant.addPermutation("MAX_UBO_VEC4S", std::to_string(max_vec4s));
 
-    if (rigged)
-    {
-        variant.addPermutation("HAS_SKIN", "1");
-    }
+//     if (rigged)
+//     {
+//         variant.addPermutation("HAS_SKIN", "1");
+//     }
 
-    if (unlit)
-    {
-        variant.addPermutation("UNLIT", "1");
-    }
+//     if (unlit)
+//     {
+//         variant.addPermutation("UNLIT", "1");
+//     }
 
-    if (multi_uv)
-    {
-        variant.addPermutation("MULTI_UV", "1");
-    }
+//     if (multi_uv)
+//     {
+//         variant.addPermutation("MULTI_UV", "1");
+//     }
 
-    if (alpha_blend)
-    {
-        variant.addPermutation("ALPHA_BLEND", "1");
+//     if (alpha_blend)
+//     {
+//         variant.addPermutation("ALPHA_BLEND", "1");
 
-        variant.mFeatures.calculatesLighting = false;
-        variant.mFeatures.hasLighting = false;
-        variant.mFeatures.isAlphaLighting = true;
-        variant.mFeatures.hasSrgb = true;
-        variant.mFeatures.calculatesAtmospherics = true;
-        variant.mFeatures.hasAtmospherics = true;
-        variant.mFeatures.hasGamma = true;
-        variant.mFeatures.hasShadows = use_sun_shadow;
-        variant.mFeatures.isDeferred = true; // include deferredUtils
-        variant.mFeatures.hasReflectionProbes = true;
+//         variant.mFeatures.calculatesLighting = false;
+//         variant.mFeatures.hasLighting = false;
+//         variant.mFeatures.isAlphaLighting = true;
+//         variant.mFeatures.hasSrgb = true;
+//         variant.mFeatures.calculatesAtmospherics = true;
+//         variant.mFeatures.hasAtmospherics = true;
+//         variant.mFeatures.hasGamma = true;
+//         variant.mFeatures.hasShadows = use_sun_shadow;
+//         variant.mFeatures.isDeferred = true; // include deferredUtils
+//         variant.mFeatures.hasReflectionProbes = true;
 
-        if (use_sun_shadow)
-        {
-            variant.addPermutation("HAS_SUN_SHADOW", "1");
-        }
+//         if (use_sun_shadow)
+//         {
+//             variant.addPermutation("HAS_SUN_SHADOW", "1");
+//         }
 
-        bool success = variant.createShader();
-        llassert(success);
+//         bool success = variant.createShader();
+//         llassert(success);
 
-        // <Vulkanstorm> stochastic transparency's alpha-only variant of this blended variant (the
-        // GLTF scene's blended assets are drawn by the same engine as the faces); it reads no
-        // light, so it keeps the features without the alpha lighting hack below
-        // (a variant that fails to build fails the GLTF shaders like a failed base variant:
-        // make_gltf_variants, the caller logs and disables them; it does not gate the prims' transparency)
-        if (success && !make_stochastic_variant(variant, stochastic))
-        {
-            LL_WARNS("Shader") << "GLTF blended variant " << variant.mName << ": its stochastic alpha-only variant failed to build" << LL_ENDL;
-            success = false;
-        }
-        // </Vulkanstorm>
+//         // <Vulkanstorm> stochastic transparency's alpha-only variant of this blended variant (the
+//         // GLTF scene's blended assets are drawn by the same engine as the faces); it reads no
+//         // light, so it keeps the features without the alpha lighting hack below
+//         // (a variant that fails to build fails the GLTF shaders like a failed base variant:
+//         // make_gltf_variants, the caller logs and disables them; it does not gate the prims' transparency)
+//         if (success && !make_stochastic_variant(variant, stochastic))
+//         {
+//             LL_WARNS("Shader") << "GLTF blended variant " << variant.mName << ": its stochastic alpha-only variant failed to build" << LL_ENDL;
+//             success = false;
+//         }
+//         // </Vulkanstorm>
 
-        // Alpha Shader Hack
-        // See: LLRender::syncMatrices()
-        variant.mFeatures.calculatesLighting = true;
-        variant.mFeatures.hasLighting = true;
+//         // Alpha Shader Hack
+//         // See: LLRender::syncMatrices()
+//         variant.mFeatures.calculatesLighting = true;
+//         variant.mFeatures.hasLighting = true;
 
-        return success;
-    }
-    else
-    {
-        return variant.createShader();
-    }
-}
+//         return success;
+//     }
+//     else
+//     {
+//         return variant.createShader();
+//     }
+// }
 
-static bool make_gltf_variants(LLGLSLShader& shader, bool use_sun_shadow)
-{
-    shader.mFeatures.mGLTF = true;
-    shader.mGLTFVariants.resize(LLGLSLShader::NUM_GLTF_VARIANTS);
+// static bool make_gltf_variants(LLGLSLShader& shader, bool use_sun_shadow)
+// {
+//     shader.mFeatures.mGLTF = true;
+//     shader.mGLTFVariants.resize(LLGLSLShader::NUM_GLTF_VARIANTS);
 
-    for (U32 i = 0; i < LLGLSLShader::NUM_GLTF_VARIANTS; ++i)
-    {
-        bool alpha_blend = i & LLGLSLShader::GLTFVariant::ALPHA_BLEND;
-        bool rigged = i & LLGLSLShader::GLTFVariant::RIGGED;
-        bool unlit = i & LLGLSLShader::GLTFVariant::UNLIT;
-        bool multi_uv = i & LLGLSLShader::GLTFVariant::MULTI_UV;
+//     for (U32 i = 0; i < LLGLSLShader::NUM_GLTF_VARIANTS; ++i)
+//     {
+//         bool alpha_blend = i & LLGLSLShader::GLTFVariant::ALPHA_BLEND;
+//         bool rigged = i & LLGLSLShader::GLTFVariant::RIGGED;
+//         bool unlit = i & LLGLSLShader::GLTFVariant::UNLIT;
+//         bool multi_uv = i & LLGLSLShader::GLTFVariant::MULTI_UV;
 
-        if (!make_gltf_variant(shader, shader.mGLTFVariants[i], gGLTFAlphaStochasticProgram[i], alpha_blend, rigged, unlit, multi_uv, use_sun_shadow))
-        {
-            return false;
-        }
-    }
+//         if (!make_gltf_variant(shader, shader.mGLTFVariants[i], gGLTFAlphaStochasticProgram[i], alpha_blend, rigged, unlit, multi_uv, use_sun_shadow))
+//         {
+//             return false;
+//         }
+//     }
 
-    return true;
-}
+//     return true;
+// }
 
 #ifdef SHOW_ASSERT
 // return true if there are no redundant shaders in the given vector
@@ -667,10 +671,11 @@ void LLViewerShaderMgr::finalizeShaderList()
     mShaderList.push_back(&gDeferredBumpProgram);
     mShaderList.push_back(&gDeferredPBROpaqueProgram);
 
-    if (gSavedSettings.getBOOL("GLTFEnabled"))
-    {
-        mShaderList.push_back(&gGLTFPBRMetallicRoughnessProgram);
-    }
+    // glTF scenes parked 2026-12-27, see gltfscenemanager.h
+    // if (gSavedSettings.getBOOL("GLTFEnabled"))
+    // {
+    //     mShaderList.push_back(&gGLTFPBRMetallicRoughnessProgram);
+    // }
 
     mShaderList.push_back(&gDeferredAvatarProgram);
     mShaderList.push_back(&gDeferredTerrainProgram);
@@ -1664,7 +1669,8 @@ bool LLViewerShaderMgr::loadShadersDeferred()
         gHUDPBROpaqueProgram.unload();
         gPBRGlowProgram.unload();
         gDeferredPBROpaqueProgram.unload();
-        gGLTFPBRMetallicRoughnessProgram.unload();
+        // glTF scenes parked 2026-12-27, see gltfscenemanager.h
+        // gGLTFPBRMetallicRoughnessProgram.unload();
         gDeferredSkinnedPBROpaqueProgram.unload();
         gDeferredPBRAlphaProgram.unload();
         gDeferredSkinnedPBRAlphaProgram.unload();
@@ -1884,33 +1890,34 @@ bool LLViewerShaderMgr::loadShadersDeferred()
         llassert(success);
     }
 
-    if (gSavedSettings.getBOOL("GLTFEnabled"))
-    {
-        if (success)
-        {
-            gGLTFPBRMetallicRoughnessProgram.mName = "GLTF PBR Metallic Roughness Shader";
-            gGLTFPBRMetallicRoughnessProgram.mFeatures.hasSrgb = true;
+    // glTF scenes parked 2026-12-27, see gltfscenemanager.h
+    // if (gSavedSettings.getBOOL("GLTFEnabled"))
+    // {
+    //     if (success)
+    //     {
+    //         gGLTFPBRMetallicRoughnessProgram.mName = "GLTF PBR Metallic Roughness Shader";
+    //         gGLTFPBRMetallicRoughnessProgram.mFeatures.hasSrgb = true;
 
-            gGLTFPBRMetallicRoughnessProgram.mShaderFiles.clear();
-            gGLTFPBRMetallicRoughnessProgram.mShaderFiles.push_back(make_pair("gltf/pbrmetallicroughnessV.glsl", GL_VERTEX_SHADER));
-            gGLTFPBRMetallicRoughnessProgram.mShaderFiles.push_back(make_pair("gltf/pbrmetallicroughnessF.glsl", GL_FRAGMENT_SHADER));
-            gGLTFPBRMetallicRoughnessProgram.mShaderLevel = mShaderLevel[SHADER_DEFERRED];
-            gGLTFPBRMetallicRoughnessProgram.clearPermutations();
+    //         gGLTFPBRMetallicRoughnessProgram.mShaderFiles.clear();
+    //         gGLTFPBRMetallicRoughnessProgram.mShaderFiles.push_back(make_pair("gltf/pbrmetallicroughnessV.glsl", GL_VERTEX_SHADER));
+    //         gGLTFPBRMetallicRoughnessProgram.mShaderFiles.push_back(make_pair("gltf/pbrmetallicroughnessF.glsl", GL_FRAGMENT_SHADER));
+    //         gGLTFPBRMetallicRoughnessProgram.mShaderLevel = mShaderLevel[SHADER_DEFERRED];
+    //         gGLTFPBRMetallicRoughnessProgram.clearPermutations();
 
-            add_common_permutations(&gGLTFPBRMetallicRoughnessProgram);
+    //         add_common_permutations(&gGLTFPBRMetallicRoughnessProgram);
 
-            success = make_gltf_variants(gGLTFPBRMetallicRoughnessProgram, use_sun_shadow);
+    //         success = make_gltf_variants(gGLTFPBRMetallicRoughnessProgram, use_sun_shadow);
 
-            //llassert(success);
-            if (!success)
-            {
-                LL_WARNS() << "Failed to create GLTF PBR Metallic Roughness Shader, disabling!" << LL_ENDL;
-                gSavedSettings.setBOOL("RenderCanUseGLTFPBROpaqueShaders", false);
-                // continue as if this shader never happened
-                success = true;
-            }
-        }
-    }
+    //         //llassert(success);
+    //         if (!success)
+    //         {
+    //             LL_WARNS() << "Failed to create GLTF PBR Metallic Roughness Shader, disabling!" << LL_ENDL;
+    //             gSavedSettings.setBOOL("RenderCanUseGLTFPBROpaqueShaders", false);
+    //             // continue as if this shader never happened
+    //             success = true;
+    //         }
+    //     }
+    // }
 
     if (success)
     {
@@ -2471,7 +2478,10 @@ bool LLViewerShaderMgr::loadShadersDeferred()
         add_common_permutations(&gDeferredFullbrightProgram);
 
         success = make_rigged_variant(gDeferredFullbrightProgram, gDeferredSkinnedFullbrightProgram);
-        success = gDeferredFullbrightProgram.createShader();
+        if (success)
+        {
+            success = gDeferredFullbrightProgram.createShader();
+        }
         llassert(success);
     }
 
@@ -3954,7 +3964,10 @@ bool LLViewerShaderMgr::loadShadersObject()
         gObjectPreviewProgram.mShaderFiles.push_back(make_pair("objects/previewF.glsl", GL_FRAGMENT_SHADER));
         gObjectPreviewProgram.mShaderLevel = mShaderLevel[SHADER_OBJECT];
         success = make_rigged_variant(gObjectPreviewProgram, gSkinnedObjectPreviewProgram);
-        success = gObjectPreviewProgram.createShader();
+        if (success)
+        {
+            success = gObjectPreviewProgram.createShader();
+        }
         gObjectPreviewProgram.mFeatures.hasLighting = true;
         gSkinnedObjectPreviewProgram.mFeatures.hasLighting = true;
     }

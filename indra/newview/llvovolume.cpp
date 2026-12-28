@@ -94,7 +94,8 @@
 #include "llsculptidsize.h"
 #include "llavatarappearancedefines.h"
 #include "llgltfmateriallist.h"
-#include "gltfscenemanager.h"
+// glTF scenes parked 2026-12-27, see gltfscenemanager.h
+// #include "gltfscenemanager.h"
 #include "gltf/asset.h" // <Vulkanstorm/> Asset::releaseGL()
 // [RLVa:KB] - Checked: RLVa-2.0.0
 #include "rlvactions.h"
@@ -329,12 +330,13 @@ void LLVOVolume::markDead()
             gPipeline.mHeroProbeManager.unregisterViewerObject(this);
         }
 
-        // <Vulkanstorm> free the glTF asset's UBOs on every death path (main thread, idempotent)
-        if (mGLTFAsset)
-        {
-            mGLTFAsset->releaseGL();
-        }
-        // </Vulkanstorm>
+        // glTF scenes parked 2026-12-27, see gltfscenemanager.h
+        // // <Vulkanstorm> free the glTF asset's UBOs on every death path (main thread, idempotent)
+        // if (mGLTFAsset)
+        // {
+        //     mGLTFAsset->releaseGL();
+        // }
+        // // </Vulkanstorm>
     }
 
     LLViewerObject::markDead();
@@ -1413,10 +1415,11 @@ bool LLVOVolume::setVolume(const LLVolumeParams &params_in, const S32 detail, bo
             }
         }
 
-        if ((volume_params.getSculptType() & LL_SCULPT_TYPE_MASK) == LL_SCULPT_TYPE_GLTF)
-        { // notify GLTFSceneManager about new GLTF object
-            LL::GLTFSceneManager::instance().addGLTFObject(this, volume_params.getSculptID());
-        }
+        // glTF scenes parked 2026-12-27, see gltfscenemanager.h
+        // if ((volume_params.getSculptType() & LL_SCULPT_TYPE_MASK) == LL_SCULPT_TYPE_GLTF)
+        // { // notify GLTFSceneManager about new GLTF object
+        //     LL::GLTFSceneManager::instance().addGLTFObject(this, volume_params.getSculptID());
+        // }
 
         return true;
     }

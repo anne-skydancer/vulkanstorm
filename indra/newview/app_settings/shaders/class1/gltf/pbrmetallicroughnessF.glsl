@@ -1,3 +1,4 @@
+// Parked 2026-12-27 with the glTF scenes: not loaded. See gltfscenemanager.h.
 /**
  * @file pbrmetallicroughnessF.glsl
  *

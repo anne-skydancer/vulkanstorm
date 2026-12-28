@@ -1,3 +1,14 @@
+// PARKED 2026-12-27 by the owner's decision: the unfinished glTF scene code is commented out, not
+// deleted and not behind a switch. Come back when Linden Lab ships it; then adapt and activate it.
+// Still built and working: the reader (gltf/asset, accessor, primitive, animation), gltf/llgltfloader,
+// mesh upload, Local Mesh and the glTF (PBR) materials.
+// Not compiled: gltfscenemanager, llfloatergltfasseteditor, llgltffolderitem, llgltffoldermodel
+// (CMakeLists.txt). Not loaded: shaders/class1/gltf, floater_gltf_asset_editor.xml.
+// Hooks, marked "glTF scenes parked 2026-12-27": llappviewer, lldrawpoolalpha, lldrawpoolpbropaque,
+// lldrawpoolsimple, llmanip, llmaniprotate, llmaniptranslate, llselectmgr, llviewerfloaterreg,
+// llviewermenu, llviewerobject, llviewerregion, llviewershadermgr, llvovolume, pipeline,
+// menu_viewer.xml, settings.xml (GLTFEnabled, RenderCanUseGLTFPBROpaqueShaders).
+
 #pragma once
 
 /**

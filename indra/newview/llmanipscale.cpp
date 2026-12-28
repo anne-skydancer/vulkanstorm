@@ -268,6 +268,7 @@ void LLManipScale::render()
                     F32 max_select_distance = gSavedSettings.getF32("MaxSelectDistance");
                     if (range_from_agent_squared > max_select_distance * max_select_distance)
                     {
+                        gGL.popMatrix();
                         return;
                     }
                 }
@@ -1603,6 +1604,8 @@ void LLManipScale::renderSnapGuides(const LLBBox& bbox)
         gGL.color4f(tick_color.mV[VRED], tick_color.mV[VGREEN], tick_color.mV[VBLUE], tick_color.mV[VALPHA] * 0.1f);
         gGL.vertex3fv(line_end.mV);
         gGL.end();
+        // draw before the next pass moves the viewport
+        gGL.flush();
     }
 
     {
@@ -1751,6 +1754,8 @@ void LLManipScale::renderSnapGuides(const LLBBox& bbox)
                 gGL.vertex3fv(tick_end.mV);
             }
             gGL.end();
+            // draw before the next pass moves the viewport
+            gGL.flush();
         }
 
         // render upper tick labels
