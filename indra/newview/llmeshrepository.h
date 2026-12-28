@@ -30,6 +30,7 @@
 #include <unordered_map>
 #include <unordered_set>
 #include "llassettype.h"
+#include "llmeshstream.h"
 #include "llmodel.h"
 #include "lluuid.h"
 #include "llviewertexture.h"
@@ -582,6 +583,12 @@ public:
 
     //queue of successfully loaded meshes
     std::deque<LoadedMesh> mLoadedQ;
+
+    // Taken over from the two queues above, main thread only: the meshes on their way into the viewer at a steady pace,
+    // and the failures of a mesh that is still among them.
+    llmeshstream::Buffer<LoadedMesh> mStream;
+    std::deque<LODRequest> mHeldUnavailable;
+    U32 mStreamFrame = 0; // the last frame that took its share: this runs once per view drawn, shadows included
 
     // A shared header needs only the latest demand for each parked LOD.
     typedef std::unordered_map<LLUUID, std::array<MeshDemand, LLModel::NUM_LODS> > pending_lod_map;

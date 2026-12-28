@@ -3658,7 +3658,8 @@ void LLMeshUploadThread::onCompleted(LLCore::HttpHandle handle, LLCore::HttpResp
 
 
 // Thread: main, without a lock: the objects told of their meshes may ask for others.
-// As in Firestorm, everything that has arrived is taken in and handed over at once, successes before failures.
+// Meshes are streamed (llmeshstream.h): each frame hands over a share of what has arrived, the most urgent first. Of one
+// mesh the success goes before the failure. Skins and all other failures go at once.
 void LLMeshRepoThread::notifyLoadedMeshes()
 {
     if (!mMutex)
@@ -3702,21 +3703,66 @@ void LLMeshRepoThread::notifyLoadedMeshes()
 
     const bool update_metrics = !loaded_queue.empty() || !unavil_queue.empty();
 
-    for (const auto& mesh : loaded_queue)
+    for (LoadedMesh& mesh : loaded_queue)
     {
-        if (mesh.mVolume->getNumVolumeFaces() > 0)
+        size_t bytes = 0; // position, normal, tangent, weights and indices, about
+        for (S32 i = 0; i < mesh.mVolume->getNumVolumeFaces(); ++i)
         {
-            gMeshRepo.notifyMeshLoaded(mesh.mMeshParams, mesh.mVolume, mesh.mLOD);
+            const auto& face = mesh.mVolume->getVolumeFace(i);
+            bytes += (size_t)face.mNumVertices * 64 + (size_t)face.mNumIndices * 2;
+        }
+        mStream.add(std::move(mesh), bytes, LLTimer::getTotalSeconds());
+    }
+    if (mStreamFrame != gFrameCount)
+    {
+        mStreamFrame = gFrameCount;
+        // a teleport, or somebody who left: without anybody who waits it would only take up a share
+        mStream.drop([](const LoadedMesh& mesh) { return !gMeshRepo.mLoadingMeshes[mesh.mLOD].count(mesh.mMeshParams.getSculptID()); });
+        // as when it was asked for: as urgent as the most urgent of the objects that wait for it
+        auto urgency = [](const LoadedMesh& mesh)
+        {
+            F32 score = 0.f;
+            const auto& waiting = gMeshRepo.mLoadingMeshes[mesh.mLOD];
+            if (const auto it = waiting.find(mesh.mMeshParams.getSculptID()); it != waiting.end())
+            {
+                for (LLVOVolume* volume : it->second.mVolumes)
+                {
+                    score = llmax(score, calculate_score(volume));
+                }
+            }
+            return score;
+        };
+        auto give = [](const LoadedMesh& mesh)
+        {
+            if (mesh.mVolume->getNumVolumeFaces() > 0)
+            {
+                gMeshRepo.notifyMeshLoaded(mesh.mMeshParams, mesh.mVolume, mesh.mLOD);
+            }
+            else
+            {
+                gMeshRepo.notifyMeshUnavailable(mesh.mMeshParams, mesh.mLOD,
+                                                LLVolumeLODGroup::getVolumeDetailFromScale(mesh.mVolume->getDetail()), mesh.mDemand);
+            }
+        };
+        mStream.play(llmeshstream::Pace::after(gFrameIntervalSeconds.value()), [] { return LLTimer::getTotalSeconds(); }, urgency, give);
+    }
+
+    unavil_queue.insert(unavil_queue.begin(), mHeldUnavailable.begin(), mHeldUnavailable.end());
+    mHeldUnavailable.clear();
+    for (const auto& req : unavil_queue)
+    {
+        auto same = [&req](const LoadedMesh& mesh)
+        {
+            return mesh.mLOD == req.mLOD && mesh.mMeshParams.getSculptID() == req.mMeshParams.getSculptID();
+        };
+        if (mStream.any(same))
+        {
+            mHeldUnavailable.push_back(req);
         }
         else
         {
-            gMeshRepo.notifyMeshUnavailable(mesh.mMeshParams, mesh.mLOD,
-                                            LLVolumeLODGroup::getVolumeDetailFromScale(mesh.mVolume->getDetail()), mesh.mDemand);
+            gMeshRepo.notifyMeshUnavailable(req.mMeshParams, req.mLOD, req.mLOD, req.mDemand);
         }
-    }
-    for (const auto& req : unavil_queue)
-    {
-        gMeshRepo.notifyMeshUnavailable(req.mMeshParams, req.mLOD, req.mLOD, req.mDemand);
     }
     for (const auto& skin : skin_info_q)
     {
@@ -5086,6 +5132,8 @@ void LLMeshRepository::notifyLoadedMeshes()
         active_count += llmax(0, (S32)mThread->mLODReqQ.size() - mThread->mWaitingLODs);
         active_count += llmax(0, (S32)mThread->mHeaderReqQ.size() - mThread->mWaitingHeaders);
         active_count += llmax(0, (S32)mThread->mSkinRequests.size() - mThread->mWaitingSkins);
+        // what has arrived and waits for its turn counts too: while the viewer is behind, less is asked for
+        active_count += (S32)mThread->mStream.size();
         const S32 request_high_water = LLMeshRepoThread::sRequestHighWater.load(std::memory_order_relaxed);
         if (active_count < request_high_water)
         {

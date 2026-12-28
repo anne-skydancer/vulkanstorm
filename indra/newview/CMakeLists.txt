@@ -1446,6 +1446,7 @@ set(viewer_HEADER_FILES
     llmenuoptionpathfindingrebakenavmesh.h
     llmeshrepository.h
     llmeshretry.h
+    llmeshstream.h
     llmimetypes.h
     llmodelpreview.h
     llmorphview.h
