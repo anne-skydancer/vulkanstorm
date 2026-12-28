@@ -199,10 +199,38 @@ class ShadowAlphaPermutation(unittest.TestCase):
         src = AVATAR_POOL.read_text(encoding='utf-8').replace('\r\n', '\n')
         start = src.index('void LLDrawPoolAvatar::beginShadowPass')
         end = src.index('void LLDrawPoolAvatar::endShadowPass')
-        self.assertNotIn('setMinimumAlpha', src[start:end])
+        # The body itself is another program (avatarShadowF.glsl): what an alpha layer hides of it casts no shadow, by the limit
+        # it has on screen (owner, 2026-12-28).
+        body = src[start:end]
+        alpha = body.index('SHADOW_PASS_AVATAR_ALPHA_BLEND')
+        self.assertIn('gDeferredAvatarShadowProgram', body[:alpha])
+        self.assertEqual(body[:alpha].count('setMinimumAlpha(LLDrawPoolAvatar::sMinimumAlpha)'), 1)
+        self.assertNotIn('setMinimumAlpha', body[alpha:])
+
+    def test_body_shadow_looks_at_the_skin(self):
+        shaders = ROOT / 'indra/newview/app_settings/shaders/class1/deferred'
+        test = re.compile(r'\.a < minimum_alpha\)\s*\{\s*discard;')
+        shadow = (shaders / 'avatarShadowF.glsl').read_text(encoding='utf-8')
+        self.assertRegex(shadow, r'texture\(diffuseMap, vary_texcoord0\.xy\)' + test.pattern)
+        self.assertRegex((shaders / 'avatarF.glsl').read_text(encoding='utf-8'), test)
+        self.assertIn('vary_texcoord0 = texcoord0;', (shaders / 'avatarShadowV.glsl').read_text(encoding='utf-8'))
         start = src.index('void LLDrawPoolAvatar::renderShadow')
         end = src.index('\n}\n', start)
-        self.assertNotIn('setMinimumAlpha', src[start:end])
+        # The body itself is another program (avatarShadowF.glsl): what an alpha layer hides of it casts no shadow, by the limit
+        # it has on screen (owner, 2026-12-28).
+        body = src[start:end]
+        alpha = body.index('SHADOW_PASS_AVATAR_ALPHA_BLEND')
+        self.assertIn('gDeferredAvatarShadowProgram', body[:alpha])
+        self.assertEqual(body[:alpha].count('setMinimumAlpha(LLDrawPoolAvatar::sMinimumAlpha)'), 1)
+        self.assertNotIn('setMinimumAlpha', body[alpha:])
+
+    def test_body_shadow_looks_at_the_skin(self):
+        shaders = ROOT / 'indra/newview/app_settings/shaders/class1/deferred'
+        test = re.compile(r'\.a < minimum_alpha\)\s*\{\s*discard;')
+        shadow = (shaders / 'avatarShadowF.glsl').read_text(encoding='utf-8')
+        self.assertRegex(shadow, r'texture\(diffuseMap, vary_texcoord0\.xy\)' + test.pattern)
+        self.assertRegex((shaders / 'avatarF.glsl').read_text(encoding='utf-8'), test)
+        self.assertIn('vary_texcoord0 = texcoord0;', (shaders / 'avatarShadowV.glsl').read_text(encoding='utf-8'))
 
 
 if __name__ == '__main__':
