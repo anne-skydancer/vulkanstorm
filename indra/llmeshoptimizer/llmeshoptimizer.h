@@ -150,6 +150,19 @@ public:
         F32 target_error,
         bool sloppy,
         F32* result_error);
+
+    // <Vulkanstorm> Simplifies while the surface moves by no more than error, in the unit of the positions, and small
+    // loose parts may go. Four floats per position. Returns the amount of indices in destination.
+    static U64 simplifyWithin(
+        U32 *destination,
+        const U32 *indices,
+        U64 index_count,
+        const F32 *vertex_positions,
+        U64 vertex_count,
+        U64 vertex_positions_stride,
+        U64 target_index_count,
+        F32 error);
+    // </Vulkanstorm>
 private:
 };
 

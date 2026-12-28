@@ -105,6 +105,11 @@ runs:
       run: |
         g++ -std=c++20 -O2 -Wall -Wextra -Werror -I indra/newview indra/newview/tests/llshadowmethod_test.cpp -o "$RUNNER_TEMP/shadow-method-test"
         "$RUNNER_TEMP/shadow-method-test"
+    - name: Check the closed skin of a person for the shadows under lamps
+      shell: bash
+      run: |
+        g++ -std=c++20 -O2 -Wall -Wextra -Werror -I indra/newview indra/newview/tests/llproxywrap_test.cpp -o "$RUNNER_TEMP/proxy-wrap-test"
+        "$RUNNER_TEMP/proxy-wrap-test"
     - name: Check the directional shadows' dark gate
       shell: bash
       run: |

@@ -25,9 +25,16 @@ inline bool appendJoint(LLJoint* joint, const LLVector3& offset, MeshPart& part)
     return true;
 }
 
-inline bool palette(LLAvatarJointMesh& joint, LLPolyMesh& mesh, MeshPart& part)
+struct Bone { LLJoint* joint; LLVector3 pivot; };
+
+// The bones of a part in the order of its weights, each with its pivot.
+inline bool bones(LLAvatarJointMesh& joint, LLPolyMesh& mesh, std::vector<Bone>& out)
 {
-    if (!mesh.hasWeights()) return appendJoint(&joint, LLVector3::zero, part);
+    if (!mesh.hasWeights())
+    {
+        out.push_back({&joint, LLVector3::zero});
+        return true;
+    }
 
     // A null skin entry is the explicit parent of the following joint.
     // LODs share the same render data and morphed streams as the reference.
@@ -52,8 +59,17 @@ inline bool palette(LLAvatarJointMesh& joint, LLPolyMesh& mesh, MeshPart& part)
                 bone = bone->getParent();
         if (!bone || &bone->getXform()->getWorldMatrix() != entry->mWorldMatrix) return false;
         const auto& pivot = ancestor ? skin->mRootToParentJointSkinOffset : skin->mRootToJointSkinOffset;
-        if (!appendJoint(bone, pivot, part)) return false;
+        out.push_back({bone, pivot});
     }
+    return true;
+}
+
+inline bool palette(LLAvatarJointMesh& joint, LLPolyMesh& mesh, MeshPart& part)
+{
+    std::vector<Bone> list;
+    if (!bones(joint, mesh, list)) return false;
+    for (const auto& bone : list)
+        if (!appendJoint(bone.joint, bone.pivot, part)) return false;
     return true;
 }
 } // namespace body_source
