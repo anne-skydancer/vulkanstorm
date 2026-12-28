@@ -2984,26 +2984,13 @@
     <key>CacheSize</key>
     <map>
       <key>Comment</key>
-      <string>Controls amount of hard drive space reserved for local texture caching in MB</string>
+      <string>Controls amount of hard drive space reserved for local texture caching in MB (at most 8192 are used)</string>
       <key>Persist</key>
       <integer>1</integer>
       <key>Type</key>
       <string>U32</string>
       <key>Value</key>
       <integer>4096</integer>
-    </map>
-    <key>CacheValidateCounter</key>
-    <map>
-      <key>Comment</key>
-      <string>Used to distribute cache validation</string>
-      <key>Persist</key>
-      <integer>1</integer>
-      <key>Type</key>
-      <string>U32</string>
-      <key>Value</key>
-      <integer>0</integer>
-      <key>Backup</key>
-      <integer>0</integer>
     </map>
     <key>CameraMouseWheelZoom</key>
     <map>

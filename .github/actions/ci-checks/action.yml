@@ -92,6 +92,12 @@ runs:
       run: |
         g++ -std=c++20 -O2 -Wall -Wextra -Werror -I indra/newview indra/newview/tests/llprojectorshadowpool_test.cpp -o "$RUNNER_TEMP/projector-pool-test"
         "$RUNNER_TEMP/projector-pool-test"
+    - name: Check the texture store (an entry gives back what was stored, or is not there; crashes, damage, full disk, threads)
+      shell: bash
+      run: |
+        mkdir -p "$RUNNER_TEMP/texture-store"
+        g++ -std=c++20 -O2 -Wall -Wextra -Werror -pthread -I indra/newview indra/newview/tests/lltexturestore_test.cpp -o "$RUNNER_TEMP/texture-store-test"
+        "$RUNNER_TEMP/texture-store-test" "$RUNNER_TEMP/texture-store"
     - name: Check the shadow method migration
       shell: bash
       run: |

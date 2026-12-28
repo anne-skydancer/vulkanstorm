@@ -136,6 +136,9 @@ private:
 protected:
     handle_t generateHandle();
     bool addRequest(QueuedRequest* req);
+    // <Vulkanstorm> Gives a new request to the thread, in the order they come. An override may choose another order; it posts
+    // one call of processRequest for each request.
+    virtual void queueRequest(QueuedRequest* req);
     void processRequest(QueuedRequest* req);
     void incQueue();
 

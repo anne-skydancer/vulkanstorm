@@ -1250,32 +1250,19 @@ F32 LLViewerTextureList::updateImagesLoadingFastCache(F32 max_time)
 
     LLTimer timer;
     image_list_t::iterator enditer = mFastCacheList.begin();
+    // <Vulkanstorm/> No lock to try first: the cache holds none while it uses the disk (lltexturestore.h).
+    for (image_list_t::iterator iter = mFastCacheList.begin();
+        iter != mFastCacheList.end();)
     {
-        // Prelock fast cache mutex to avoid waiting multiple times.
-        LLMutexTrylock fast_cache_lock(LLAppViewer::getTextureCache()->getFastCacheMutex());
-        if (!fast_cache_lock.isLocked())
-        {
-            // Cache is busy, skip this update cycle to avoid blocking the main thread.
-            //
-            // Generally fast cache operations are brief and rare in comparison to writing
-            // main texture body, but if disk is busy, it can get stuck for multiple
-            // seconds, waiting for that long is not practical.
-            // But some variant of a timed try lock for 0.1ms or less might be optimal.
-            return 0.0f;
-        }
-        for (image_list_t::iterator iter = mFastCacheList.begin();
-            iter != mFastCacheList.end();)
-        {
-            image_list_t::iterator curiter = iter++;
-            enditer = iter;
-            LLViewerFetchedTexture* imagep = *curiter;
-            imagep->loadFromFastCache();
-            // <FS:Ansariel> Fast cache stats
-            sNumFastCacheReads++;
-            // </FS:Ansariel>
-            if (timer.getElapsedTimeF32() > max_time)
-                break;
-        }
+        image_list_t::iterator curiter = iter++;
+        enditer = iter;
+        LLViewerFetchedTexture* imagep = *curiter;
+        imagep->loadFromFastCache();
+        // <FS:Ansariel> Fast cache stats
+        sNumFastCacheReads++;
+        // </FS:Ansariel>
+        if (timer.getElapsedTimeF32() > max_time)
+            break;
     }
     mFastCacheList.erase(mFastCacheList.begin(), enditer);
     return timer.getElapsedTimeF32();

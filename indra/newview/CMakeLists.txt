@@ -1653,6 +1653,7 @@ set(viewer_HEADER_FILES
     llterrainpaintmap.h
     lltexturecache.h
     lltexturecachefast.h
+    lltexturestore.h
     lltexturectrl.h
     lltexturefetch.h
     lltexturefetchpolicy.h

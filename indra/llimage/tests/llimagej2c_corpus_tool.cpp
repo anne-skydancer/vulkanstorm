@@ -21,8 +21,8 @@
 //                                                request at a time (the pool is idle, so neo-j2k is lent it),
 //                                                saturated posts them all at once (the queue is full, so nothing is lent)
 //
-// A corpus folder holds the codestreams as the viewer has them: for a texture cache entry, the first 600 bytes of
-// texture.cache's slot followed by the entry's .texture body file (a whole file, or the prefix downloaded so far).
+// A corpus folder holds the codestreams as the viewer has them: for a texture cache entry, its data in textures.store
+// (indra/newview/lltexturestore.h: a whole file, or the prefix downloaded so far).
 #include "linden_common.h"
 #include "llimage.h"
 #include "llimagej2c.h"

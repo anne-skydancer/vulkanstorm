@@ -311,7 +311,7 @@ private:
             LLTextureFetchWorker* worker = mFetcher->getWorker(mID);
             if (worker)
             {
-                worker->callbackCacheRead(success, mFormattedImage, mImageSize, mImageLocal);
+                worker->callbackCacheRead(success, mFormattedImage, mImageSize, mImageLocal, mSculptMap);
             }
         }
     private:
@@ -410,7 +410,7 @@ public:
 
     // Threads:  Ttc
     void callbackCacheRead(bool success, LLImageFormatted* image,
-                           S32 imagesize, bool islocal);
+                           S32 imagesize, bool islocal, LLImageRaw* sculpt_map);
 
     // Threads:  Ttc
     void callbackCacheWrite(bool success);
@@ -614,6 +614,7 @@ private:
     bool mDecoded;
     bool mWritten;
     bool mNeedsAux;
+    bool mSculptMap = false; // <Vulkanstorm/> used as the shape of a sculpted object
     bool mHaveAllData;
     bool mInLocalCache;
     bool mInCache;
@@ -1323,8 +1324,10 @@ bool LLTextureFetchWorker::doWork(S32 param)
                 ++mCacheReadCount;
                 CacheReadResponder* responder = new CacheReadResponder(mFetcher, mID, mFormattedImage);
                 mCacheReadTimer.reset();
+                // <Vulkanstorm/> a sculpt map may come back as plain pixels (callbackCacheRead)
                 mCacheReadHandle = mFetcher->mTextureCache->readFromCache(mID,
-                                                                          offset, size, responder);;
+                                                                          offset, size, responder,
+                                                                          mSculptMap && offset == 0 && !mNeedsAux && mUrl.empty());
             }
             else if(!mUrl.empty() && mCanUseHTTP)
             {
@@ -1365,6 +1368,16 @@ bool LLTextureFetchWorker::doWork(S32 param)
     if (mState == CACHE_POST)
     {
         LL_PROFILE_ZONE_NAMED_CATEGORY_TEXTURE("tfwdw - CACHE_POST"); //<FS:Beq/> fix incorrect category
+        // <Vulkanstorm> a sculpt map came as plain pixels, there is nothing to decode
+        if (mRawImage.notNull())
+        {
+            mInCache = true;
+            mWriteToCacheState = NOT_WRITE;
+            record(LLTextureFetch::sCacheHitRate, LLUnits::Ratio::fromValue(1));
+            setState(DONE);
+            return doWork(param);
+        }
+        // </Vulkanstorm>
         mCachedSize = mFormattedImage.notNull() ? mFormattedImage->getDataSize() : 0;
         // <Vulkanstorm> The cached bytes gave the texture's size, and its colours need more: read on in the cache, once.
         // What the cache does not have comes from the network below.
@@ -2118,7 +2131,12 @@ bool LLTextureFetchWorker::doWork(S32 param)
     if (mState == WRITE_TO_CACHE)
     {
         LL_PROFILE_ZONE_NAMED_CATEGORY_TEXTURE("tfwdw - WRITE_TO_CACHE"); //<FS:Beq/> fix incorrect category
-        if (mWriteToCacheState != SHOULD_WRITE || mFormattedImage.isNull())
+        // <Vulkanstorm> a complete sculpt map also goes into the cache as plain pixels, even when its bytes came from there
+        const bool write_bytes = mWriteToCacheState == SHOULD_WRITE;
+        const bool write_sculpt_map = mSculptMap && mHaveAllData && mDecodedDiscard == 0 && !mNeedsAux && mUrl.empty()
+                                      && (write_bytes || mInCache);
+        if (!(write_bytes || write_sculpt_map) || mFormattedImage.isNull())
+        // </Vulkanstorm>
         {
             // If we're in a local cache or we didn't actually receive any new data,
             // or we failed to load anything, skip
@@ -2153,8 +2171,9 @@ bool LLTextureFetchWorker::doWork(S32 param)
         // fetcher is working
         mCacheWriteTimer.reset();
         mCacheWriteHandle = mFetcher->mTextureCache->writeToCache(mID,
-                                                                  mFormattedImage->getData(), datasize,
-                                                                  mFileSize, mRawImage, mDecodedDiscard, responder);
+                                                                  mFormattedImage->getData(), write_bytes ? datasize : 0,
+                                                                  mFileSize, mRawImage, mDecodedDiscard, responder,
+                                                                  write_sculpt_map);
         // fall through
     }
 
@@ -2169,13 +2188,8 @@ bool LLTextureFetchWorker::doWork(S32 param)
         }
         else
         {
-            if (mDesiredDiscard < mDecodedDiscard)
-            {
-                // We're waiting for this write to complete before we can receive more data
-                // (we can't touch mFormattedImage until the write completes)
-                // Prioritize the write
-                mFetcher->mTextureCache->prioritizeWrite(mCacheWriteHandle);
-            }
+            // We're waiting for this write to complete before we can receive more data
+            // (we can't touch mFormattedImage until the write completes)
             return false;
         }
     }
@@ -2610,7 +2624,7 @@ S32 LLTextureFetchWorker::callbackHttpGet(LLCore::HttpResponse * response,
 
 // Threads:  Ttc
 void LLTextureFetchWorker::callbackCacheRead(bool success, LLImageFormatted* image,
-                                             S32 imagesize, bool islocal)
+                                             S32 imagesize, bool islocal, LLImageRaw* sculpt_map)
 {
     LL_PROFILE_ZONE_SCOPED_CATEGORY_TEXTURE;
     LLMutexLock lock(&mWorkMutex);                                      // +Mw
@@ -2619,6 +2633,16 @@ void LLTextureFetchWorker::callbackCacheRead(bool success, LLImageFormatted* ima
 //      LL_WARNS(LOG_TXT) << "Read callback for " << mID << " with state = " << mState << LL_ENDL;
         return;
     }
+    // <Vulkanstorm> the complete pixels of a sculpt map, as decoding would give them
+    if (success && sculpt_map)
+    {
+        mRawImage = sculpt_map;
+        mLoadedDiscard = 0;
+        mDecodedDiscard = 0;
+        mHaveAllData = true;
+    }
+    else
+    // </Vulkanstorm>
     if (success)
     {
         llassert_always(imagesize >= 0);
@@ -2843,7 +2867,7 @@ LLTextureFetch::~LLTextureFetch()
 }
 
 S32 LLTextureFetch::createRequest(FTType f_type, const std::string& url, const LLUUID& id, const LLHost& host, F32 priority,
-    S32 w, S32 h, S32 c, S32 desired_discard, bool needs_aux, bool can_use_http)
+    S32 w, S32 h, S32 c, S32 desired_discard, bool needs_aux, bool can_use_http, bool sculpt_map)
 {
     LL_PROFILE_ZONE_SCOPED;
     if (mDebugPause)
@@ -2932,6 +2956,7 @@ S32 LLTextureFetch::createRequest(FTType f_type, const std::string& url, const L
         }
         worker->mActiveCount++;
         worker->mNeedsAux = needs_aux;
+        worker->mSculptMap = sculpt_map; // <Vulkanstorm/>
         worker->setImagePriority(priority);
         worker->setDesiredDiscard(desired_discard, desired_size);
         worker->setCanUseHTTP(can_use_http);
@@ -2960,6 +2985,7 @@ S32 LLTextureFetch::createRequest(FTType f_type, const std::string& url, const L
         worker->lockWorkMutex();                                        // +Mw
         worker->mActiveCount++;
         worker->mNeedsAux = needs_aux;
+        worker->mSculptMap = sculpt_map; // <Vulkanstorm/>
         worker->setCanUseHTTP(can_use_http);
         worker->unlockWorkMutex();                                      // -Mw
     }

@@ -2399,7 +2399,8 @@ bool LLViewerFetchedTexture::updateFetch()
         S32 fetch_request_response = -1;
         S32 worker_discard = -1;
         fetch_request_response = LLAppViewer::getTextureFetch()->createRequest(mFTType, mUrl, getID(), getTargetHost(), fetch_priority,
-            w, h, c, desired_discard, needsAux(), mCanUseHTTP);
+            w, h, c, desired_discard, needsAux(), mCanUseHTTP,
+            mForSculpt || getBoostLevel() == LLGLTexture::BOOST_SCULPTED); // <Vulkanstorm/> its first request comes before setForSculpt
 
         if (fetch_request_response >= 0) // positive values and 0 are discard values
         {

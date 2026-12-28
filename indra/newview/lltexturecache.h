@@ -30,57 +30,26 @@
 #include "lldir.h"
 #include "llstl.h"
 #include "llstring.h"
+#include "lltimer.h"
 #include "lluuid.h"
 
 #include "llworkerthread.h"
 
+#include <deque>
+#include <memory>
+
 class LLImageFormatted;
 class LLTextureCacheWorker;
+class LLTextureStore;
 class LLImageRaw;
 
+// <Vulkanstorm> The textures of earlier visits, in two files (lltexturestore.h):
+//   textures.store  each texture as downloaded so far, with the small picture its first version was made into
+//   sculpts.store   the plain pixels of complete sculpt maps
 class LLTextureCache : public LLWorkerThread
 {
     friend class LLTextureCacheWorker;
     friend class LLTextureCacheRemoteWorker;
-    friend class LLTextureCacheLocalFileWorker;
-
-private:
-
-#if LL_WINDOWS
-#pragma pack(push,1)
-#endif
-
-    // Entries
-    static const U32 sHeaderEncoderStringSize = 32;
-    struct EntriesInfo
-    {
-        EntriesInfo() : mVersion(0.f), mAdressSize(0), mEntries(0) { memset(mEncoderVersion, 0, sHeaderEncoderStringSize); }
-        F32 mVersion;
-        U32 mAdressSize;
-        char mEncoderVersion[sHeaderEncoderStringSize];
-        U32 mEntries;
-    };
-    struct Entry
-    {
-            Entry() :
-                mBodySize(0),
-            mImageSize(0),
-            mTime(0)
-        {
-        }
-        Entry(const LLUUID& id, S32 imagesize, S32 bodysize, U32 time) :
-            mID(id), mImageSize(imagesize), mBodySize(bodysize), mTime(time) {}
-        void init(const LLUUID& id, U32 time) { mID = id, mImageSize = 0; mBodySize = 0; mTime = time; }
-        Entry& operator=(const Entry& entry) {mID = entry.mID, mImageSize = entry.mImageSize; mBodySize = entry.mBodySize; mTime = entry.mTime; return *this;}
-        LLUUID mID; // 16 bytes
-        S32 mImageSize; // total size of image if known
-        S32 mBodySize; // size of body file in body cache
-        U32 mTime; // seconds since 1/1/1970
-    };
-
-#if LL_WINDOWS
-#pragma pack(pop)
-#endif
 
 public:
 
@@ -88,16 +57,21 @@ public:
     {
     public:
         virtual void setData(U8* data, S32 datasize, S32 imagesize, S32 imageformat, bool imagelocal) = 0;
+        // A sculpt map from sculpts.store, in place of setData()
+        virtual void setSculptMap(LLImageRaw* raw) {}
     };
 
     class ReadResponder : public Responder
     {
     public:
         ReadResponder();
+        ~ReadResponder();
         void setData(U8* data, S32 datasize, S32 imagesize, S32 imageformat, bool imagelocal);
+        void setSculptMap(LLImageRaw* raw);
         void setImage(LLImageFormatted* image) { mFormattedImage = image; }
     protected:
         LLPointer<LLImageFormatted> mFormattedImage;
+        LLPointer<LLImageRaw> mSculptMap;
         S32 mImageSize;
         bool mImageLocal;
     };
@@ -115,142 +89,64 @@ public:
 
     /*virtual*/ size_t update(F32 max_time_ms);
 
-    void purgeCache(ELLPath location, bool remove_dir = true);
+    void purgeCache(ELLPath location);
     void setReadOnly(bool read_only) ;
-    S64 initCache(ELLPath location, S64 maxsize, bool texture_cache_mismatch);
+    void initCache(ELLPath location, S64 maxsize, bool texture_cache_mismatch);
 
     handle_t readFromCache(const std::string& local_filename, const LLUUID& id, S32 offset, S32 size,
                            ReadResponder* responder);
 
+    // `sculpt_map`: the responder gets the plain pixels when sculpts.store has them.
     handle_t readFromCache(const LLUUID& id, S32 offset, S32 size,
-                           ReadResponder* responder);
+                           ReadResponder* responder, bool sculpt_map = false);
     bool readComplete(handle_t handle, bool abort);
+    // `sculpt_map`: rawimage is a complete sculpt map and goes into sculpts.store too. With datasize 0 it goes only there.
     handle_t writeToCache(const LLUUID& id, const U8* data, S32 datasize, S32 imagesize, LLPointer<LLImageRaw> rawimage, S32 discardlevel,
-                          WriteResponder* responder);
+                          WriteResponder* responder, bool sculpt_map = false);
     LLPointer<LLImageRaw> readFromFastCache(const LLUUID& id, S32& discardlevel);
     bool writeComplete(handle_t handle, bool abort = false);
-    void prioritizeWrite(handle_t handle);
 
     bool removeFromCache(const LLUUID& id);
-
-    // For LLTextureCacheWorker::Responder
-    LLTextureCacheWorker* getReader(handle_t handle);
-    LLTextureCacheWorker* getWriter(handle_t handle);
-    void lockWorkers() { mWorkersMutex.lock(); }
-    void unlockWorkers() { mWorkersMutex.unlock(); }
 
     // debug
     S32 getNumReads() { return static_cast<S32>(mReaders.size()); }
     S32 getNumWrites() { return static_cast<S32>(mWriters.size()); }
-    S64Bytes getUsage() { return S64Bytes(mTexturesSizeTotal); }
-    S64Bytes getMaxUsage() { return S64Bytes(sCacheMaxTexturesSize); }
-    U32 getEntries() { return mHeaderEntriesInfo.mEntries; }
-    U32 getMaxEntries() { return sCacheMaxEntries; };
-    bool isInCache(const LLUUID& id) ;
-    bool isInLocal(const LLUUID& id) ; //not thread safe at the moment
-    LLMutex* getFastCacheMutex() { return &mFastCacheMutex; }
-protected:
-    // Accessed by LLTextureCacheWorker
-    std::string getLocalFileName(const LLUUID& id);
-    std::string getTextureFileName(const LLUUID& id);
+    S64Bytes getUsage();
+    S64Bytes getMaxUsage();
+    U32 getEntries();
+
+private:
+    // Called on the cache thread
     void addCompleted(Responder* responder, bool success);
+    U8* readTexture(const LLUUID& id, S32 offset, S32& size, S32& imagesize);
+    bool writeTexture(const LLUUID& id, const U8* data, S32 datasize, S32 imagesize, LLImageRaw* raw, S32 discardlevel);
+    LLPointer<LLImageRaw> readSculptMap(const LLUUID& id);
+    bool writeSculptMap(const LLUUID& id, LLImageRaw* raw);
 
-protected:
-    //void setFileAPRPool(apr_pool_t* pool) { mFileAPRPool = pool ; }
+    void queueRequest(QueuedRequest* req) override;
+    void threadedUpdate() override;
 
-private:
-    void setDirNames(ELLPath location);
-    void readHeaderCache();
-    void clearCorruptedCache();
-    void purgeAllTextures(bool purge_directories);
-    void purgeTexturesLazy(F32 time_limit_sec);
-    void purgeTextures(bool validate);
-    LLAPRFile* openHeaderEntriesFile(bool readonly, S32 offset);
-    void closeHeaderEntriesFile();
-    void readEntriesHeader();
-    void setEntriesHeader();
-    void writeEntriesHeader();
-    S32 openAndReadEntry(const LLUUID& id, Entry& entry, bool create);
-    bool updateEntry(S32& idx, Entry& entry, S32 new_image_size, S32 new_body_size);
-    void updateEntryTimeStamp(S32 idx, Entry& entry) ;
-    U32 openAndReadEntries(std::vector<Entry>& entries);
-    void writeEntriesAndClose(const std::vector<Entry>& entries);
-    void readEntryFromHeaderImmediately(S32& idx, Entry& entry) ;
-    void writeEntryToHeaderImmediately(S32& idx, Entry& entry, bool write_header = false) ;
-    void removeEntry(S32 idx, Entry& entry, std::string& filename);
-    void removeCachedTexture(const LLUUID& id) ;
-    S32 getHeaderCacheEntry(const LLUUID& id, Entry& entry);
-    S32 setHeaderCacheEntry(const LLUUID& id, Entry& entry, S32 imagesize, S32 datasize);
-    void writeUpdatedEntries() ;
-    void updatedHeaderEntriesFile() ;
-    void lockHeaders() { mHeaderMutex.lock(); }
-    void unlockHeaders() { mHeaderMutex.unlock(); }
-
-    void openFastCache(bool first_time = false);
-    void closeFastCache(bool forced = false);
-    bool writeToFastCache(LLUUID image_id, S32 cache_id, LLPointer<LLImageRaw> raw, S32 discardlevel);
-
-private:
     // Internal
     LLMutex mWorkersMutex;
-    LLMutex mHeaderMutex;
-    LLMutex mHeaderIDMapMutex; // To avoid deadlocks, never lock mFastCacheMutex after mHeaderIDMapMutex.
     LLMutex mListMutex;
-    LLMutex mFastCacheMutex;
-    LLAPRFile* mHeaderAPRFile;
-    LLVolatileAPRPool* mFastCachePoolp;
-
-    // mLocalAPRFilePoolp is not thread safe and is meant only for workers
-    // howhever mHeaderEntriesFileName is accessed not from workers' threads
-    // so it needs own pool (not thread safe by itself, relies onto header's mutex)
-    LLVolatileAPRPool*   mHeaderAPRFilePoolp;
 
     typedef std::map<handle_t, LLTextureCacheWorker*> handle_map_t;
     handle_map_t mReaders;
     handle_map_t mWriters;
 
-    typedef std::vector<handle_t> handle_list_t;
-    handle_list_t mPrioritizeWriteList;
-
     typedef std::vector<std::pair<LLPointer<Responder>, bool> > responder_list_t;
     responder_list_t mCompletedList;
 
+    // The requests the cache thread has not begun yet: it takes the reads first.
+    LLMutex mWaitingMutex;
+    std::deque<QueuedRequest*> mWaitingReads;
+    std::deque<QueuedRequest*> mWaitingWrites;
+
     bool mReadOnly;
 
-    std::string mCacheParentDirName;
-
-    // HEADERS (Include first mip)
-    std::string mHeaderEntriesFileName;
-    std::string mHeaderDataFileName;
-    std::string mFastCacheFileName;
-    EntriesInfo mHeaderEntriesInfo;
-    std::set<S32> mFreeList; // deleted entries
-    std::set<LLUUID> mLRU;
-    typedef std::map<LLUUID, S32> id_map_t;
-    id_map_t mHeaderIDMap;
-
-    LLAPRFile*   mFastCachep;
-    LLFrameTimer mFastCacheTimer;
-    U8*          mFastCachePadBuffer;
-
-    // BODIES (TEXTURES minus headers)
-    std::string mTexturesDirName;
-    typedef std::map<LLUUID,S32> size_map_t;
-    size_map_t mTexturesSizeMap;
-    S64 mTexturesSizeTotal;
-    LLAtomicBool mDoPurge;
-
-    typedef std::map<S32, Entry> idx_entry_map_t;
-    idx_entry_map_t mUpdatedEntryMap;
-    typedef std::vector<std::pair<S32, Entry> > idx_entry_vector_t;
-    idx_entry_vector_t mPurgeEntryList;
-
-    // Statics
-    static F32 sHeaderCacheVersion;
-    static U32 sHeaderCacheAddressSize;
-    static std::string sHeaderCacheEncoderVersion;
-    static U32 sCacheMaxEntries;
-    static S64 sCacheMaxTexturesSize;
+    std::unique_ptr<LLTextureStore> mTextures;
+    std::unique_ptr<LLTextureStore> mSculptMaps;
+    LLTimer mFlushTimer;    // cache thread
 };
 
 extern const S32 TEXTURE_CACHE_ENTRY_SIZE;

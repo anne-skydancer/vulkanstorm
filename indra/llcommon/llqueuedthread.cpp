@@ -261,9 +261,15 @@ bool LLQueuedThread::addRequest(QueuedRequest* req)
     unlockData();
 
     llassert(!mDataLock->isSelfLocked());
-    mRequestQueue.post([this, req]() { processRequest(req); });
+    queueRequest(req);
 
     return true;
+}
+
+// virtual
+void LLQueuedThread::queueRequest(QueuedRequest* req)
+{
+    mRequestQueue.post([this, req]() { processRequest(req); });
 }
 
 // MAIN thread
