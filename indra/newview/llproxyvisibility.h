@@ -62,6 +62,16 @@ struct BodyVisibility
     }
 };
 
+// An alpha layer can hide an area of a system body part, such as the feet
+// under a pair of shoes. shown(uv) tells whether the skin is there. A
+// triangle goes when none of seven places on it is shown.
+template<class Shown,class UV>
+bool hiddenTriangle(const Shown& shown,const UV& a,const UV& b,const UV& c)
+{
+    return !shown(a) && !shown(b) && !shown(c) && !shown((a+b)*.5f) && !shown((b+c)*.5f) &&
+        !shown((c+a)*.5f) && !shown((a+b+c)*(1.f/3.f));
+}
+
 // The attachment point enumerates the root for the current wearer.
 // Child prim state can be zero. Confirm membership in this very linkset
 // so a detach or reparent cannot make two wearers submit the same mesh.

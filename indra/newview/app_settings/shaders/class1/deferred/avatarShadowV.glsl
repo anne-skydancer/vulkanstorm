@@ -31,6 +31,8 @@ in vec3 position;
 in vec3 normal;
 in vec2 texcoord0;
 
+out vec2 vary_texcoord0;
+
 void main()
 {
     vec4 pos;
@@ -47,6 +49,8 @@ void main()
     norm.y = dot(trans[1].xyz, normal);
     norm.z = dot(trans[2].xyz, normal);
     norm = normalize(norm);
+
+    vary_texcoord0 = texcoord0;
 
     pos = projection_matrix * pos;
     gl_Position = pos;

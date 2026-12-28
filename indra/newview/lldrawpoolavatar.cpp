@@ -292,10 +292,20 @@ void LLDrawPoolAvatar::beginShadowPass(S32 pass)
     {
         sVertexProgram = &gDeferredAvatarShadowProgram;
 
+        // <Vulkanstorm> the skin's alpha: what an alpha layer hides casts no shadow
+        S32 loc = sVertexProgram->getUniformLocation(LLViewerShaderMgr::DIFFUSE_MAP);
+        sDiffuseChannel = 0;
+        if (loc != -1)
+        {
+            sDiffuseChannel = sVertexProgram->enableTexture(LLViewerShaderMgr::DIFFUSE_MAP);
+        }
+        // </Vulkanstorm>
+
         if ((sShaderLevel > 0))  // for hardware blending
         {
             sRenderingSkinned = true;
             sVertexProgram->bind();
+            sVertexProgram->setMinimumAlpha(LLDrawPoolAvatar::sMinimumAlpha); // <Vulkanstorm/> as on screen
         }
 
         gGL.diffuseColor4f(1, 1, 1, 1);

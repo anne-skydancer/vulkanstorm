@@ -27,8 +27,19 @@
 
 out vec4 frag_color;
 
+uniform float minimum_alpha;
+uniform sampler2D diffuseMap;
+
+in vec2 vary_texcoord0;
+
 void main()
 {
+    // <Vulkanstorm/> What an alpha layer hides of the system body casts no shadow: the same test as on screen (avatarF.glsl).
+    if (texture(diffuseMap, vary_texcoord0.xy).a < minimum_alpha)
+    {
+        discard;
+    }
+
     frag_color = vec4(1,1,1,1);
 }
 

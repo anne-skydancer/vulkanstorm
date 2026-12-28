@@ -191,6 +191,7 @@ class Geometry
     struct Entry { Selection selection; U32 age; };
     std::map<Key,Entry> cache;
     Classic classic;
+    HiddenLimbs limbs;
     Fitted fitted, crowd{true};
     bool own=false, wearer=false;
     // Another avatar's worn meshes. Filled and emptied within one append().
@@ -516,6 +517,7 @@ public:
         positions.clear();
         indices.clear();
         if (boxes.size()>=cacheLimit) boxes.clear();
+        limbs.begin(frame);
         if (!(frame%64u)) std::erase_if(plans,[&](const auto& pair){ return frame-pair.second.used>64; });
         if (cache.size()>=cacheLimit-buildLimit)
             std::erase_if(cache,[&](const auto& pair){ return frame-pair.second.age>2; });
@@ -526,6 +528,7 @@ public:
         boxes.clear();
         plans.clear();
         classic.clear();
+        limbs.clear();
         fitted.clear();
         crowd.clear();
         begin();
@@ -563,8 +566,10 @@ public:
                 // layer or Bakes on Mesh hides casts nothing for anyone.
                 // Worn meshes are independently eligible even if every
                 // system mesh is hidden or the skeleton cannot be read.
-                const auto sections=missing.sections();
-                if (sections.indices() && appendPerson(avatar,positions,indices,sections)) ++stats.bodies;
+                auto sections=missing.sections();
+                if (sections.indices()) limbs.apply(avatar,frame,sections); // nor does a limb whose skin is hidden
+                if (!sections.indices()) {}
+                else if (appendPerson(avatar,positions,indices,sections)) ++stats.bodies;
                 else if (missing.whole()) fallback(avatar);
                 if (!own) outfit(avatar);
                 else for (const auto& entry:avatar.mAttachmentPoints)

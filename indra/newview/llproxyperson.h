@@ -31,19 +31,42 @@ constexpr U32 indexCount = 3720*3;
 struct Sections
 {
     bool head=true, upper=true, lower=true;
+    // Parts whose skin is hidden while the rest of their section shows (an
+    // alpha layer under shoes). Bits of the left side; the right side's follow,
+    // then the two halves of the trunk.
+    enum Limb : U32 { ARM=1, FOREARM=2, HAND=4, THIGH=8, SHIN=16, FOOT=32, CHEST=1<<12, HIPS=1<<13 };
+    static constexpr U32 limbs=6;
+    U32 gone=0;
+    constexpr bool chest() const { return upper && !(gone & CHEST); }
+    constexpr bool hips() const { return lower && !(gone & HIPS); }
+    constexpr bool has(Limb limb,int side) const { return !(gone & (U32(limb)<<(side*limbs))); }
+    // What the limbs that are gone would take: vertices, triangles
+    constexpr std::array<U32,2> without() const
+    {
+        constexpr U32 size[limbs][2] = {{110,216},{86,168},{202,380},{110,216},{110,216},{110,216}};
+        std::array<U32,2> sum{};
+        for (int side=0;side<2;++side)
+            for (U32 i=0;i<limbs;++i)
+                if ((i<3 ? upper : lower) && !has(Limb(1u<<i),side))
+                {
+                    sum[0]+=size[i][0];
+                    sum[1]+=size[i][1];
+                }
+        return sum;
+    }
     constexpr U32 torsoRings() const
     {
-        return upper ? (lower ? 16u : 11u) : (lower ? 6u : 0u);
+        return chest() ? (hips() ? 16u : 11u) : (hips() ? 6u : 0u);
     }
     constexpr U32 vertices() const
     {
         return (torsoRings() ? 16u*torsoRings()+2u : 0u) +
-            (head ? 196u : 0u) + (upper ? 796u : 0u) + (lower ? 660u : 0u);
+            (head ? 196u : 0u) + (upper ? 796u : 0u) + (lower ? 660u : 0u) - without()[0];
     }
     constexpr U32 indices() const
     {
         return 3u*(32u*torsoRings() + (head ? 384u : 0u) +
-            (upper ? 1528u : 0u) + (lower ? 1296u : 0u));
+            (upper ? 1528u : 0u) + (lower ? 1296u : 0u) - without()[1]);
     }
 };
 static_assert(Sections{}.vertices()==vertexCount && Sections{}.indices()==indexCount);
@@ -340,12 +363,12 @@ struct Shape
                 rings[n++] = {bone.p+bone.r[2]*p.t+bone.r[0]*p.shift,
                               bone.r[0]*p.depth,bone.r[1]*p.width};
         };
-        if (sections.lower)
+        if (sections.hips())
             section(pose[0],{{-.195,-.009,.063,.113},{-.156,-.009,.103,.171},{-.101,-.010,.136,.198},
                              {-.042,-.010,.141,.201},{.021,.002,.122,.180}});
-        if (sections.lower || sections.upper)
+        if (sections.hips() || sections.chest())
             section(pose[3],{{-.020,.016,.115,.158}});
-        if (sections.upper)
+        if (sections.chest())
         {
             section(pose[3],{{.043,.023,.104,.133},{.104,.023,.102,.127}});
             section(pose[6],{{-.060,.019,.106,.133},{.004,.020,.116,.147},{.070,.032,.122,.162},
@@ -367,23 +390,24 @@ struct Shape
         {
             const Joint* arm = &pose[side ? 78 : 59];
             const Joint* leg = &pose[side ? 107 : 112];
-            if (sections.upper && (!shaft(arm[0],arm[1],{
+            const auto has=[&](Sections::Limb limb) { return sections.has(limb,side); };
+            if (sections.upper && ((has(Sections::ARM) && !shaft(arm[0],arm[1],{
                 {-.22,.000,.023,.027},{-.16,.003,.055,.051},{.00,.007,.070,.066},
                 {.20,.009,.067,.059},{.43,.012,.056,.052},{.69,.007,.050,.046},
-                {.95,.000,.041,.039},{1.08,-.003,.034,.032},{1.14,0,.018,.018}}) ||
-                !shaft(arm[1],arm[2],{
+                {.95,.000,.041,.039},{1.08,-.003,.034,.032},{1.14,0,.018,.018}})) ||
+                (has(Sections::FOREARM) && !shaft(arm[1],arm[2],{
                 {-.12,.000,.025,.024},{.02,.001,.043,.040},{.22,.003,.046,.045},
-                {.42,.004,.042,.041},{.70,.004,.032,.034},{.97,.002,.025,.030},{1.06,0,.020,.024}}) ||
-                !hand(arm+2))) return false;
-            if (sections.lower && (!shaft(leg[0],leg[1],{
+                {.42,.004,.042,.041},{.70,.004,.032,.034},{.97,.002,.025,.030},{1.06,0,.020,.024}})) ||
+                (has(Sections::HAND) && !hand(arm+2)))) return false;
+            if (sections.lower && ((has(Sections::THIGH) && !shaft(leg[0],leg[1],{
                 {-.13,-.018,.068,.064},{.01,-.021,.096,.090},{.21,-.022,.109,.098},
                 {.38,-.010,.101,.091},{.55,.000,.089,.082},{.77,.005,.073,.070},
-                {.98,.000,.062,.060},{1.07,-.003,.049,.048},{1.12,0,.031,.030}}) ||
-                !shaft(leg[1],leg[2],{
+                {.98,.000,.062,.060},{1.07,-.003,.049,.048},{1.12,0,.031,.030}})) ||
+                (has(Sections::SHIN) && !shaft(leg[1],leg[2],{
                 {-.10,-.005,.044,.043},{.02,-.007,.062,.059},{.16,-.016,.063,.058},
                 {.32,-.026,.067,.063},{.48,-.028,.064,.060},{.66,-.018,.052,.047},
-                {.88,-.012,.040,.036},{1,-.005,.039,.037},{1.08,0,.026,.026}}) ||
-                !shoe(leg[2],leg[3],leg[4]))) return false;
+                {.88,-.012,.040,.036},{1,-.005,.039,.037},{1.08,0,.026,.026}})) ||
+                (has(Sections::FOOT) && !shoe(leg[2],leg[3],leg[4])))) return false;
         }
         return true;
     }

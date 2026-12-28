@@ -2998,7 +2998,8 @@ void LLVOAvatar::updateMeshData()
                 if (buff->getNumIndices() == num_indices &&
                     buff->getNumVerts() == num_vertices)
                 {
-                    terse_update = true;
+                    // <Vulkanstorm/> a change of detail is sent whole, also when it leaves both counts as they were
+                    terse_update = mDirtyMesh < 2 && !mDrawable->isState(LLDrawable::REBUILD_GEOMETRY);
                 }
                 else
                 {
@@ -3048,6 +3049,13 @@ void LLVOAvatar::updateMeshData()
                     LLViewerJoint* mesh = getViewerJoint(k);
                     if (mesh)
                     {
+                        // <Vulkanstorm>
+                        const bool shown = isPartShown(k);
+                        for (LLAvatarJointMesh* part : mesh->mMeshParts)
+                        {
+                            static_cast<LLViewerJointMesh*>(part)->setShown(shown);
+                        }
+                        // </Vulkanstorm>
                         mesh->updateFaceData(facep, mAdjustedPixelArea, k == MESH_ID_HAIR, terse_update && !rigid);
                     }
                 }
@@ -6192,6 +6200,89 @@ bool LLVOAvatar::shouldAlphaMask()
 
 }
 
+// <Vulkanstorm> Whether this part of the plain body is drawn. A mesh body made before Bakes on Mesh hides the plain one with an
+// alpha layer, and the baked texture then says so in one of two ways: it is the invisible texture, or (a maker's own alpha
+// texture) an ordinary one with nothing visible in it. Either way the part is not there: not drawn, no shadow, not sent.
+// Bakes on Mesh hides parts through the joints instead (updateMeshVisibility).
+bool LLVOAvatar::isPartShown(S32 mesh_id) const
+{
+    if (!mIsBuilt)
+    {
+        return true;
+    }
+    ETextureIndex baked;
+    bool silhouette = false; // UI avatars and jelly dolls show it whatever its texture
+    switch (mesh_id)
+    {
+    case MESH_ID_HEAD:
+        baked = TEX_HEAD_BAKED;
+        silhouette = true;
+        break;
+    case MESH_ID_UPPER_BODY:
+        baked = TEX_UPPER_BAKED;
+        silhouette = true;
+        break;
+    case MESH_ID_LOWER_BODY:
+        baked = TEX_LOWER_BAKED;
+        silhouette = true;
+        break;
+    case MESH_ID_EYEBALL_LEFT:
+    case MESH_ID_EYEBALL_RIGHT:
+        baked = TEX_EYES_BAKED;
+        silhouette = true;
+        break;
+    case MESH_ID_EYELASH:
+        baked = TEX_HEAD_BAKED;
+        break;
+    case MESH_ID_HAIR:
+        if (isUIAvatar() && mIsDummy) return true;
+        if (getOverallAppearance() == AOA_JELLYDOLL) return false;
+        baked = TEX_HAIR_BAKED;
+        break;
+    case MESH_ID_SKIRT:
+        if (!isWearingWearableType(LLWearableType::WT_SKIRT)) return false;
+        if (isUIAvatar()) return true;
+        baked = TEX_SKIRT_BAKED;
+        break;
+    default:
+        return true;
+    }
+
+    bool shown = isTextureVisible(baked);
+    // See-through skin is wanted by Highlight Transparent and in the silhouette of a muted avatar (no minimum alpha).
+    if (shown && !mIsDummy && !LLDrawPoolAlpha::sShowDebugAlpha && LLDrawPoolAvatar::sMinimumAlpha > 0.f)
+    {
+        for (LLAvatarJointMesh* mesh : mMeshLOD[mesh_id]->mMeshParts)
+        {
+            if (mesh->getValid()) // the level of detail in use
+            {
+                shown = !mesh->hasFullyTransparentTexture();
+                break;
+            }
+        }
+    }
+    return shown || (silhouette && (isUIAvatar() || (getOverallAppearance() == AOA_JELLYDOLL && !isControlAvatar())));
+}
+
+// A hidden part is not sent (LLViewerJointMesh::updateFaceData), and it can be shown again at any moment: a mesh body or an
+// alpha layer is taken off, or a script gives a face another texture. So this looks at the parts themselves right before they
+// are drawn, whatever made them visible.
+void LLVOAvatar::fillShownParts()
+{
+    for (S32 mesh_id = 0; mesh_id < (S32)mMeshLOD.size(); ++mesh_id)
+    {
+        for (LLAvatarJointMesh* mesh : mMeshLOD[mesh_id]->mMeshParts)
+        {
+            if (static_cast<LLViewerJointMesh*>(mesh)->needsFill() && isPartShown(mesh_id))
+            {
+                updateMeshData();
+                return;
+            }
+        }
+    }
+}
+// </Vulkanstorm>
+
 //-----------------------------------------------------------------------------
 // renderSkinned()
 //-----------------------------------------------------------------------------
@@ -6222,6 +6313,7 @@ U32 LLVOAvatar::renderSkinned()
             updateMeshData();
         }
     }
+    fillShownParts(); // <Vulkanstorm/>
 
     if (LLViewerShaderMgr::instance()->getShaderLevel(LLViewerShaderMgr::SHADER_AVATAR) <= 0)
     {
@@ -6340,7 +6432,7 @@ U32 LLVOAvatar::renderSkinned()
             if (!isSelf() || gAgent.needsRenderHead() || LLPipeline::sShadowRender)
             {
 
-                if (isTextureVisible(TEX_HEAD_BAKED) || (getOverallAppearance() == AOA_JELLYDOLL && !isControlAvatar()) || isUIAvatar())
+                if (isPartShown(MESH_ID_HEAD)) // <Vulkanstorm/>
                 {
                     LLViewerJoint* head_mesh = getViewerJoint(MESH_ID_HEAD);
                     if (head_mesh)
@@ -6350,7 +6442,7 @@ U32 LLVOAvatar::renderSkinned()
                     first_pass = false;
                 }
             }
-            if (isTextureVisible(TEX_UPPER_BAKED) || (getOverallAppearance() == AOA_JELLYDOLL && !isControlAvatar()) || isUIAvatar())
+            if (isPartShown(MESH_ID_UPPER_BODY)) // <Vulkanstorm/>
             {
                 LLViewerJoint* upper_mesh = getViewerJoint(MESH_ID_UPPER_BODY);
                 if (upper_mesh)
@@ -6360,7 +6452,7 @@ U32 LLVOAvatar::renderSkinned()
                 first_pass = false;
             }
 
-            if (isTextureVisible(TEX_LOWER_BAKED) || (getOverallAppearance() == AOA_JELLYDOLL && !isControlAvatar()) || isUIAvatar())
+            if (isPartShown(MESH_ID_LOWER_BODY)) // <Vulkanstorm/>
             {
                 LLViewerJoint* lower_mesh = getViewerJoint(MESH_ID_LOWER_BODY);
                 if (lower_mesh)
@@ -6384,7 +6476,7 @@ U32 LLVOAvatar::renderTransparent(bool first_pass)
 {
     LL_PROFILE_ZONE_SCOPED_CATEGORY_AVATAR; // <FS:Beq/> Tracy accounting for render tracking
     U32 num_indices = 0;
-    if( isWearingWearableType( LLWearableType::WT_SKIRT ) && (isUIAvatar() || isTextureVisible(TEX_SKIRT_BAKED)) )
+    if (isPartShown(MESH_ID_SKIRT)) // <Vulkanstorm/>
     {
         gGL.flush();
         LLViewerJoint* skirt_mesh = getViewerJoint(MESH_ID_SKIRT);
@@ -6403,7 +6495,7 @@ U32 LLVOAvatar::renderTransparent(bool first_pass)
             gGL.flush();
         }
 
-        if (isTextureVisible(TEX_HEAD_BAKED))
+        if (isPartShown(MESH_ID_EYELASH)) // <Vulkanstorm/>
         {
             LLViewerJoint* eyelash_mesh = getViewerJoint(MESH_ID_EYELASH);
             if (eyelash_mesh)
@@ -6412,7 +6504,8 @@ U32 LLVOAvatar::renderTransparent(bool first_pass)
             }
             first_pass = false;
         }
-        if (isTextureVisible(TEX_HAIR_BAKED) && (getOverallAppearance() != AOA_JELLYDOLL))
+        // <Vulkanstorm/> isPartShown is also true for a UI dummy's hair, which renderSkinned draws
+        if (isTextureVisible(TEX_HAIR_BAKED) && (getOverallAppearance() != AOA_JELLYDOLL) && isPartShown(MESH_ID_HAIR))
         {
             LLViewerJoint* hair_mesh = getViewerJoint(MESH_ID_HAIR);
             if (hair_mesh)
@@ -6448,8 +6541,9 @@ U32 LLVOAvatar::renderRigid()
         return 0;
     }
 
-    if (isTextureVisible(TEX_EYES_BAKED) || (getOverallAppearance() == AOA_JELLYDOLL && !isControlAvatar()) || isUIAvatar())
+    if (isPartShown(MESH_ID_EYEBALL_LEFT)) // <Vulkanstorm/> both eyes share one texture
     {
+        fillShownParts(); // <Vulkanstorm/>
         LLViewerJoint* eyeball_left = getViewerJoint(MESH_ID_EYEBALL_LEFT);
         LLViewerJoint* eyeball_right = getViewerJoint(MESH_ID_EYEBALL_RIGHT);
         if (eyeball_left)

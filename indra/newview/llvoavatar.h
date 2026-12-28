@@ -946,6 +946,10 @@ public:
     void            updateSexDependentLayerSets(bool upload_bake);
     virtual void    dirtyMesh(); // Dirty the avatar mesh
     void            updateMeshData();
+    // <Vulkanstorm>
+    bool            isPartShown(S32 mesh_id) const; // of the plain body: the one rule for sending and drawing it
+    void            fillShownParts(); // parts of the plain body that were hidden when it was last sent
+    // </Vulkanstorm>
     void            updateMeshVisibility();
     LLViewerTexture*        getBakedTexture(const U8 te);
 
