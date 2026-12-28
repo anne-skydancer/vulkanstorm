@@ -338,3 +338,26 @@ U64 LLMeshOptimizer::simplify(U16 *destination,
     }
 }
 
+// <Vulkanstorm>
+//static
+U64 LLMeshOptimizer::simplifyWithin(U32 *destination,
+    const U32 *indices,
+    U64 index_count,
+    const F32 *vertex_positions,
+    U64 vertex_count,
+    U64 vertex_positions_stride,
+    U64 target_index_count,
+    F32 error)
+{
+    return meshopt_simplify<unsigned int>(destination,
+        indices,
+        index_count,
+        vertex_positions,
+        vertex_count,
+        vertex_positions_stride,
+        target_index_count,
+        error,
+        meshopt_SimplifyPrune | meshopt_SimplifyErrorAbsolute,
+        nullptr);
+}
+// </Vulkanstorm>

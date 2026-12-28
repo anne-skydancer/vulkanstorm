@@ -179,6 +179,7 @@ bool skin(const float* p,const Influence& vertex,Transform transform,Point& resu
 #include "llproxyvisibility.h"
 #include "llproxyclassic.h"
 #include "llproxyfit.h"
+#include "llproxyskins.h"
 
 namespace llproxy
 {
@@ -190,6 +191,7 @@ class Geometry
     using Key=std::tuple<LLUUID,S32,S32,S32,S32,std::uintptr_t,std::uintptr_t>;
     struct Entry { Selection selection; U32 age; };
     std::map<Key,Entry> cache;
+    Skins skins;
     Classic classic;
     HiddenLimbs limbs;
     Fitted fitted, crowd{true};
@@ -506,11 +508,16 @@ public:
         U32 bodies=0,fallbacks=0,parts=0,skipped=0,builds=0,hits=0,deferred=0,vertices=0,triangles=0;
         U32 fitted=0,fittedTriangles=0;
     } stats;
+    // The person's closed skin, when the last append() used one: its triangles
+    // are not in `indices`. The stamp changes with every new skin.
+    const std::vector<U32>* closed=nullptr;
+    U64 stamp=0;
 
     void begin()
     {
         ++frame;
         stats={};
+        skins.begin(frame);
         fitted.begin();
         crowd.begin();
         work=0;
@@ -529,6 +536,7 @@ public:
         plans.clear();
         classic.clear();
         limbs.clear();
+        skins.clear();
         fitted.clear();
         crowd.clear();
         begin();
@@ -538,11 +546,25 @@ public:
     }
     bool append(LLVOAvatar& avatar)
     {
+        closed=nullptr;
         if (!on_main_thread() || avatar.isDead() || avatar.isUIAvatar() || work>=1024) return false;
         const auto start=indices.size();
         own=avatar.isSelf() && !avatar.isControlAvatar();
         wearer=!avatar.isControlAvatar();
         const auto body=wearer ? BodyVisibility::read(avatar) : BodyVisibility{};
+        // One closed skin for the whole person, the own avatar like all others.
+        // The shapes made piece by piece below only fill the moment until the
+        // first one is ready, and serve animated objects.
+        static LLCachedControl<S32> most(gSavedSettings,"RenderAvatarLampShadowTriangles",9000);
+        if (wearer && most>0 && skins.pose(avatar,body,U32(std::clamp<S32>(most,1000,50000)),positions))
+        {
+            if (skins.surface->triangles.empty()) return false; // nothing on this person casts
+            closed=&skins.surface->triangles;
+            stamp=skins.stamp;
+            ++stats.fitted;
+            stats.fittedTriangles+=U32(closed->size()/3);
+            return true;
+        }
         ++work;
         if (work<=avatarLimit)
         {

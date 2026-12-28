@@ -141,9 +141,12 @@ struct Device
         glVertexArrayAttribBinding(vao[0],0,0);
         return true;
     }
-    void upload(const Positions& positions,const Indices& indices) const
+    void upload(const Positions& positions) const
     {
         glNamedBufferData(buffers[0],positions.size()*sizeof(Point),positions.data(),GL_STREAM_DRAW);
+    }
+    void upload(const Indices& indices) const
+    {
         glNamedBufferData(buffers[1],indices.size()*sizeof(Index),indices.data(),GL_STREAM_DRAW);
     }
 
@@ -181,7 +184,8 @@ struct Device
     bool check() const
     {
         ScopedState state;
-        upload({{-.5f,-.5f,-2.f},{.5f,-.5f,-2.f},{0.f,.5f,-2.f}},{0,1,2});
+        upload(Positions{{-.5f,-.5f,-2.f},{.5f,-.5f,-2.f},{0.f,.5f,-2.f}});
+        upload(Indices{0,1,2});
         View v{{0,0,0},{1,0,0},{0,1,0},{0,0,-1},.05f,10.f,1,1};
         const GLsizei count=3;
         const void* offset=nullptr;
@@ -209,6 +213,11 @@ struct Pass
     Geometry model;
     Device gpu;
     std::vector<Range> ranges;
+    // The triangles as they lie in the buffer: whose skin, from which point on.
+    // They are sent again only when that changes; the points move every frame.
+    struct Placed { U64 stamp; size_t first; bool operator==(const Placed&) const=default; };
+    std::vector<Placed> placed, sent;
+    Indices triangles;
     std::vector<GLsizei> counts;
     std::vector<const void*> offsets;
     U32 frame=0;
@@ -253,6 +262,8 @@ struct Pass
         if (gpu.caster) gpu.release();
         model.clear();
         ranges.clear();
+        sent.clear();
+        Indices{}.swap(triangles);
     }
     template<typename Casters>
     void prepare(U32 now,const Casters& casters)
@@ -261,6 +272,10 @@ struct Pass
         LL_PROFILE_ZONE_NAMED_CATEGORY_PIPELINE("proxy pose and upload");
         model.begin();
         ranges.clear();
+        placed.clear();
+        size_t total=0;
+        struct Part { const std::vector<U32>* skin; size_t first,base,count; };
+        std::vector<Part> parts;
         // Own body and worn pieces have first access to cold cache work.
         for (bool own:{true,false})
         for (const auto& c:casters)
@@ -291,14 +306,29 @@ struct Pass
                 range.center[k]=(lo[k]+hi[k])*.5f;
                 range.extent[k]=(hi[k]-lo[k])*.5f+.002f;
             }
-            range.count=GLsizei(model.indices.size()-base);
-            range.offset=reinterpret_cast<const void*>(base*sizeof(Index));
+            const size_t count=model.closed ? model.closed->size() : model.indices.size()-base;
+            range.count=GLsizei(count);
+            range.offset=reinterpret_cast<const void*>(total*sizeof(Index));
             range.own=own;
+            parts.push_back({model.closed,first,base,count});
+            placed.push_back({model.closed ? model.stamp : 0,first});
+            total+=count;
         }
         if (!ranges.empty())
         {
             LL_PROFILE_ZONE_NAMED_CATEGORY_PIPELINE("proxy geometry upload");
-            gpu.upload(model.positions,model.indices);
+            gpu.upload(model.positions);
+            const bool skins=std::all_of(placed.begin(),placed.end(),[](const Placed& p) { return p.stamp!=0; });
+            if (!skins || placed!=sent)
+            {
+                triangles.clear();
+                triangles.reserve(total);
+                for (const auto& part:parts)
+                    if (part.skin) for (const U32 v:*part.skin) triangles.push_back(Index(part.first+v));
+                    else triangles.insert(triangles.end(),model.indices.begin()+part.base,model.indices.begin()+part.base+part.count);
+                gpu.upload(triangles);
+                sent=placed;
+            }
         }
         frame=now;
         available=true;

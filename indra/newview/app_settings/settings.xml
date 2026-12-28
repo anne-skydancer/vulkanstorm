@@ -12685,6 +12685,17 @@ Change of this parameter will affect the layout of buttons in notification toast
     <key>Value</key>
     <real>128.0</real>
   </map>
+  <key>RenderAvatarLampShadowTriangles</key>
+  <map>
+    <key>Comment</key>
+    <string>Shadows under lamps: the most triangles one person's closed shadow shape may have, the same for everybody. 0: the shapes made piece by piece, as before.</string>
+    <key>Persist</key>
+    <integer>1</integer>
+    <key>Type</key>
+    <string>S32</string>
+    <key>Value</key>
+    <integer>9000</integer>
+  </map>
   <key>RenderShadowLightSize</key>
   <map>
     <key>Comment</key>
