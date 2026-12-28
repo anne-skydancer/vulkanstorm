@@ -19,7 +19,6 @@ class LLShadowPages : public llshadowpages::Backing
     using Commit = void (APIENTRY *)(GLenum, GLint, GLint, GLint, GLint, GLsizei, GLsizei, GLsizei, GLboolean);
     Commit change;
     std::array<GLuint,4> names{};
-    std::vector<bool> reference;
 
     static void bind(GLuint name)
     {
@@ -92,7 +91,7 @@ public:
             {
                 GLint unit = 0;
                 glGetInternalformativ(GL_TEXTURE_2D,format,key,1,&unit);
-                if (unit <= 0 || size % unit || llshadowpages::slab % unit) return {};
+                if (unit <= 0 || size % unit || llshadowpages::slab % unit || cell % unit) return {};
             }
         }
         if (limit < 16384 || glGetError() != GL_NO_ERROR) return {};
@@ -127,10 +126,9 @@ public:
             glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_NEAREST);
             glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_NEAREST);
             glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAX_LEVEL,0);
-            if (glGetError() != GL_NO_ERROR || !map(names[i],{0,0,base},true)) return false;
+            if (glGetError() != GL_NO_ERROR) return false;
         }
-        account();
-        return true;
+        return back({0,0,cell}); // one cell in reserve, and the proof that the driver gives memory
 #else
         return false;
 #endif
@@ -145,23 +143,19 @@ public:
         return ok;
     }
 
-    // The optional independent avatar replay must address the same texels.
-    // Back only the currently committed slabs in its private depth texture.
-    bool mirror(GLuint texture, bool fresh)
+    // Memory for a tile of the buddy square, before anything is copied or drawn into it.
+    bool back(const Rect& r)
     {
-        if (fresh || reference.empty())
-        {
-            reference.clear();
-            if (!map(texture,{0,0,base},true)) return false;
-            reference.resize(blocks.size());
-        }
-        for (size_t i=0; i<blocks.size(); ++i)
-        {
-            if (reference[i] == blocks[i].resident) continue;
-            if (!map(texture,blocks[i].bounds,blocks[i].resident)) return false;
-            reference[i] = blocks[i].resident;
-        }
-        return true;
+        const U32 before = cellsBacked();
+        const bool ok = Backing::back(r,[&](size_t i, const Rect& rect, bool on) { return map(names[i],rect,on); });
+        if (cellsBacked() != before) account();
+        return ok;
+    }
+
+    template<class Tiles>
+    void settle(Tiles tiles, double now)
+    {
+        if (Backing::settle(tiles,now,[&](size_t i, const Rect& rect, bool on) { return map(names[i],rect,on); })) account();
     }
 
     // Ordinary direct launches get an anonymous coverage audit. Accumulate

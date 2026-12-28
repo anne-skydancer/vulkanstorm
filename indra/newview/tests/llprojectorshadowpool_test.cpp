@@ -23,6 +23,7 @@
 // plus the size rule and the level controller (the C++ twin of the spec's rules).
 
 #include "llprojectorshadowpool.h"
+#include "llshadowbacking.h"
 
 #include <algorithm>
 #include <chrono>
@@ -3242,6 +3243,120 @@ void testCells()
     testCellSizing();
     testCellOwn();
 }
+
+// ---- the memory of the buddy square (llshadowbacking.h): cells, backed only where a tile lies ----
+// The driver is a map from (plane, cell) to "has memory"; every call that would back a cell twice, release one that is not
+// backed or leave a tile without memory is an error.
+struct Driver
+{
+    std::set<std::pair<size_t, uint64_t>> held;
+    unsigned calls = 0, wrong = 0, refuse_after = 0xffffffffu;
+    bool refuse_release = false;
+    bool operator()(size_t plane, const Rect& r, bool on)
+    {
+        ++calls;
+        const auto k = std::make_pair(plane, (uint64_t(r.y) << 32) | r.x);
+        if (r.size != llshadowpages::Backing::cell || r.x % r.size || r.y % r.size) ++wrong;
+        if (on)
+        {
+            if (held.size() >= refuse_after) return false;
+            if (!held.insert(k).second) ++wrong;
+            return true;
+        }
+        if (refuse_release) return false;
+        if (!held.erase(k)) ++wrong;
+        return true;
+    }
+    bool covers(const Rect& t) const
+    {
+        const uint32_t c = llshadowpages::Backing::cell;
+        for (size_t p = 0; p < 4; ++p)
+            for (uint32_t y = t.y / c; y * c < t.y + t.size; ++y)
+                for (uint32_t x = t.x / c; x * c < t.x + t.size; ++x)
+                    if (!held.count({ p, (uint64_t(y * c) << 32) | (x * c) })) return false;
+        return true;
+    }
+};
+
+void testSquareMemory()
+{
+    using llshadowpages::Backing;
+    const uint32_t square = 8192, c = Backing::cell;
+    const auto none = [](auto) {};
+    {
+        Backing b(16384, square, 8192ull << 20, true);
+        Driver d;
+        const auto drive = [&](size_t p, const Rect& r, bool on) { return d(p, r, on); };
+        check(b.cellsBacked() == 0 && b.rows(0) == 0 && b.committedBytes() == 0, "a new square holds no memory");
+        check(b.back({ 0, 0, 128 }, drive) && b.cellsBacked() == 1 && d.held.size() == 4, "a small tile backs one cell in four planes");
+        check(b.back({ 128, 0, 128 }, drive) && d.calls == 4, "a second tile in the same cell costs nothing");
+        check(b.back({ 1024, 1024, 1024 }, drive) && b.cellsBacked() == 5 && d.covers({ 1024, 1024, 1024 }), "a large tile backs every cell it touches");
+        check(b.committedBytes() == 5ull * c * c * 24, "the bytes are the cells", double(b.committedBytes()));
+        // the first small tile stays, the others are gone: released after the wait, two at a time, one kept in reserve
+        const auto one = [](auto tile) { tile(Rect{ 0, 0, 128 }); };
+        check(!b.settle(one, 100., drive) && b.cellsBacked() == 5, "nothing goes at once");
+        check(!b.settle(one, 100. + Backing::keep - .1, drive), "nothing goes before the wait is over");
+        check(b.settle(one, 100. + Backing::keep, drive) && b.cellsBacked() == 5 - Backing::give_back, "a few at a time", b.cellsBacked());
+        for (int i = 1; i < 9; ++i) b.settle(one, 100. + Backing::keep + i, drive);
+        check(b.cellsBacked() == 2 && d.covers({ 0, 0, 128 }), "the tile's cell and one in reserve stay", b.cellsBacked());
+        // a tile that comes back in time finds its cell
+        b.back({ 2048, 0, 512 }, drive);
+        b.settle(one, 200., drive);
+        const unsigned calls = d.calls;
+        check(b.back({ 2048, 0, 512 }, drive) && d.calls == calls, "a tile that comes back in time costs nothing");
+        const auto two = [](auto tile) { tile(Rect{ 0, 0, 128 }); tile(Rect{ 2048, 0, 512 }); };
+        for (int i = 0; i < 50; ++i) b.settle(two, 201. + i, drive);
+        check(d.covers({ 0, 0, 128 }) && d.covers({ 2048, 0, 512 }), "a cell with a tile is never released");
+        for (int i = 0; i < 200; ++i) b.settle(none, 300. + i, drive);
+        check(b.cellsBacked() == 1 && d.wrong == 0, "an empty square keeps one cell", b.cellsBacked(), d.wrong);
+    }
+    {   // no memory: the call fails, gives back what it took and leaves the others alone
+        Backing b(16384, square, 8192ull << 20, true);
+        Driver d;
+        const auto drive = [&](size_t p, const Rect& r, bool on) { return d(p, r, on); };
+        b.back({ 0, 0, 512 }, drive);
+        d.refuse_after = 4 + 9; // two cells and one plane more
+        check(!b.back({ 1024, 0, 1024 }, drive) && b.cellsBacked() == 1 && d.held.size() == 4 && d.covers({ 0, 0, 512 }) && d.wrong == 0, "a refusal is undone", b.cellsBacked(), double(d.held.size()));
+        d.refuse_after = 0xffffffffu;
+        check(b.back({ 1024, 0, 1024 }, drive) && d.covers({ 1024, 0, 1024 }), "and can be tried again");
+        // a plane that cannot be released: the cell is never handed out again, and stays on the books
+        d.refuse_release = true;
+        for (int i = 0; i < 40; ++i) b.settle(none, 10. + i, drive);
+        check(b.cellsBacked() == 5 && !b.back({ 1024, 0, 512 }, drive), "a cell that could not be released is not used again", b.cellsBacked());
+    }
+    {   // with the pool's own allocator: random tiles come, go and are repacked; every placed tile always has memory
+        Backing b(16384, square, 8192ull << 20, true);
+        Driver d;
+        const auto drive = [&](size_t p, const Rect& r, bool on) { return d(p, r, on); };
+        BuddyAtlas buddy(square);
+        std::vector<Rect> placed;
+        std::mt19937 rng(20261228);
+        unsigned bad = 0;
+        uint64_t most = 0;
+        for (int frame = 0; frame < 20000; ++frame)
+        {
+            b.settle([&](auto tile) { for (const Rect& r : placed) tile(r); }, frame * .05, drive);
+            for (int n = rng() % 4; n > 0 && placed.size() < 150; --n)
+            {
+                Rect r;
+                if (buddy.alloc(128u << (rng() % 3), r)) { if (b.back(r, drive)) placed.push_back(r); else buddy.free(r); }
+            }
+            for (int n = rng() % 4; n > 0 && !placed.empty(); --n)
+            {
+                const size_t i = rng() % placed.size();
+                buddy.free(placed[i]);
+                placed[i] = placed.back();
+                placed.pop_back();
+            }
+            if (frame % 97 == 0) for (const Rect& r : placed) bad += !d.covers(r);
+            most = std::max(most, b.committedBytes());
+        }
+        check(bad == 0 && d.wrong == 0, "every placed tile has memory, at any time", bad, d.wrong);
+        check(b.committedBytes() == d.held.size() / 4 * uint64_t(c) * c * 24, "the books are the driver's", double(b.committedBytes()));
+        // a quarter of the square is tiles; scattered and waiting cells come on top
+        check(most < uint64_t(square) * square * 24 * 3 / 4, "tiles for a quarter of the square never take three quarters of its memory", double(most >> 20));
+    }
+}
 } // namespace
 
 int main(int argc, char** argv)
@@ -3270,6 +3385,7 @@ int main(int argc, char** argv)
     testP3();
     testP4(print_table);
     testCells();
+    testSquareMemory();
     if (failures)
     {
         std::printf("%d check(s) failed\n", failures);
