@@ -50,7 +50,8 @@ def main():
                 'LL_DEBUGS("ObjectUpdate") << "Full Update, obj "')
         extract('admit.inc', 'if (update_cache && !regionp->updateCacheEntry(', '// This looks like it will break')
         cc = os.environ.get('CXX') or shutil.which('cl.exe') or 'c++'
-        for stem in ('attachment_delivery', 'attachment_intake', 'attachment_traffic', 'attachment_presentation'):
+        for stem in ('attachment_delivery', 'attachment_intake', 'attachment_traffic', 'attachment_presentation',
+                     'attachment_timing'):
             exe = work / (stem + '.exe')
             if Path(cc).stem.lower() in ('cl', 'clang-cl'):
                 flags = ['/nologo', '/std:c++20', '/O2', '/EHsc', '/W4', '/WX', '/I' + name, '/Fe:' + str(exe)]

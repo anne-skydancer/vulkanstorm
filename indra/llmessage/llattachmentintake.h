@@ -17,6 +17,9 @@ struct LLAttachmentIntake
 {
     using Count = std::uint64_t;
     using Word = std::uint32_t;
+    // Include a cold login, a teleport and the following delivery pass.
+    // Only the diagnostic sampling interval changes at this boundary.
+    static constexpr Word ProfileSeconds = 2400;
 
     // High 12 through 16 in message_template.msg. The first message byte
     // follows the six-byte packet prefix and none of these numbers is zero.

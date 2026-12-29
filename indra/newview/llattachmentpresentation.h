@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
+#include <chrono>
 #include <iosfwd>
 
 class LLVOAvatar;
@@ -8,11 +9,12 @@ class LLVOAvatar;
 namespace LLAttachmentPresentation
 {
 // Viewer-thread diagnostic. No retained references to the avatar or its GL resources.
-void start();
+void start(std::chrono::steady_clock::time_point epoch);
 void stop();
 void arrive(LLVOAvatar& avatar);
 void forget(LLVOAvatar& avatar);
 void append(std::ostream& out, LLVOAvatar& avatar);
+unsigned firstRigMs(const LLVOAvatar& avatar);
 
 // Explicit scopes exclude auxiliary cameras, HUDs, shadow maps and snapshots.
 // The only offscreen work measured is the generation of a wearer's impostor.

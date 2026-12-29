@@ -11,6 +11,14 @@
 #include <vector>
 #include <map>
 #include <unordered_map>
+#include <chrono>
+#include "../../indra/llmessage/llattachmentintake.h"
+#include "../../indra/newview/llattachmenttiming.h"
+
+void LLAttachmentTiming::Window::report(std::uint32_t, bool)
+{
+    *this = {};
+}
 
 using U8 = uint8_t;
 using U32 = uint32_t;
@@ -260,7 +268,9 @@ namespace LLAttachmentTraffic
 namespace LLAttachmentPresentation
 {
     U32 starts = 0, stops = 0, arrivals = 0, departures = 0;
-    void start() { ++starts; }
+    U32 rig = U32_MAX;
+    void start(std::chrono::steady_clock::time_point) { ++starts; rig = U32_MAX; }
+    unsigned firstRigMs(const LLVOAvatar&) { return rig; }
     void stop() { ++stops; }
     void arrive(LLVOAvatar&) { ++arrivals; }
     void forget(LLVOAvatar&) { ++departures; }
@@ -275,7 +285,7 @@ static void testStartup()
     using namespace LLAttachmentDelivery;
     start();
     tick(); // login screen
-    assert(!session->started && messages.reports.empty());
+    assert(!session->started && messages.reports.empty() && !timingWindow());
     beginStartup();
     beginStartup();
     assert(messages.starts == 1 && LLAttachmentTraffic::starts == 1 && LLAttachmentPresentation::starts == 1);
@@ -320,19 +330,46 @@ static void testStartup()
     packed(&region, 92, nullptr, Step::CacheHit);
     assert(LLAttachmentTraffic::hits == 1 && LLAttachmentTraffic::incomplete == 1);
     session->report(at + seconds(93), false); // a slow frame crossed 90
-    assert(!session->measuring && LLAttachmentPresentation::stops == 1);
+    assert(!session->measuring && LLAttachmentPresentation::stops == 0 && timingWindow());
     beginDisplay();
     endDisplay();
+    assert(session->displays == 1);
     session->report(at + seconds(102), false);
-    assert(!session->displays && messages.reports.size() == 3);
+    assert(!session->displays && messages.reports.size() == 4);
     session->report(at + seconds(103), false);
-    assert(messages.reports.size() == 4);
+    assert(messages.reports.size() == 5);
+    // Part-only changes and first main-view submission must survive the
+    // stage-count suppression even after the spatial sampling window.
+    LLViewerObject sibling(&region, 904, 94);
+    sibling.parent = &root;
+    root.children.push_back(&sibling);
+    loglines.str("");
+    session->observe(av, *lookup(av), nullptr);
+    assert(loglines.str().find("children_added=1 children_lost=0") != std::string::npos);
+    root.children.pop_back();
+    loglines.str("");
+    session->observe(av, *lookup(av), nullptr);
+    assert(loglines.str().find("children_added=0 children_lost=1") != std::string::npos);
+    LLAttachmentPresentation::rig = 90007;
+    loglines.str("");
+    session->observe(av, *lookup(av), nullptr);
+    assert(loglines.str().find("first_rig_ms=90007") != std::string::npos);
+    loglines.str("");
+    session->observe(av, *lookup(av), nullptr);
+    assert(loglines.str().empty());
+    const auto limit = seconds(LLAttachmentIntake::ProfileSeconds);
+    session->report(at + limit, false);
+    assert(!timingWindow() && LLAttachmentPresentation::stops == 1);
+    session->report(at + limit + seconds(9), false);
+    assert(messages.reports.size() == 6);
+    session->report(at + limit + seconds(10), false);
+    assert(messages.reports.size() == 7);
     depart(av);
     assert(LLAttachmentPresentation::departures == 1);
-    session->startup -= seconds(104);
+    session->startup -= limit + seconds(11);
     finish();
     finish();
-    assert(LLAttachmentPresentation::stops == 1 && messages.reports.size() == 5);
+    assert(!timingWindow() && LLAttachmentPresentation::stops == 1 && messages.reports.size() == 8);
     assert(messages.reports.back().second && messages.reports == LLAttachmentTraffic::reports);
     gObjectList.scene.clear();
     loglines.str("");
@@ -891,11 +928,75 @@ static void testExistingPairs()
     std::cout << "Existing live and cached pairs survived eviction, stale/invalid slots excluded\n";
 }
 
+static void testDeliveryProfile()
+{
+    using namespace LLAttachmentDelivery;
+    using namespace std::chrono;
+    start();
+    beginStartup();
+    LLViewerRegion region;
+    LLVOAvatar av(&region, 90, 8);
+    auto& local = gObjectList.mIndexAndLocalIDToUUID;
+    const U64 host = U64{1} << 32;
+    gObjectList.mIPAndPortToIndex[host | 7] = 1;
+    local[host | 8] = 90;
+    local[host | 11] = 100;
+    gObjectList.scene[av.id] = &av;
+    LLViewerObject root(&region, 100, 11);
+    Joint joint{nullptr};
+    av.mAttachmentPoints[5] = &joint;
+    arrive(av);
+    session->startup -= milliseconds(40);
+    note(&region, 11, 100, Step::Full);
+    receipt(&region, 11, 100, 8, 24, Route::Ordinary);
+    gObjectList.scene[root.id] = &root;
+    session->startup -= milliseconds(40);
+    appearance(av, {{{100, U8{5}}}, {}});
+    auto* w = lookup(av);
+    assert(w->pairMs >= 40 && w->pairMs != U32_MAX && w->firstMatchMs == U32_MAX);
+    const auto selected = takeRequests(region);
+    assert(selected.count == 1 && selected.ids[0] == 11);
+    assert(session->selectedLive == 1 && session->selectedNoDrawable == 1 &&
+           session->selectedNoParent == 1 && session->selectedCached == 0);
+    requested(&region, selected.ids.data(), selected.count);
+    root.parent = &av;
+    joint = Joint{&root};
+    loglines.str("");
+    session->observe(av, *w, nullptr);
+    assert(loglines.str().find("gained=1 lost=0") != std::string::npos);
+    assert(w->firstMatchMs >= 80 && w->firstMatchMs != U32_MAX && w->completeMs == w->firstMatchMs);
+    assert(!takeRequests(region).count && w->firstChildMs == U32_MAX);
+    const auto first = w->firstMatchMs;
+    LLViewerObject link(&region, 101, 12);
+    link.parent = &root;
+    root.children.push_back(&link);
+    session->startup -= milliseconds(40);
+    session->observe(av, *w, nullptr);
+    assert(w->firstChildMs >= first + 39 && w->firstChildMs != U32_MAX);
+    loglines.str("");
+    joint = Joint{nullptr};
+    session->observe(av, *w, nullptr);
+    assert(loglines.str().find("gained=0 lost=1 children_added=0 children_lost=1") != std::string::npos);
+    assert(w->firstMatchMs == first);
+    crossing(av);
+    appearance(av, {{{100, U8{5}}}, {}});
+    assert(w->pairMs == U32_MAX && w->completeMs == U32_MAX && w->firstChildMs == U32_MAX);
+    assert(w->firstMatchMs == U32_MAX);
+    session->report(session->startup + seconds(2), false);
+    assert(!session->selectedLive && loglines.str().find("selection second=2 live=1") != std::string::npos);
+    depart(av);
+    finish();
+    gObjectList = {};
+    loglines.str("");
+    std::cout << "Profile: delivery selection, identity, matching, children, removal and revisit passed\n";
+}
+
 int main()
 {
     testExistingPairs();
     testInitialDelivery();
     testStartup();
+    testDeliveryProfile();
     testLoginGeometry();
     testEarlyBlocks();
     testDecodeHistory();

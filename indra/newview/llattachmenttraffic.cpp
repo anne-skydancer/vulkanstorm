@@ -19,6 +19,8 @@ struct Region
 {
     LLViewerRegion* key = nullptr;
     Totals counts;
+    Volume volume;
+    Word interest_default = 0, interest_360 = 0, interest_reset = 0, interest_refused = 0;
     Word camera_sent = 0, camera_refused = 0, camera_failed = 0;
     float far_distance = 0, far_min = 0, far_max = 0;
     double movement = 0;
@@ -56,9 +58,10 @@ struct Session
         return available;
     }
 
-    void emit(const Region& r, Word second, bool finish, bool leaving)
+    void emit(Region& r, Word second, bool finish, bool leaving)
     {
         const auto& t = r.counts;
+        const auto& v = r.volume;
         const Pending p = ledger.inspect(t, elapsed(), leaving);
         LL_INFOS("AttachmentDelivery") << "traffic second=" << second
             << " region=" << t.alias << " finish=" << static_cast<Word>(finish)
@@ -83,7 +86,24 @@ struct Session
             << " camera_sent=" << r.camera_sent << " camera_refused=" << r.camera_refused
             << " camera_failed=" << r.camera_failed << " far_m=" << r.far_distance
             << " far_min_m=" << r.far_min << " far_max_m=" << r.far_max
-            << " movement_m=" << r.movement << LL_ENDL;
+            << " movement_m=" << r.movement
+            << " msg_ordinary=" << v.ordinary.messages << " msg_compressed=" << v.compressed.messages
+            << " msg_cached=" << v.cached.messages
+            << " blocks_ordinary=" << v.ordinary.blocks << " blocks_compressed=" << v.compressed.blocks
+            << " blocks_cached=" << v.cached.blocks
+            << " bytes_ordinary=" << v.ordinary.bytes << " bytes_compressed=" << v.compressed.bytes
+            << " bytes_cached=" << v.cached.bytes
+            << " peak_100ms_bytes=" << v.peak_bytes << " peak_100ms_blocks=" << v.peak_blocks
+            << " target_selected=" << t.target_selected << " target_added=" << t.target_added
+            << " target_attempts=" << t.target_attempts << " target_sent=" << t.target_sent
+            << " target_refused=" << t.target_refused << " target_failed=" << t.target_failed
+            << " target_started=" << t.target_started << " target_replies=" << t.target_replies
+            << " target_reply_ms=" << t.target_reply_ms << " target_killed=" << t.target_killed
+            << " target_ambiguous=" << t.target_ambiguous << " target_unanswered=" << p.target_unanswered
+            << " oldest_target_ms=" << p.oldest_target_ms
+            << " interest_360=" << r.interest_360 << " interest_default=" << r.interest_default
+            << " interest_reset=" << r.interest_reset << " interest_refused=" << r.interest_refused << LL_ENDL;
+        r.volume.nextWindow();
     }
 };
 static_assert(sizeof(Session) <= 3 * 1024 * 1024);
@@ -111,7 +131,7 @@ void start()
 void report(Word second, bool finish)
 {
     if (!session) return;
-    for (const auto& r : session->regions)
+    for (auto& r : session->regions)
         if (r.key) session->emit(r, second, finish, false);
     if (session->unknown_region || session->region_overflow)
         LL_INFOS("AttachmentDelivery") << "traffic second=" << second << " region=0"
@@ -144,6 +164,12 @@ void unknown(Word blocks)
     if (on_main_thread() && session) session->unknown_region += blocks;
 }
 
+void message(LLViewerRegion* region, Route route, Word blocks, Word bytes)
+{
+    if (auto* r = current(region))
+        r->volume.add(route, blocks, bytes, session->elapsed());
+}
+
 void full(LLViewerRegion* region, Word local, const LLUUID* id, bool compressed)
 {
     observe(region, local, id, compressed ? Route::Compressed : Route::Ordinary);
@@ -162,12 +188,35 @@ void miss(LLViewerRegion* region, Word local, Miss kind)
                              session->elapsed());
 }
 
-void sent(LLViewerRegion* region, const Word* locals, Word count, Send result)
+void selection(LLViewerRegion* region, Word selected, Word added)
+{
+    if (auto* r = current(region))
+    {
+        r->counts.target_selected += selected;
+        r->counts.target_added += added;
+    }
+}
+
+void sent(LLViewerRegion* region, const Word* locals, Word count, Send result, Word targeted)
 {
     if (auto* r = current(region))
     {
         const Word ms = session->elapsed();
-        for (Word i = 0; i < count; ++i) session->ledger.request(r->counts, locals[i], result, ms);
+        for (Word i = 0; i < count; ++i)
+            session->ledger.request(r->counts, locals[i], result, ms, i >= count - targeted);
+    }
+}
+
+// Count invocations of the existing capability helpers. Submission cannot
+// establish server receipt, and HTTP-internal retries are not new invocations.
+void interest(LLViewerRegion* region, Interest mode, bool submitted)
+{
+    if (auto* r = current(region))
+    {
+        if (mode == Interest::Surround) ++r->interest_360;
+        else if (mode == Interest::Default) ++r->interest_default;
+        else ++r->interest_reset;
+        if (!submitted) ++r->interest_refused;
     }
 }
 

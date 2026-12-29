@@ -63,9 +63,10 @@ Detail::Bridges sample(LLVOAvatar& avatar)
 }
 }
 
-void start()
+void start(std::chrono::steady_clock::time_point epoch)
 {
     table = std::make_unique<Detail::Table>();
+    table->epoch = epoch;
 }
 
 void stop()
@@ -112,7 +113,10 @@ void submitted(const LLVOAvatar* avatar)
         return;
     }
     if (!worldView()) return;
-    if (auto* slot = table->find(avatar)) slot->value.direct.mark(gFrameCount);
+    if (auto* slot = table->find(avatar))
+    {
+        if (slot->value.direct.mark(gFrameCount)) table->firstRig(slot->value);
+    }
 }
 
 void skipped(const LLVOAvatar* avatar, Skip why)
@@ -135,9 +139,19 @@ void billboard(const LLVOAvatar* avatar, unsigned vertices)
     if (!sampling || image_owner || !worldView()) return;
     if (auto* slot = table->find(avatar))
     {
-        if (vertices) slot->value.display(gFrameCount);
+        if (vertices)
+        {
+            slot->value.display(gFrameCount);
+            table->firstRig(slot->value);
+        }
         else slot->value.skip(gFrameCount, Skip::IncompleteImage);
     }
+}
+
+unsigned firstRigMs(const LLVOAvatar& avatar)
+{
+    const auto* slot = table ? table->find(&avatar) : nullptr;
+    return slot ? slot->value.first_rig_ms : UINT32_MAX;
 }
 
 void append(std::ostream& out, LLVOAvatar& avatar)

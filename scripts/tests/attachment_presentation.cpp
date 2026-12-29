@@ -59,6 +59,23 @@ int main()
     assert(e.gap(10, true) == Gap::Unknown);
 
     auto table = std::make_unique<Table>();
+    Evidence first;
+    table->epoch -= std::chrono::seconds(2);
+    first.madeImage(25, true);
+    table->firstRig(first);
+    assert(first.first_rig_ms == UINT32_MAX);
+    first.display(26);
+    table->firstRig(first);
+    const auto first_ms = first.first_rig_ms;
+    assert(first_ms >= 2000 && first_ms != UINT32_MAX);
+    table->epoch -= std::chrono::seconds(1);
+    first.direct.mark(27);
+    table->firstRig(first);
+    assert(first.first_rig_ms == first_ms);
+    Evidence direct;
+    direct.direct.mark(28);
+    table->firstRig(direct);
+    assert(direct.first_rig_ms >= 3000 && direct.first_rig_ms != UINT32_MAX);
     // Consecutive addresses in a 16-byte bucket exercise collision and removal.
     alignas(16) unsigned char people[4096]{};
     for (unsigned i = 0; i < 16; ++i) table->arrive(&people[i]);

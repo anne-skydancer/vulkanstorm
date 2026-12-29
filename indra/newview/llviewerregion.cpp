@@ -3367,6 +3367,7 @@ void LLViewerRegion::requestCacheMisses()
     // Join the existing reliable request before packet construction. A CRC
     // miss, forced update or ordinary miss for this slot already requests it.
     const auto roots = LLAttachmentDelivery::takeRequests(*this);
+    auto existing = mCacheMissList.size();
     for (U32 i = 0; i < roots.count; ++i)
     {
         const auto local = roots.ids[i];
@@ -3374,6 +3375,8 @@ void LLViewerRegion::requestCacheMisses()
                          [local](const auto& item) { return item.mID == local; }))
             addCacheMissFull(local);
     }
+    if (roots.count)
+        LLAttachmentTraffic::selection(this, roots.count, static_cast<U32>(mCacheMissList.size() - existing));
 
     if (!mCacheMissList.size())
     {
@@ -3392,8 +3395,13 @@ void LLViewerRegion::requestCacheMisses()
         sendReliableMessage();
         if (msg->mPacketsOut != packets)
             LLAttachmentDelivery::requested(this, requested, static_cast<U32>(blocks));
+        // Only IDs appended above cost an extra block. Keep their attribution
+        // across the 255-block boundary without marking or reordering the list.
+        const auto preceding = std::min(existing, static_cast<std::size_t>(blocks));
+        existing -= preceding;
         LLAttachmentTraffic::sent(this, requested, static_cast<U32>(blocks),
-            LLAttachmentTraffic::dispatchResult(msg->mPacketsOut != packets, msg->mSendPacketFailureCount != failures));
+            LLAttachmentTraffic::dispatchResult(msg->mPacketsOut != packets, msg->mSendPacketFailureCount != failures),
+            static_cast<U32>(blocks) - static_cast<U32>(preceding));
     };
 
     //send requests for all cache-missed objects
@@ -4136,11 +4144,14 @@ void LLViewerRegion::setInterestListMode(const std::string &new_mode)
 
         LLSD body;
         body["mode"] = mInterestListMode;
-        if (requestPostCapability("InterestList", body,
-                                  [](const LLSD &response) {
-                                      LL_DEBUGS("360Capture") << "InterestList capability responded: \n"
-                                          << ll_pretty_print_sd(response) << LL_ENDL;
-                                  }))
+        const bool submitted = requestPostCapability("InterestList", body,
+            [](const LLSD &response) {
+                LL_DEBUGS("360Capture") << "InterestList capability responded: \n"
+                    << ll_pretty_print_sd(response) << LL_ENDL;
+            });
+        LLAttachmentTraffic::interest(this, mInterestListMode == IL_MODE_360 ?
+            LLAttachmentTraffic::Interest::Surround : LLAttachmentTraffic::Interest::Default, submitted);
+        if (submitted)
         {
             LL_DEBUGS("360Capture") << "Region " << getRegionID()
                                     << " Successfully posted an InterestList capability request with payload: \n"
@@ -4163,9 +4174,11 @@ void LLViewerRegion::setInterestListMode(const std::string &new_mode)
 
 void LLViewerRegion::resetInterestList()
 {
-    if (requestDelCapability("InterestList", [](const LLSD &response) {
-                            LL_DEBUGS("360Capture") << "InterestList capability DEL responded: \n" << ll_pretty_print_sd(response) << LL_ENDL;
-                        }))
+    const bool submitted = requestDelCapability("InterestList", [](const LLSD &response) {
+        LL_DEBUGS("360Capture") << "InterestList capability DEL responded: \n" << ll_pretty_print_sd(response) << LL_ENDL;
+    });
+    LLAttachmentTraffic::interest(this, LLAttachmentTraffic::Interest::Reset, submitted);
+    if (submitted)
     {
         LL_DEBUGS("360Capture") << "Region " << getRegionID() << " Successfully reset InterestList capability" << LL_ENDL;
     }

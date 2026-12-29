@@ -26,6 +26,7 @@
 
 #include "llviewerprecompiledheaders.h"
 #include "llviewerthrottle.h"
+#include "llattachmenttiming.h"
 
 #include "llviewercontrol.h"
 #include "message.h"
@@ -333,6 +334,15 @@ void LLViewerThrottle::updateDynamicThrottle()
     mUpdateTimer.reset();
 
     LLUnit<F32, LLUnits::Percent> mean_packets_lost = LLViewerStats::instance().getRecording().getMean(LLStatViewer::PACKETS_LOST_PERCENT);
+    // Observe the actual branch taken, including early exits at either
+    // limit. Read the resulting group without recalculating the throttle.
+    using Decision = LLAttachmentTiming::Decision;
+    const auto observe = [this, mean_packets_lost](Decision decision)
+    {
+        if (auto* timing = LLAttachmentDelivery::timingWindow())
+            timing->throttle(decision, mean_packets_lost.value(), mBufferLoadRate,
+                             mCurrent.getTotal(), mCurrent.mThrottles[TC_TASK]);
+    };
     if (
         mean_packets_lost > TIGHTEN_THROTTLE_THRESHOLD // already losing packets
         || mBufferLoadRate >= HIGH_BUFFER_LOAD_TRESHOLD // let viewer sort through the backlog before it starts dropping packets
@@ -340,6 +350,7 @@ void LLViewerThrottle::updateDynamicThrottle()
     {
         if (mThrottleFrac <= MIN_FRACTIONAL || mCurrentBandwidth / 1024.0f <= MIN_BANDWIDTH)
         {
+            observe(Decision::AtFloor);
             return;
         }
         mThrottleFrac -= STEP_FRACTIONAL;
@@ -348,12 +359,14 @@ void LLViewerThrottle::updateDynamicThrottle()
         mCurrent = getThrottleGroup(mCurrentBandwidth / 1024.0f);
         mCurrent.sendToSim();
         LL_INFOS() << "Tightening network throttle to " << mCurrentBandwidth << LL_ENDL;
+        observe(Decision::Tighten);
     }
     else if (mean_packets_lost <= EASE_THROTTLE_THRESHOLD
              && mBufferLoadRate < LOW_BUFFER_LOAD_TRESHOLD)
     {
         if (mThrottleFrac >= MAX_FRACTIONAL || mCurrentBandwidth / 1024.0f >= MAX_BANDWIDTH)
         {
+            observe(Decision::AtCeiling);
             return;
         }
         mThrottleFrac += STEP_FRACTIONAL;
@@ -362,7 +375,9 @@ void LLViewerThrottle::updateDynamicThrottle()
         mCurrent = getThrottleGroup(mCurrentBandwidth/1024.0f);
         mCurrent.sendToSim();
         LL_INFOS() << "Easing network throttle to " << mCurrentBandwidth << LL_ENDL;
+        observe(Decision::Ease);
     }
+    else observe(Decision::Hold);
 
     // Now that we've used mBufferLoadRate we reset it to zero because otherwise it only
     // increases (see clamping behavior in setBufferLoadRate()).

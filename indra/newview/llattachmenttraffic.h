@@ -16,6 +16,7 @@ using Word = std::uint32_t;
 enum class Route { Ordinary, Compressed, Cached };
 enum class Miss { Missing, CRC, Forced };
 enum class Send { Sent, Refused, Failed };
+enum class Interest { Default, Surround, Reset };
 
 // Both instrumented messages are UDP templates. The region and agent send
 // wrappers return void. Count the synchronous UDP attempt and socket result,
@@ -30,12 +31,52 @@ void report(Word second, bool finish);
 Word regionAlias(LLViewerRegion* region);
 void leave(LLViewerRegion* region);
 void unknown(Word blocks);
+void message(LLViewerRegion* region, Route route, Word blocks, Word bytes);
 void full(LLViewerRegion* region, Word local, const LLUUID* id, bool compressed);
 void cached(LLViewerRegion* region, Word local, const LLUUID* id);
 void miss(LLViewerRegion* region, Word local, Miss kind);
-void sent(LLViewerRegion* region, const Word* locals, Word count, Send result);
+void selection(LLViewerRegion* region, Word selected, Word added);
+void sent(LLViewerRegion* region, const Word* locals, Word count, Send result, Word targeted);
+void interest(LLViewerRegion* region, Interest mode, bool submitted);
 void kill(LLViewerRegion* region, Word local);
 void camera(LLViewerRegion* region, float far_distance, float movement, Send result);
+
+// Measure once per object message, before decode can skip any of its
+// blocks. A cached notice is included even if its identity cannot be read.
+// The peaks describe fixed 100 ms bins of viewer dispatch time, split at
+// report boundaries. These are not arrival times at the network adapter.
+struct Volume
+{
+    struct Stream
+    {
+        std::uint64_t messages = 0, blocks = 0, bytes = 0;
+    };
+    Stream ordinary, compressed, cached;
+    Word bin = 0, bin_bytes = 0, bin_blocks = 0;
+    Word peak_bytes = 0, peak_blocks = 0;
+
+    void add(Route route, Word blocks, Word bytes, Word ms)
+    {
+        auto& stream = route == Route::Cached ? cached : route == Route::Compressed ? compressed : ordinary;
+        ++stream.messages;
+        stream.blocks += blocks;
+        stream.bytes += bytes;
+        if (ms / 100u != bin)
+        {
+            bin = ms / 100u;
+            bin_bytes = bin_blocks = 0;
+        }
+        bin_bytes += bytes;
+        bin_blocks += blocks;
+        peak_bytes = std::max(peak_bytes, bin_bytes);
+        peak_blocks = std::max(peak_blocks, bin_blocks);
+    }
+
+    void nextWindow()
+    {
+        peak_bytes = peak_blocks = bin_bytes = bin_blocks = 0;
+    }
+};
 
 // One viewer-thread observer. Match only within a region lifetime. An update
 // following a request is a candidate reply, never proof the request caused it.
@@ -53,19 +94,27 @@ struct Totals
     Word stale = 0, reused = 0, overflow = 0, invalid_local = 0;
     Word max_queue_ms = 0, max_reply_ms = 0;
     std::uint64_t reply_ms = 0;
+    // Chosen IDs already present in the ordinary queue add no traffic.
+    // Added IDs are a subset of forced. Match follow-ups to the first
+    // outstanding successful dispatch only, even when requests overlap.
+    Word target_selected = 0, target_added = 0;
+    Word target_attempts = 0, target_sent = 0, target_refused = 0, target_failed = 0;
+    Word target_started = 0, target_replies = 0, target_killed = 0, target_ambiguous = 0;
+    std::uint64_t target_reply_ms = 0;
 };
 
 struct Pending
 {
     Word unsent = 0, unanswered = 0;
     Word oldest_unsent_ms = 0, oldest_unanswered_ms = 0;
+    Word target_unanswered = 0, oldest_target_ms = 0;
 };
 
 template<std::size_t Capacity>
 class Ledger
 {
     static_assert(Capacity && (Capacity & (Capacity - 1)) == 0);
-    enum class Phase : std::uint8_t { Idle, Queued, Sent };
+    enum class Phase : std::uint8_t { Idle, Queued, Sent, TargetSent };
     struct Slot
     {
         Word alias = 0, local = 0, packet = 0;
@@ -141,16 +190,24 @@ public:
         s->opened_ms = ms;
     }
 
-    void request(Totals& t, Word local, Send result, Word ms)
+    void request(Totals& t, Word local, Send result, Word ms, bool targeted = false)
     {
+        if (targeted)
+        {
+            ++t.target_attempts;
+            if (result == Send::Sent) ++t.target_sent;
+            else if (result == Send::Refused) ++t.target_refused;
+            else ++t.target_failed;
+        }
         ++t.attempts;
         if (result == Send::Refused) { ++t.refused; return; }
         if (result == Send::Failed) { ++t.failed; return; }
         ++t.sent;
         Slot* s = find(t, local);
         if (!s || s->phase == Phase::Idle) { ++t.unmatched; return; }
-        if (s->phase == Phase::Sent) return;
-        s->phase = Phase::Sent;
+        if (s->phase != Phase::Queued) return;
+        if (targeted) ++t.target_started;
+        s->phase = targeted ? Phase::TargetSent : Phase::Sent;
         s->sent_ms = ms;
         ++t.requested;
         t.max_queue_ms = std::max(t.max_queue_ms, ms - s->opened_ms);
@@ -174,6 +231,7 @@ public:
             // Another occupant might be the new object requested by a CRC
             // miss. There is no transaction ID to prove which lifetime answered.
             if (s->phase != Phase::Idle) ++t.ambiguous;
+            if (s->phase == Phase::TargetSent) ++t.target_ambiguous;
             s->phase = Phase::Idle;
             s->identified = s->seen_full = false;
         }
@@ -193,11 +251,16 @@ public:
             ++(compressed ? t.new_compressed : t.new_ordinary);
             s->seen_full = true;
         }
-        if (s->phase == Phase::Sent)
+        if (s->phase == Phase::Sent || s->phase == Phase::TargetSent)
         {
             ++t.replies;
             if (compressed) ++t.compressed_replies;
             const Word delay = ms - s->sent_ms;
+            if (s->phase == Phase::TargetSent)
+            {
+                ++t.target_replies;
+                t.target_reply_ms += delay;
+            }
             t.reply_ms += delay;
             t.max_reply_ms = std::max(t.max_reply_ms, delay);
         }
@@ -210,6 +273,7 @@ public:
         Slot* s = find(t, local);
         if (!s || !advance(t, *s, packet)) return;
         if (s->phase != Phase::Idle) ++t.killed;
+        if (s->phase == Phase::TargetSent) ++t.target_killed;
         s->phase = Phase::Idle;
         s->identified = s->seen_full = false;
     }
@@ -221,10 +285,15 @@ public:
         for (auto& s : slots)
         {
             if (s.alias != t.alias) continue;
-            if (s.phase == Phase::Sent)
+            if (s.phase == Phase::Sent || s.phase == Phase::TargetSent)
             {
                 ++p.unanswered;
                 p.oldest_unanswered_ms = std::max(p.oldest_unanswered_ms, ms - s.sent_ms);
+                if (s.phase == Phase::TargetSent)
+                {
+                    ++p.target_unanswered;
+                    p.oldest_target_ms = std::max(p.oldest_target_ms, ms - s.sent_ms);
+                }
             }
             else if (s.phase == Phase::Queued)
             {

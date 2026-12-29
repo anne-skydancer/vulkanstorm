@@ -473,6 +473,15 @@ LLViewerObject* LLViewerObjectList::processObjectUpdateFromCache(LLVOCacheEntry*
     return objectp;
 }
 
+// Match gObjectData's accounting at dispatch. getReceiveBytes() actually
+// returns bits, and message compression is independent of the update type.
+static U32 objectMessageBytes(LLMessageSystem* msg)
+{
+    const S32 compressed = msg->getReceiveCompressedSize();
+    const S32 bytes = compressed ? compressed : msg->getReceiveSize();
+    return bytes > 0 ? static_cast<U32>(bytes) : 0u;
+}
+
 void LLViewerObjectList::processObjectUpdate(LLMessageSystem *mesgsys,
                                              void **user_data,
                                              const EObjectUpdateType update_type,
@@ -540,6 +549,12 @@ void LLViewerObjectList::processObjectUpdate(LLMessageSystem *mesgsys,
         LLAttachmentTraffic::unknown(num_objects);
         LL_WARNS() << "Object update from unknown region! " << region_handle << LL_ENDL;
         return;
+    }
+
+    if (update_type == OUT_FULL || update_type == OUT_FULL_COMPRESSED)
+    {
+        LLAttachmentTraffic::message(regionp, compressed ? LLAttachmentTraffic::Route::Compressed :
+                                      LLAttachmentTraffic::Route::Ordinary, num_objects, objectMessageBytes(mesgsys));
     }
 
     U8 compressed_dpbuffer[2048];
@@ -843,6 +858,7 @@ void LLViewerObjectList::processCachedObjectUpdate(LLMessageSystem *mesgsys,
         return;
     }
 
+    LLAttachmentTraffic::message(regionp, LLAttachmentTraffic::Route::Cached, num_objects, objectMessageBytes(mesgsys));
     LLViewerStatsRecorder& recorder = LLViewerStatsRecorder::instance();
 
     for (S32 i = 0; i < num_objects; i++)

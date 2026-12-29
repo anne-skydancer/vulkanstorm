@@ -43,6 +43,7 @@
 #include "llgroupmgr.h"
 #include "llagent.h"
 #include "llattachmentdelivery.h"
+#include "llattachmenttiming.h"
 #include "llagentcamera.h"
 #include "llagentlanguage.h"
 #include "llagentui.h"
@@ -174,9 +175,11 @@
 #include <boost/regex.hpp>
 #include <boost/throw_exception.hpp>
 #include <chrono>
+#include <sstream>
 
 #if LL_WINDOWS
 #   include <share.h> // For _SH_DENYWR in processMarkerFiles
+#   include <psapi.h>
 #else
 #   include <sys/file.h> // For processMarkerFiles
 #endif
@@ -6789,9 +6792,44 @@ static LLTrace::BlockTimerStatHandle FTM_TIMEOUT_CHECK("Timeout Check");
 static LLTrace::BlockTimerStatHandle FTM_DYNAMIC_THROTTLE("Dynamic Throttle");
 static LLTrace::BlockTimerStatHandle FTM_CHECK_REGION_CIRCUIT("Check Region Circuit");
 
+void LLAttachmentTiming::Window::report(std::uint32_t second, bool finish)
+{
+    std::ostringstream line;
+    line << "timing second=" << second << " finish=" << static_cast<unsigned>(finish);
+    write(line);
+    // Sample only at report time. Refreshing LLMemory would also reset
+    // the viewer's memory check timer and affect its budget decisions.
+#if LL_WINDOWS
+    PROCESS_MEMORY_COUNTERS_EX process{};
+    process.cb = sizeof(process);
+    if (GetProcessMemoryInfo(GetCurrentProcess(), reinterpret_cast<PROCESS_MEMORY_COUNTERS*>(&process), sizeof(process)))
+        line << " rss_kib=" << process.WorkingSetSize / 1024 << " private_kib=" << process.PrivateUsage / 1024;
+    PERFORMANCE_INFORMATION system_info{};
+    system_info.cb = sizeof(system_info);
+    if (GetPerformanceInfo(&system_info, sizeof(system_info)) && system_info.PageSize &&
+        system_info.CommitLimit >= system_info.CommitTotal)
+    {
+        const auto free_pages = system_info.CommitLimit - system_info.CommitTotal;
+        line << " commit_free_kib=" << free_pages * system_info.PageSize / 1024
+             << " commit_limit_kib=" << system_info.CommitLimit * system_info.PageSize / 1024
+             << " phys_free_kib=" << system_info.PhysicalAvailable * system_info.PageSize / 1024;
+    }
+#elif LL_LINUX
+    // The viewer's Linux getCurrentRSS uses getrusage(RUSAGE_SELF).
+    line << " peak_rss_kib=" << LLMemory::getCurrentRSS() / 1024;
+#elif LL_DARWIN
+    line << " rss_kib=" << LLMemory::getCurrentRSS() / 1024;
+#endif
+    LL_INFOS("AttachmentDelivery") << line.str() << LL_ENDL;
+    *this = {};
+}
+
 void LLAppViewer::idleNetwork()
 {
     LL_PROFILE_ZONE_SCOPED_CATEGORY_NETWORK;
+    const auto service_start = std::chrono::steady_clock::now();
+    const F32 initial_budget = CheckMessagesMaxTime;
+    bool time_box_hit = false, message_cap_hit = false;
     pingMainloopTimeout("idleNetwork");
 
     gObjectList.mNumNewObjects = 0;
@@ -6815,6 +6853,7 @@ void LLAppViewer::idleNetwork()
             // Time-box processing of network packets to prevent framerate catastrophe
             if (check_message_timer.getElapsedTimeF32() >= CheckMessagesMaxTime)
             {
+                time_box_hit = true;
                 // Drain the socket buffer so we know how many messages remain to process
                 S32 num_buffered_packets = gMessageSystem->drainUdpSocket();
                 if (num_buffered_packets > total_decoded)
@@ -6839,6 +6878,7 @@ void LLAppViewer::idleNetwork()
 
             if (total_decoded > MESSAGE_MAX_PER_FRAME)
             {
+                message_cap_hit = true;
                 // MESSAGE_MAX_PER_FRAME is very high (400)
                 // We expect to run out of time before reaching here, but just in case...
                 gMessageSystem->drainUdpSocket();
@@ -6892,6 +6932,16 @@ void LLAppViewer::idleNetwork()
         }
         mAgentRegionLastID = this_region_id;
         mAgentRegionLastAlive = this_region_alive;
+    }
+    // A message handler may have disconnected the viewer. Reacquire the
+    // current session here instead of retaining a pointer during dispatch.
+    if (auto* timing = LLAttachmentDelivery::timingWindow())
+    {
+        const auto elapsed = std::chrono::steady_clock::now() - service_start;
+        timing->network.record(std::chrono::duration_cast<std::chrono::microseconds>(elapsed).count());
+        timing->time_boxes += time_box_hit;
+        timing->message_caps += message_cap_hit;
+        timing->max_budget_ms = std::max(timing->max_budget_ms, initial_budget * 1000.f);
     }
 }
 

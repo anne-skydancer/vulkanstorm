@@ -17,6 +17,71 @@ void verify(const Totals& t, const Pending& p)
 {
     assert(t.opened == t.replies + t.before_send + t.killed + t.ambiguous + p.unsent + p.unanswered);
     assert(t.attempts == t.sent + t.refused + t.failed);
+    assert(t.target_attempts == t.target_sent + t.target_refused + t.target_failed);
+    assert(t.target_started == t.target_replies + t.target_killed + t.target_ambiguous + p.target_unanswered);
+    assert(t.target_attempts <= t.attempts && t.target_sent <= t.sent && t.target_replies <= t.replies);
+    assert(p.target_unanswered <= p.unanswered && p.oldest_target_ms <= p.oldest_unanswered_ms);
+}
+
+void throughput()
+{
+    Volume v;
+    v.add(Route::Ordinary, 7, 1000, 0);
+    v.add(Route::Compressed, 9, 350, 99);
+    v.add(Route::Cached, 21, 100, 100);
+    assert(v.ordinary.messages == 1 && v.ordinary.blocks == 7 && v.ordinary.bytes == 1000);
+    assert(v.compressed.messages == 1 && v.compressed.blocks == 9 && v.compressed.bytes == 350);
+    assert(v.cached.messages == 1 && v.cached.blocks == 21 && v.cached.bytes == 100);
+    assert(v.peak_bytes == 1350 && v.peak_blocks == 21);
+    v.nextWindow();
+    assert(v.peak_bytes == 0 && v.peak_blocks == 0);
+    v.add(Route::Cached, 4, 88, 101);
+    assert(v.peak_bytes == 88 && v.peak_blocks == 4);
+    assert(v.cached.messages == 2 && v.cached.bytes == 188 && v.cached.blocks == 25);
+    // Same volume, different burst cost. Crossing 4 GiB must not wrap.
+    Volume spread, burst;
+    spread.ordinary.bytes = burst.ordinary.bytes = UINT32_MAX;
+    for (Word i = 0; i < 2048; ++i)
+    {
+        spread.add(Route::Ordinary, 8, 1200, i);
+        burst.add(Route::Ordinary, 8, 1200, i / 32);
+    }
+    assert(spread.ordinary.blocks == 16384 && spread.ordinary.blocks == burst.ordinary.blocks);
+    assert(spread.ordinary.bytes > UINT32_MAX && spread.ordinary.bytes == burst.ordinary.bytes);
+    assert(spread.peak_blocks == 800 && burst.peak_blocks == 16384);
+    assert(spread.peak_bytes == 120000 && burst.peak_bytes == 2457600);
+}
+
+void targeted()
+{
+    Ledger<32> ledger;
+    Totals t{1};
+    ledger.miss(t, 1, Miss::Forced, 0, 10);
+    ledger.request(t, 1, Send::Refused, 11, true);
+    ledger.request(t, 1, Send::Failed, 12, true);
+    assert(t.target_attempts == 2 && t.target_refused == 1 && t.target_failed == 1 && t.target_started == 0);
+    ledger.request(t, 1, Send::Sent, 13, true);
+    ledger.request(t, 1, Send::Sent, 17, false);
+    ledger.observe(t, 1, first, Route::Cached, 1, 21);
+    ledger.miss(t, 2, Miss::Missing, 1, 22);
+    ledger.request(t, 2, Send::Sent, 23, false);
+    ledger.request(t, 2, Send::Sent, 24, true);
+    auto p = ledger.inspect(t, 25);
+    assert(p.unanswered == 2 && p.target_unanswered == 1 && p.oldest_target_ms == 12);
+    assert(t.target_sent == 2 && t.target_started == 1);
+    verify(t, p);
+    ledger.observe(t, 2, second, Route::Ordinary, 2, 26);
+    assert(t.replies == 1 && !t.target_replies);
+    ledger.observe(t, 1, first, Route::Compressed, 3, 30);
+    assert(t.replies == 2 && t.target_replies == 1 && t.target_reply_ms == 17);
+    ledger.miss(t, 1, Miss::Forced, 0, 31);
+    ledger.request(t, 1, Send::Sent, 32, true);
+    ledger.observe(t, 1, second, Route::Ordinary, 4, 33);
+    ledger.miss(t, 2, Miss::Forced, 0, 34);
+    ledger.request(t, 2, Send::Sent, 35, true);
+    ledger.kill(t, 2, 5);
+    assert(t.target_ambiguous == 1 && t.target_killed == 1 && t.target_replies == 1);
+    verify(t, ledger.inspect(t, 36));
 }
 
 void requests()
@@ -123,6 +188,8 @@ void cost()
 
 int main()
 {
+    throughput();
+    targeted();
     requests();
     lifetime();
     saturation();

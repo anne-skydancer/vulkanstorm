@@ -3,6 +3,7 @@
 
 #include "llattachmentpresentation.h"
 #include <array>
+#include <chrono>
 #include <cstdint>
 
 namespace LLAttachmentPresentation
@@ -49,6 +50,9 @@ enum class Gap : unsigned { None, NoView, Loading, NoRoots, NoBridge, Disabled, 
 struct Evidence
 {
     Stamp direct, image, billboard, skipped;
+    // First rigged world submission for this avatar registration. A rig
+    // in an impostor counts only when the billboard itself was displayed.
+    Frame first_rig_ms = UINT32_MAX;
     Frame fresh = 0;
     Frame retained = 0;
     Frame with_rig = 0;
@@ -113,10 +117,19 @@ struct Evidence
 // allocation, eviction or dereference of an identity from a render callback.
 struct Table
 {
+    using Clock = std::chrono::steady_clock;
+    Clock::time_point epoch = Clock::now();
     struct Slot { const void* key = nullptr; Evidence value; };
     std::array<Slot, 2048> slots{};
     Stamp views;
     bool active = true;
+
+    void firstRig(Evidence& e)
+    {
+        if (e.first_rig_ms == UINT32_MAX && (e.direct.count || e.with_rig))
+            e.first_rig_ms = static_cast<Frame>(
+                std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now() - epoch).count());
+    }
 
     Slot* find(const void* key, bool insert = false)
     {

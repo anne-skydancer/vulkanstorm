@@ -3,7 +3,9 @@
 
 #include "llattachmentdelivery.h"
 #include "llagent.h"
+#include "llattachmentintake.h"
 #include "llattachmentpresentation.h"
+#include "llattachmenttiming.h"
 #include "llattachmenttraffic.h"
 #include "lldatapacker.h"
 #include "lldrawable.h"
@@ -221,6 +223,8 @@ struct Root
     U32 alias = 0;
     Stage stage = Stage::Count;
     U8 routes = 0;
+    bool associated = false;
+    U32 children = 0;
 };
 
 struct Wearer
@@ -236,6 +240,9 @@ struct Wearer
     bool loginVisit = false, positioned = false;
     U32 firstPairMs = U32_MAX;
     bool timingUncertain = false;
+    U32 registeredMs = 0, firstRigMs = U32_MAX;
+    U32 firstMatchMs = U32_MAX, firstChildMs = U32_MAX, completeMs = U32_MAX;
+    U32 pairMs = U32_MAX;
 };
 
 struct Transition
@@ -295,7 +302,12 @@ struct Session
     using Clock = StartupClock;
     LoginView login;
     Clock::time_point startup{}, previousTick{}, displayStart{};
-    bool started = false, measuring = false;
+    bool started = false, measuring = false, profiling = false;
+    LLAttachmentTiming::Window timing;
+    // The existing tracker has already validated each selected pair. These
+    // counts describe that moment, before merging with ordinary cache misses.
+    U32 selectedLive = 0, selectedCached = 0, selectedWaiting = 0;
+    U32 selectedNoParent = 0, selectedNoDrawable = 0;
     U32 second = 0, frames = 0, displays = 0;
     U64 maxTickUs = 0, maxDisplayUs = 0, displayUs = 0;
 
@@ -304,10 +316,20 @@ struct Session
         if (!started) return;
         using namespace std::chrono;
         const auto elapsed = static_cast<U32>(duration_cast<seconds>(now - startup).count());
-        if (!finish && elapsed < second + (measuring ? 1u : 10u)) return;
+        if (!finish && elapsed < second + (profiling ? 1u : 10u)) return;
         second = elapsed;
         if (gMessageSystem) gMessageSystem->reportAttachmentIntake(second, finish);
         LLAttachmentTraffic::report(second, finish);
+        if (profiling)
+        {
+            timing.report(second, finish);
+            if (selectedLive || selectedCached)
+                LL_INFOS("AttachmentDelivery") << "selection second=" << second
+                    << " live=" << selectedLive << " cached_only=" << selectedCached
+                    << " waiting=" << selectedWaiting << " no_parent=" << selectedNoParent
+                    << " no_drawable=" << selectedNoDrawable << LL_ENDL;
+            selectedLive = selectedCached = selectedWaiting = selectedNoParent = selectedNoDrawable = 0;
+        }
         LL_INFOS("AttachmentDelivery") << "window second=" << second
             << " elapsed_ms=" << duration_cast<milliseconds>(now - startup).count()
             << " finish=" << static_cast<U32>(finish) << " ticks=" << frames
@@ -315,10 +337,12 @@ struct Session
             << " display_us=" << displayUs << " max_display_us=" << maxDisplayUs << LL_ENDL;
         frames = displays = 0;
         maxTickUs = maxDisplayUs = displayUs = 0;
-        if (measuring && (finish || second >= 90))
+        // Preserve the original login-only spatial sample separately.
+        if (finish || second >= 90) measuring = false;
+        if (profiling && (finish || second >= LLAttachmentIntake::ProfileSeconds))
         {
             LLAttachmentPresentation::stop();
-            measuring = false;
+            profiling = false;
         }
     }
 
@@ -601,6 +625,13 @@ struct Session
         const bool due = started && sample > person.lastSample;
         const bool audit = due || (reason && std::string_view(reason) != "appearance");
         U32 matched = 0, parts = 0;
+        U32 gained = 0, lost = 0, childrenAdded = 0, childrenLost = 0;
+        const bool current = profiling && person.outfitRegion && person.outfitRegion == av.getRegion();
+        const U32 observedMs = current ? startupMs(startup) : U32_MAX;
+        const bool needPair = current && person.pairMs == U32_MAX;
+        const U32 rigMs = profiling ? LLAttachmentPresentation::firstRigMs(av) : U32_MAX;
+        const bool firstDraw = rigMs != U32_MAX && person.firstRigMs == U32_MAX;
+        if (firstDraw) person.firstRigMs = rigMs;
         U32 ordinary = 0, compressed = 0, cached = 0, otherParent = 0;
         counts[static_cast<size_t>(Stage::Provisional)] = static_cast<U32>(person.outfit.unnamed.size());
         for (const auto& [id, point] : person.outfit.tasks)
@@ -613,7 +644,30 @@ struct Session
             compressed += (routes & 2u) != 0;
             cached += (routes & 4u) != 0;
             if (routes && seen->parent && seen->parent != av.getLocalID()) ++otherParent;
+            const U32 before = matched, priorParts = parts;
             const Stage stage = inspect(av, id, point, seen, matched, parts);
+            if (current)
+            {
+                const bool associated = matched != before;
+                const U32 children = associated ? parts - priorParts - 1 : 0;
+                gained += associated && !root.associated;
+                lost += !associated && root.associated;
+                if (children > root.children) childrenAdded += children - root.children;
+                else childrenLost += root.children - children;
+                root.associated = associated;
+                root.children = children;
+                // A region alias may survive a teleport. Old or ambiguous
+                // evidence cannot establish a fresh pair in this visit.
+                if (needPair && point && routes)
+                {
+                    const auto* entry = history.locate(person.outfitRegion, id);
+                    if (entry->region == person.outfitRegion && entry->id == id &&
+                        entry->local == seen->local && !entry->changedLocal &&
+                        !history.lost[std::hash<LLUUID>{}(id) % History::CAPACITY] &&
+                        entry->firstPairMs >= person.registeredMs && entry->firstPairMs <= observedMs)
+                        person.pairMs = std::min(person.pairMs, entry->firstPairMs);
+                }
+            }
             ++counts[static_cast<size_t>(stage)];
             if (audit && (stage == Stage::Unobserved || stage == Stage::Received || stage == Stage::Filtered))
             {
@@ -629,7 +683,15 @@ struct Session
             }
         }
         person.next = now + 2.0;
-        if (!reason && !due && counts == person.counts) return;
+        if (current)
+        {
+            if (matched && person.firstMatchMs == U32_MAX) person.firstMatchMs = observedMs;
+            if (parts > matched && person.firstChildMs == U32_MAX) person.firstChildMs = observedMs;
+            if (matched && matched == static_cast<U32>(person.outfit.size()) && person.completeMs == U32_MAX)
+                person.completeMs = observedMs;
+        }
+        if (!reason && !due && counts == person.counts && !firstDraw && !(needPair && person.pairMs != U32_MAX) &&
+            !gained && !lost && !childrenAdded && !childrenLost) return;
         person.lastSample = sample;
         person.counts = counts;
         std::ostringstream line;
@@ -663,6 +725,21 @@ struct Session
                 }
             }
             LLAttachmentPresentation::append(line, av);
+            if (profiling)
+            {
+                line << " observed_ms=" << (current ? observedMs : startupMs(startup))
+                     << " registered_ms=" << person.registeredMs;
+                if (person.firstRigMs != U32_MAX) line << " first_rig_ms=" << person.firstRigMs;
+                if (current)
+                {
+                    line << " gained=" << gained << " lost=" << lost
+                         << " children_added=" << childrenAdded << " children_lost=" << childrenLost;
+                    if (person.pairMs != U32_MAX) line << " visit_pair_ms=" << person.pairMs;
+                    if (person.firstMatchMs != U32_MAX) line << " first_match_ms=" << person.firstMatchMs;
+                    if (person.firstChildMs != U32_MAX) line << " first_child_ms=" << person.firstChildMs;
+                    if (person.completeMs != U32_MAX) line << " complete_ms=" << person.completeMs;
+                }
+            }
             spatial(line, av, person, camera, due, reason);
         }
         LL_INFOS("AttachmentDelivery") << line.str() << LL_ENDL;
@@ -799,6 +876,17 @@ Requests takeRequests(LLViewerRegion& region)
         for (; it != end; ++it)
         {
             if (!needsDelivery(region, *obj, it->second)) continue;
+            if (session->profiling)
+            {
+                session->selectedWaiting += obj->waiting;
+                if (auto* live = gObjectList.findObject(id))
+                {
+                    ++session->selectedLive;
+                    session->selectedNoParent += !live->getParent();
+                    session->selectedNoDrawable += live->mDrawable.isNull();
+                }
+                else ++session->selectedCached;
+            }
             out.ids[out.count++] = obj->local;
             ++session->addressed;
             break;
@@ -921,14 +1009,19 @@ void start()
     session = std::make_unique<Session>();
 }
 
+LLAttachmentTiming::Window* timingWindow()
+{
+    return session && session->profiling ? &session->timing : nullptr;
+}
+
 void beginStartup()
 {
     if (!session || session->started || !gMessageSystem) return;
-    session->started = session->measuring = true;
+    session->started = session->measuring = session->profiling = true;
     session->startup = session->previousTick = Session::Clock::now();
     gMessageSystem->startAttachmentIntake();
     LLAttachmentTraffic::start();
-    LLAttachmentPresentation::start();
+    LLAttachmentPresentation::start(session->startup);
 }
 
 void cameraSent(LLViewerRegion* region, const LLVector3& origin, const LLVector3& direction)
@@ -950,16 +1043,17 @@ void cameraSent(LLViewerRegion* region, const LLVector3& origin, const LLVector3
 
 void beginDisplay()
 {
-    if (session && session->measuring) session->displayStart = Session::Clock::now();
+    if (session && session->profiling) session->displayStart = Session::Clock::now();
 }
 
 void endDisplay()
 {
-    if (!session || !session->measuring) return;
+    if (!session || !session->profiling) return;
     const auto elapsed = Session::Clock::now() - session->displayStart;
     const U64 us = std::chrono::duration_cast<std::chrono::microseconds>(elapsed).count();
     session->maxDisplayUs = std::max(session->maxDisplayUs, us);
     session->displayUs += us;
+    session->timing.display.record(us);
     ++session->displays;
 }
 
@@ -977,6 +1071,7 @@ void arrive(LLVOAvatar& avatar)
         person = Wearer{};
     }
     person.entered = LLFrameTimer::getElapsedSeconds();
+    if (session->profiling) person.registeredMs = startupMs(session->startup);
     person.loginVisit = session->measuring;
     person.alias = ++session->entered;
     person.instance = &avatar;
@@ -1000,6 +1095,7 @@ void appearance(LLVOAvatar& avatar, Outfit&& outfit)
     person->outfitRegion = avatar.getRegion();
     ++person->revision;
     person->firstPairMs = U32_MAX;
+    person->pairMs = person->firstMatchMs = person->firstChildMs = person->completeMs = U32_MAX;
     person->timingUncertain = false;
     person->announced = session->history.serial;
     person->outfit = std::move(outfit);
@@ -1045,6 +1141,7 @@ void crossing(LLVOAvatar& avatar)
     if (auto* person = lookup(avatar))
     {
         person->loginVisit = false;
+        if (session->profiling) person->registeredMs = startupMs(session->startup);
         if (!person->outfitRegion) return;
         // The same C++ avatar can visit the same region twice. Only an
         // accepted appearance in the new visit can authorize requests.
@@ -1147,6 +1244,7 @@ void tick()
         const U64 us = std::chrono::duration_cast<std::chrono::microseconds>(at - session->previousTick).count();
         session->previousTick = at;
         session->maxTickUs = std::max(session->maxTickUs, us);
+        if (session->profiling) session->timing.loop.record(us);
         ++session->frames;
         session->report(at, false);
     }

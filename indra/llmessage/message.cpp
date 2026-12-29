@@ -144,7 +144,7 @@ void LLMessageSystem::reportAttachmentIntake(U32 second, bool finish)
     if (!a) return;
     const U32 now = queueTime(*a);
     // Flow and loss counters are cumulative. Poll and dwell maxima are for
-    // the reporting interval only and stop at the end of startup.
+    // the reporting interval only and stop at the end of profiling.
     LL_INFOS("AttachmentDelivery") << "intake second=" << second << " finish=" << int(finish)
         << " kind=socket fine=" << int(a->fine)
         << " polls=" << a->polls << " over100ms=" << a->slowPolls << " over1s=" << a->stalledPolls
@@ -173,7 +173,7 @@ void LLMessageSystem::reportAttachmentIntake(U32 second, bool finish)
             << " exceptions=" << f.exceptions << " no_handler=" << f.noHandler << LL_ENDL;
     }
     a->maxPollUs = a->maxQueueUs = 0;
-    if (second >= 90) a->fine = false;
+    if (second >= LLAttachmentIntake::ProfileSeconds) a->fine = false;
     if (finish)
     {
         intakeOwner = nullptr;

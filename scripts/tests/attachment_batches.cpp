@@ -120,6 +120,8 @@ struct Fixture
     LLViewerRegion region;
     LLAttachmentDelivery::Requests candidates;
     U32 takes = 0;
+    U32 selected = 0, added = 0;
+    std::vector<U32> targeted;
     std::vector<U32> forced;
     std::vector<U32> pairs;
     std::vector<Send> outcomes;
@@ -176,10 +178,18 @@ void miss(LLViewerRegion* region, U32 id, Miss kind)
     assert(region == &fixture.region && kind == Miss::Forced);
     fixture.forced.push_back(id);
 }
-void sent(LLViewerRegion* region, const U32* ids, U32 count, Send result)
+void selection(LLViewerRegion* region, U32 selected, U32 added)
+{
+    assert(region == &fixture.region && selected && !fixture.selected && added <= selected);
+    fixture.selected = selected;
+    fixture.added = added;
+}
+void sent(LLViewerRegion* region, const U32* ids, U32 count, Send result, U32 targeted)
 {
     assert(fixture.emitted == fixture.recorded + 1);
     check_batch(region, ids, count);
+    assert(targeted <= count);
+    fixture.targeted.insert(fixture.targeted.end(), ids + (count - targeted), ids + count);
     assert(result == fixture.outcomes.at(fixture.recorded));
     ++fixture.recorded;
 }
@@ -251,10 +261,16 @@ void run(const Blocks& expected, std::vector<Send> outcomes, const std::vector<U
 {
     auto& region = fixture.region;
     fixture.outcomes = std::move(outcomes);
+    const auto selected = fixture.candidates.count;
+    const auto original = region.mCacheMissList.size();
     region.requestCacheMisses();
     assert(fixture.takes == 1 && fixture.candidates.count == 0);
     assert(region.mCacheMissList.empty() && region.mCacheDirty == !expected.empty());
     assert(region.mRegionCacheMissCount == expected.size() && fixture.forced == forced);
+    assert(fixture.selected == selected && fixture.added == expected.size() - original);
+    assert(fixture.targeted.size() == fixture.added);
+    for (std::size_t n = 0; n < fixture.added; ++n)
+        assert(fixture.targeted[n] == expected[original + n].first);
     const auto& events = LLViewerStatsRecorder::instance().events;
     if (expected.empty()) assert(events.empty());
     else assert(events.size() == 1 && events[0] == static_cast<S32>(expected.size()));
