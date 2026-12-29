@@ -415,7 +415,7 @@ public:
     void addCacheMissFull(const U32 local_id);
     //update object cache if the object receives a full-update or terse update
     LLViewerObject* updateCacheEntry(U32 local_id, LLViewerObject* objectp);
-    void findOrphans(U32 parent_id);
+    void findOrphans(const LLViewerObject& parent);
     void clearCachedVisibleObjects();
     void dumpCache();
     void clearVOCacheFromMemory();

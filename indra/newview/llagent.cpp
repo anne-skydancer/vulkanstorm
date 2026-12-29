@@ -1272,7 +1272,7 @@ void LLAgent::setRegion(LLViewerRegion *regionp)
     mRegionp = regionp;
     if (previous != regionp)
     {
-        LLAttachmentDelivery::restartInterestClock();
+        LLAttachmentDelivery::changeRegion();
         if (previous) previous->updateInterestListMode();
         regionp->updateInterestListMode();
     }
