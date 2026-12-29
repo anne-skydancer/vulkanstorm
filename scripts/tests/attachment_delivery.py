@@ -23,6 +23,18 @@ def main():
                 print(f'#line 1 "{path.as_posix()}"', file=inc)
                 for line in path.read_text(encoding='utf-8-sig').splitlines():
                     print('' if line.startswith(('#include "', '#pragma once')) else line, file=inc)
+        # Exercise the actual early decoder hooks as well as the tracker.
+        listing = (VIEWER / 'llviewerobjectlist.cpp').read_text(encoding='utf-8-sig')
+
+        def extract(filename, begin, end):
+            first = listing.index(begin, listing.index('void LLViewerObjectList::processObjectUpdate('))
+            body = listing[first:listing.index(end, first)]
+            (work / filename).write_text(listing[:listing.index('*/') + 2] + '\n' + body, encoding='utf-8')
+
+        extract('compressed.inc', 'const bool got_id = compressed_dp.', 'if (pcode == 0)')
+        extract('ordinary.inc', 'mesgsys->getUUIDFast(_PREHASH_ObjectData, _PREHASH_FullID, fullid, i);',
+                'LL_DEBUGS("ObjectUpdate") << "Full Update, obj "')
+        extract('admit.inc', 'if (update_cache && !regionp->updateCacheEntry(', '// This looks like it will break')
         cc = os.environ.get('CXX') or shutil.which('cl.exe') or 'c++'
         exe = work / 'attachment_delivery.exe'
         if Path(cc).stem.lower() in ('cl', 'clang-cl'):

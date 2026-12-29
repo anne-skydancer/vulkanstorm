@@ -152,6 +152,13 @@ struct LLViewerObjectList
 namespace LLAttachmentDelivery
 {
 enum class Route { Ordinary, Compressed, Cached };
+enum class Step { LiveOrder };
+unsigned rejected = 0;
+void note(LLViewerRegion* instance, U32 local, const LLUUID& id, Step step)
+{
+    assert(instance == &region && id == local && step == Step::LiveOrder);
+    ++rejected;
+}
 unsigned receipts = 0, waits = 0, resolutions = 0, retirements = 0;
 U32 received_local = 0, received_parent = 0, received_packet = 0;
 Route received_route = Route::Cached;
@@ -265,7 +272,9 @@ int main()
     child.update(2, 22);
     const auto receipts = delivery::receipts;
     const auto resolutions = delivery::resolutions;
+    const auto before_reject = delivery::rejected;
     child.update(3, 21);
+    check(delivery::rejected == before_reject + 1, "stale full update records order rejection");
     child.update(3, 23, OUT_TERSE_IMPROVED);
     check(delivery::receipts == receipts && delivery::resolutions == resolutions && child.mLatestRecvPacketID == 23,
           "stale and terse updates skip parent evidence, terse still advances motion order");

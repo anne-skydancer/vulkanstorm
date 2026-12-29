@@ -33,8 +33,19 @@ struct LLUUID
     bool isNull() const { return value == null; }
     bool operator==(const LLUUID&) const = default;
 };
+struct LLDataPackerBinaryBuffer;
 namespace LLAttachmentDelivery
 {
+enum class Step { CacheRemoved, CacheHit, ActiveCache, ValidCache, CacheOrder, Duplicate };
+enum class Unkeyed { CrcMiss, CacheMiss };
+unsigned rejected = 0, cache_hits = 0, misses = 0;
+void packed(LLViewerRegion* region, U32 local, const LLDataPackerBinaryBuffer* dp, Step step)
+{
+    assert(region && local && dp);
+    rejected += step == Step::CacheOrder;
+    cache_hits += step == Step::CacheHit;
+}
+void unkeyed(Unkeyed) { ++misses; }
 enum class Route { Ordinary, Compressed, Cached };
 unsigned receipts = 0, retirements = 0;
 U32 last_local = 0, last_parent = 0, last_packet = 0;
@@ -50,8 +61,9 @@ void receipt(LLViewerRegion* instance, U32 local, const LLUUID& id, U32 parent, 
     last_packet = packet;
     last_route = route;
 }
-void retire(LLViewerRegion* instance, U32 local, const LLUUID& id)
+void retire(LLViewerRegion* instance, U32 local, const LLUUID& id, Step step)
 {
+    assert(step == Step::CacheRemoved);
     assert(instance && local && !id.isNull());
     ++retirements;
 }
@@ -210,7 +222,8 @@ struct LLViewerRegion
     enum eCacheUpdateResult { CACHE_UPDATE_DUPE, CACHE_UPDATE_ADDED, CACHE_UPDATE_CHANGED };
     enum { CACHE_MISS_TYPE_NONE, CACHE_MISS_TYPE_TOTAL, CACHE_MISS_TYPE_CRC };
     unsigned mRegionCacheHitCount = 0;
-    void addCacheMiss(U32, int) { assert(false); }
+    bool expecting_miss = false;
+    void addCacheMiss(U32, int) { assert(expecting_miss); }
     eCacheUpdateResult cacheFullUpdate(LLDataPackerBinaryBuffer&, U32);
     bool probeCache(U32, U32, U32, unsigned char&);
     void decodeBoundingInfo(LLVOCacheEntry*);
@@ -422,7 +435,11 @@ static void cancellation(bool probe)
     unmappedKill(&a, 3, LL_MAX_OUT_PACKET_ID - 2);
     assert(delivery::retirements == retired + 1);
     assert(!a.child.isValid() && a.parent.getNumOfChildren() == 0);
+    const auto stale_before = delivery::rejected;
+    const auto hits_before = delivery::cache_hits;
     announce(LL_MAX_OUT_PACKET_ID - 3);
+    assert(delivery::rejected == stale_before + 1);
+    assert(delivery::cache_hits == hits_before + (probe ? 1u : 0u));
     LLViewerObject* stale = nullptr;
     assert(!a.updateCacheEntry(3, stale, LLUUID{42}) && !stale);
     assert(!a.child.isValid()); // retransmission before the kill
@@ -523,6 +540,16 @@ static void protectedEntries()
 
 int main()
 {
+    {
+        Arrival a;
+        a.expecting_miss = true;
+        const auto hits = LLAttachmentDelivery::cache_hits;
+        const auto misses = LLAttachmentDelivery::misses;
+        U8 miss = 0;
+        assert(!a.probeCache(3, 200, 0, miss) && miss == LLViewerRegion::CACHE_MISS_TYPE_CRC);
+        assert(!a.probeCache(89, 100, 0, miss) && miss == LLViewerRegion::CACHE_MISS_TYPE_TOTAL);
+        assert(LLAttachmentDelivery::misses == misses + 2 && LLAttachmentDelivery::cache_hits == hits);
+    }
     for (U32 state : {Entry::IN_QUEUE, Entry::WAITING})
     {
         deferred(state);

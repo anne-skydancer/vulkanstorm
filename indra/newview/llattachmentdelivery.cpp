@@ -2,6 +2,7 @@
 #include "llviewerprecompiledheaders.h"
 
 #include "llattachmentdelivery.h"
+#include "lldatapacker.h"
 #include "lldrawable.h"
 #include "llframetimer.h"
 #include "llmeshrepository.h"
@@ -14,6 +15,8 @@
 #include <algorithm>
 #include <array>
 #include <chrono>
+#include <cstring>
+#include <string_view>
 #include <list>
 #include <memory>
 #include <sstream>
@@ -42,6 +45,139 @@ constexpr const char* names[] = {
 using Counts = std::array<U32, static_cast<size_t>(Stage::Count)>;
 static_assert(std::size(names) == std::tuple_size_v<Counts>);
 
+// Keep a bounded history before the first outfit and across scene retirement.
+// No per-packet allocations or UUID output. Each home slot has a loss
+// marker so an eviction cannot turn missing evidence into a negative finding.
+constexpr const char* steps[] = {
+    "full", "compressed", "cache_hit", "replay", "bad_pcode", "cache_order",
+    "live_order", "duplicate", "active_cache", "valid_cache", "blocked",
+    "ignored_dead", "create_failed", "created", "local_mesh", "accepted",
+    "unparented", "removed", "cache_removed", "replaced"
+};
+static_assert(std::size(steps) == static_cast<size_t>(Step::Count) && std::size(steps) <= 32);
+struct Evidence
+{
+    LLViewerRegion* region = nullptr;
+    LLUUID id;
+    U64 first = 0, last = 0;
+    U32 local = 0, mask = 0;
+    Step latest = Step::Full;
+    bool changedLocal = false;
+};
+
+struct History
+{
+    static constexpr size_t CAPACITY = 65536, PROBES = 64;
+    std::array<Evidence, CAPACITY> entries;
+    std::array<bool, CAPACITY> lost{};
+    U64 serial = 0, evictions = 0;
+    std::array<U64, static_cast<size_t>(Unkeyed::Count)> unattributed{};
+
+    // Double hashing keeps unrelated colliding IDs from fighting for a
+    // handful of slots. With a power-of-two table the stride must be odd.
+    Evidence* locate(LLViewerRegion* region, const LLUUID& id)
+    {
+        const size_t hash = std::hash<LLUUID>{}(id);
+        const size_t stride = (hash / CAPACITY) | 1;
+        Evidence* candidate = nullptr;
+        for (size_t i = 0; i < PROBES; ++i)
+        {
+            Evidence& entry = entries[(hash + i * stride) % CAPACITY];
+            if (entry.region == region && entry.id == id) return &entry;
+            if (!candidate || (candidate->region && (!entry.region || entry.last < candidate->last)))
+                candidate = &entry;
+            // A forgotten region leaves a hole. Continue past it to avoid
+            // duplicating another region's evidence further along this chain.
+            if (!entry.last) break;
+        }
+        return candidate;
+    }
+
+    void record(LLViewerRegion* region, U32 local, const LLUUID& id, Step step)
+    {
+        Evidence* slot = locate(region, id);
+        if (slot->region != region || slot->id != id)
+        {
+            if (slot->region)
+            {
+                lost[std::hash<LLUUID>{}(slot->id) % CAPACITY] = true;
+                ++evictions;
+            }
+            *slot = Evidence{};
+            slot->region = region;
+            slot->id = id;
+            slot->local = local;
+            slot->first = serial + 1;
+        }
+        else if (slot->local != local)
+        {
+            // Merely decoding (or rejecting) an older ID must not change
+            // which live slot owns a later retirement.
+            if (step == Step::Removed || step == Step::CacheRemoved || step == Step::Replaced) return;
+            slot->changedLocal = true;
+            if (step == Step::Accepted || step == Step::Created || step == Step::Unparented)
+                slot->local = local;
+        }
+        slot->last = ++serial;
+        slot->latest = step;
+        slot->mask |= 1u << static_cast<U8>(step);
+    }
+
+    void forget(LLViewerRegion* region)
+    {
+        bool empty = true;
+        for (auto& entry : entries)
+        {
+            if (entry.region == region) entry.region = nullptr;
+            else if (entry.region) empty = false;
+        }
+        // Avoid long probe chains when the next world loads in this session.
+        if (empty)
+        {
+            for (auto& entry : entries) entry.last = 0;
+            // Keep loss markers until session end. Other regions may still have missing evidence.
+        }
+    }
+};
+
+static_assert(sizeof(History) <= 4 * 1024 * 1024);
+
+// For unobserved, received and filtered roots, last_* is exclusive. seen_*
+// flags overlap and survive an immediate rejection, removal or slot reuse.
+struct Gaps
+{
+    std::array<U32, std::size(steps)> seen{}, last{};
+    U32 absent = 0, uncertain = 0, before = 0, priorOnly = 0, moved = 0;
+
+    void add(History& history, LLViewerRegion* region, const LLUUID& id, U64 announced)
+    {
+        const auto& entry = *history.locate(region, id);
+        if (!region || entry.region != region || entry.id != id)
+        {
+            if (history.lost[std::hash<LLUUID>{}(id) % History::CAPACITY]) ++uncertain;
+            else ++absent;
+            return;
+        }
+        before += entry.first <= announced;
+        priorOnly += entry.last <= announced;
+        moved += entry.changedLocal;
+        ++last[static_cast<size_t>(entry.latest)];
+        for (size_t i = 0; i < seen.size(); ++i)
+            if (entry.mask & (1u << i)) ++seen[i];
+    }
+
+    void print(std::ostream& out) const
+    {
+        out << " gap_absent=" << absent << " gap_uncertain=" << uncertain
+            << " gap_before=" << before << " gap_prior_only=" << priorOnly << " gap_moved=" << moved;
+        for (size_t i = 0; i < seen.size(); ++i)
+        {
+            if (seen[i]) out << " seen_" << steps[i] << '=' << seen[i];
+            if (last[i]) out << " last_" << steps[i] << '=' << last[i];
+        }
+    }
+};
+
 struct Object
 {
     LLUUID id, asset;
@@ -63,6 +199,7 @@ struct Wearer
 {
     const LLVOAvatar* instance = nullptr; // compare only, resolve live objects through gObjectList
     U32 alias = 0, revision = 0;
+    U64 announced = 0;
     F64 entered = 0, next = 0;
     Outfit outfit;
     std::map<LLUUID, Root> roots;
@@ -79,6 +216,7 @@ struct Transition
 
 struct Session
 {
+    History history;
     std::list<Object> objects;
     std::unordered_map<LLUUID, std::list<Object>::iterator> byID;
     std::unordered_map<LLViewerRegion*, std::unordered_map<U32, LLUUID>> slots;
@@ -115,13 +253,18 @@ struct Session
         if (Object* prev = find(id))
         {
             if (prev->region == region && prev->local == local) return *prev;
+            history.record(prev->region, prev->local, id, Step::Replaced);
             erase(id);
         }
         auto reg = slots.find(region);
         if (reg != slots.end())
         {
             auto slot = reg->second.find(local);
-            if (slot != reg->second.end()) erase(slot->second);
+            if (slot != reg->second.end())
+            {
+                history.record(region, local, slot->second, Step::Replaced);
+                erase(slot->second);
+            }
         }
         if (objects.size() == MAX_RECEIPTS)
         {
@@ -211,6 +354,9 @@ struct Session
     {
         const F64 now = LLFrameTimer::getElapsedSeconds();
         Counts counts{};
+        Gaps gaps;
+        bool haveGaps = false;
+        const bool audit = reason && std::string_view(reason) != "appearance";
         U32 ordinary = 0, compressed = 0, cached = 0, otherParent = 0;
         counts[static_cast<size_t>(Stage::Provisional)] = static_cast<U32>(person.outfit.unnamed.size());
         for (const auto& [id, point] : person.outfit.tasks)
@@ -225,6 +371,11 @@ struct Session
             if (routes && seen->parent && seen->parent != av.getLocalID()) ++otherParent;
             const Stage stage = inspect(av, id, point, seen);
             ++counts[static_cast<size_t>(stage)];
+            if (audit && (stage == Stage::Unobserved || stage == Stage::Received || stage == Stage::Filtered))
+            {
+                gaps.add(history, av.getRegion(), id, person.announced);
+                haveGaps = true;
+            }
             if (root.stage != stage || root.routes != routes)
             {
                 root.stage = stage;
@@ -244,6 +395,7 @@ struct Session
              << " compressed=" << compressed << " cached=" << cached << " other_parent=" << otherParent;
         for (size_t i = 0; i < counts.size(); ++i)
             if (counts[i]) line << ' ' << names[i] << '=' << counts[i];
+        if (haveGaps) gaps.print(line);
         LL_INFOS("AttachmentDelivery") << line.str() << LL_ENDL;
     }
 };
@@ -255,6 +407,37 @@ Wearer* lookup(LLVOAvatar& avatar)
     auto it = session->people.find(avatar.getID());
     return it != session->people.end() && it->second.instance == &avatar ? &it->second : nullptr;
 }
+}
+
+void unkeyed(Unkeyed reason, U32 count)
+{
+    if (on_main_thread() && session)
+        session->history.unattributed[static_cast<size_t>(reason)] += count;
+}
+
+void note(LLViewerRegion* region, U32 local, const LLUUID& id, Step step)
+{
+    if (!on_main_thread() || !session) return;
+    if (!region || !local || id.isNull())
+    {
+        unkeyed(Unkeyed::Incomplete);
+        return;
+    }
+    session->history.record(region, local, id, step);
+}
+
+void packed(LLViewerRegion* region, U32 local, const LLDataPackerBinaryBuffer* dp, Step step)
+{
+    // The full ID starts at offset zero. Reading it must not reset or advance
+    // a shared data packer, even during a duplicate or failed admission.
+    LLUUID id;
+    if (!dp || !dp->getBuffer() || dp->getBufferSize() < static_cast<S32>(sizeof(id.mData) + sizeof(U32) + sizeof(U8)))
+    {
+        unkeyed(Unkeyed::Incomplete);
+        return;
+    }
+    std::memcpy(id.mData, dp->getBuffer(), sizeof(id.mData));
+    note(region, local, id, step);
 }
 
 void start()
@@ -289,6 +472,7 @@ void appearance(LLVOAvatar& avatar, Outfit&& outfit)
     std::sort(outfit.unnamed.begin(), outfit.unnamed.end());
     if (person->revision && person->outfit == outfit) return;
     ++person->revision;
+    person->announced = session->history.serial;
     person->outfit = std::move(outfit);
     person->roots.clear();
     session->observe(avatar, *person, "appearance");
@@ -308,19 +492,24 @@ void depart(LLVOAvatar& avatar)
     ++session->departed;
 }
 
-void retire(LLViewerRegion* region, U32 local, const LLUUID& id)
+void retire(LLViewerRegion* region, U32 local, const LLUUID& id, Step reason)
 {
-    if (!on_main_thread() || !session) return;
+    if (!on_main_thread() || !session || !region || !local) return;
+    if (!id.isNull()) session->history.record(region, local, id, reason);
     auto reg = session->slots.find(region);
     if (reg == session->slots.end()) return;
     auto it = reg->second.find(local);
     if (it != reg->second.end() && (id.isNull() || it->second == id))
+    {
+        if (id.isNull()) session->history.record(region, local, it->second, reason);
         session->erase(it->second);
+    }
 }
 
 void leaveRegion(LLViewerRegion* region)
 {
-    if (!on_main_thread() || !session) return;
+    if (!on_main_thread() || !session || !region) return;
+    session->history.forget(region);
     auto reg = session->slots.find(region);
     if (reg == session->slots.end()) return;
     auto retired = std::move(reg->second);
@@ -331,9 +520,11 @@ void leaveRegion(LLViewerRegion* region)
 void receipt(LLViewerRegion* region, U32 local, const LLUUID& id, U32 parent, U32 packet, Route route)
 {
     if (!on_main_thread() || !session || !region || !local || id.isNull()) return;
+    session->history.record(region, local, id, route == Route::Filtered ? Step::Blocked :
+                            parent ? Step::Accepted : Step::Unparented);
     if (!parent && route != Route::Filtered && !session->find(id))
     {
-        retire(region, local, LLUUID::null);
+        retire(region, local, LLUUID::null, Step::Replaced);
         return;
     }
     Object& obj = session->track(region, local, id);
@@ -423,6 +614,12 @@ void finish()
     LL_INFOS("AttachmentDelivery") << "entered=" << session->entered << " departed=" << session->departed
         << " remaining=" << session->people.size() << " transitions=" << end
         << " overwritten=" << begin << " evictions=" << session->evictions << LL_ENDL;
+    const auto& h = session->history;
+    LL_INFOS("AttachmentDelivery") << "history_events=" << h.serial << " history_evictions=" << h.evictions
+        << " unknown_region_blocks=" << h.unattributed[static_cast<size_t>(Unkeyed::UnknownRegion)]
+        << " incomplete=" << h.unattributed[static_cast<size_t>(Unkeyed::Incomplete)]
+        << " cache_misses=" << h.unattributed[static_cast<size_t>(Unkeyed::CacheMiss)]
+        << " crc_misses=" << h.unattributed[static_cast<size_t>(Unkeyed::CrcMiss)] << LL_ENDL;
     session.reset();
 }
 }

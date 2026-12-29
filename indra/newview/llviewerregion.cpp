@@ -1283,7 +1283,7 @@ void LLViewerRegion::killCacheEntry(LLVOCacheEntry* entry, bool for_rendering, U
     {
         LLUUID object_id;
         LLViewerObject::unpackUUID(entry->getDP(), object_id, "ID");
-        LLAttachmentDelivery::retire(this, entry->getLocalID(), object_id);
+        LLAttachmentDelivery::retire(this, entry->getLocalID(), object_id, LLAttachmentDelivery::Step::CacheRemoved);
     }
 
     // Kill the assocaited overrides
@@ -3066,6 +3066,7 @@ LLViewerRegion::eCacheUpdateResult LLViewerRegion::cacheFullUpdate(LLDataPackerB
     {
         if (!entry->acceptCachePacket(packet_id))
         {
+            LLAttachmentDelivery::packed(this, local_id, &dp, LLAttachmentDelivery::Step::CacheOrder);
             return CACHE_UPDATE_DUPE;
         }
         const bool was_valid = entry->isValid();
@@ -3076,6 +3077,8 @@ LLViewerRegion::eCacheUpdateResult LLViewerRegion::cacheFullUpdate(LLDataPackerB
         {
             LL_DEBUGS("AnimatedObjects") << " got dupe for local_id " << local_id << LL_ENDL;
 
+            // The incoming UUID can differ from the cached occupant of this slot.
+            LLAttachmentDelivery::packed(this, local_id, &dp, LLAttachmentDelivery::Step::Duplicate);
             // Reannouncement after cancellation needs a fresh delivery even
             // when the bytes already in the cache are unchanged.
             if (!was_valid)
@@ -3223,8 +3226,12 @@ bool LLViewerRegion::probeCache(U32 local_id, U32 crc, U32 flags, U8 &cache_miss
         // we've seen this object before
         if (entry->getCRC() == crc)
         {
+            // A cache probe has no UUID on the wire. Only a CRC hit lets us
+            // associate it with the identity in this region's packed data.
+            LLAttachmentDelivery::packed(this, local_id, entry->getDP(), LLAttachmentDelivery::Step::CacheHit);
             if (!entry->acceptCachePacket(gMessageSystem->getCurrentRecvPacketID()))
             {
+                LLAttachmentDelivery::packed(this, local_id, entry->getDP(), LLAttachmentDelivery::Step::CacheOrder);
                 cache_miss_type = CACHE_MISS_TYPE_NONE;
                 return true;
             }
@@ -3236,6 +3243,7 @@ bool LLViewerRegion::probeCache(U32 local_id, U32 crc, U32 flags, U8 &cache_miss
 
             if(entry->isState(LLVOCacheEntry::ACTIVE))
             {
+                LLAttachmentDelivery::packed(this, local_id, entry->getDP(), LLAttachmentDelivery::Step::ActiveCache);
                 // <FS:Beq> Bugsplat-fix
                 //LLDrawable* drawable = (LLDrawable*)entry->getEntry()->getDrawable();
                 //if (drawable && drawable->getVObj())
@@ -3262,6 +3270,7 @@ bool LLViewerRegion::probeCache(U32 local_id, U32 crc, U32 flags, U8 &cache_miss
 
             if(entry->isValid())
             {
+                LLAttachmentDelivery::packed(this, local_id, entry->getDP(), LLAttachmentDelivery::Step::ValidCache);
                 return true; //already probed
             }
 
@@ -3278,6 +3287,7 @@ bool LLViewerRegion::probeCache(U32 local_id, U32 crc, U32 flags, U8 &cache_miss
             // LL_INFOS() << "CRC miss for " << local_id << LL_ENDL;
 
             addCacheMiss(local_id, CACHE_MISS_TYPE_CRC);
+            LLAttachmentDelivery::unkeyed(LLAttachmentDelivery::Unkeyed::CrcMiss);
             cache_miss_type = CACHE_MISS_TYPE_CRC;
         }
     }
@@ -3285,6 +3295,7 @@ bool LLViewerRegion::probeCache(U32 local_id, U32 crc, U32 flags, U8 &cache_miss
     {   // Total miss, don't have the object in cache
         // LL_INFOS() << "Cache miss for " << local_id << LL_ENDL;
         addCacheMiss(local_id, CACHE_MISS_TYPE_TOTAL);
+        LLAttachmentDelivery::unkeyed(LLAttachmentDelivery::Unkeyed::CacheMiss);
         cache_miss_type = CACHE_MISS_TYPE_TOTAL;
     }
 

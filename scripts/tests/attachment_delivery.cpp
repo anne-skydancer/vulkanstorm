@@ -15,16 +15,25 @@ using U64 = uint64_t;
 using F64 = double;
 struct LLUUID
 {
-    U32 id;
-    LLUUID(U32 value = 0) : id(value) {}
+    U32 mData[4];
+    LLUUID(U32 value = 0) : mData{value, 0, 0, 0} {}
     static const LLUUID null;
-    bool isNull() const { return id == 0; }
+    bool isNull() const { return mData[0] == 0; }
     auto operator<=>(const LLUUID&) const = default;
 };
 const LLUUID LLUUID::null;
 template<> struct std::hash<LLUUID>
 {
-    size_t operator()(const LLUUID& id) const { return id.id; }
+    // Force repeatable collisions in the bounded-history test.
+    size_t operator()(const LLUUID& id) const { return id.mData[0] % 65536u; }
+};
+class LLDataPackerBinaryBuffer
+{
+public:
+    LLUUID id;
+    S32 size = 21;
+    const U8* getBuffer() const { return reinterpret_cast<const U8*>(id.mData); }
+    S32 getBufferSize() const { return size; }
 };
 static std::ostringstream loglines;
 #define LL_INFOS(channel) loglines
@@ -66,7 +75,11 @@ struct Drawable
     Part* operator->() const { return part; }
     bool isNull() const { return !part; }
 };
-class LLViewerRegion {};
+class LLViewerRegion
+{
+public:
+    bool updateCacheEntry(U32 local, const void*, const LLUUID&) { return local != 21; }
+};
 class LLVOAvatar;
 class LLViewerObject
 {
@@ -118,8 +131,160 @@ struct ObjectList
 
 #include "delivery.inc"
 
+static void testEarlyBlocks()
+{
+    using namespace LLAttachmentDelivery;
+    start();
+    LLViewerRegion region;
+    auto* regionp = &region;
+    LLUUID fullid;
+    U32 local_id = 0;
+    struct Message
+    {
+        void getUUIDFast(int, int, LLUUID& id, int index) { id = 100 + index; }
+        void getU32Fast(int, int, U32& local, int index) { local = 21 + index; }
+    } message;
+    auto* mesgsys = &message;
+    constexpr int _PREHASH_ObjectData = 0, _PREHASH_FullID = 1, _PREHASH_ID = 2;
+    constexpr int OUT_FULL = 1, update_type = OUT_FULL;
+    LLViewerObject* objectp = nullptr;
+    bool update_cache = true, decoded = false;
+    int passed = 0;
+    for (int i = 0; i < 2; ++i)
+    {
+#include "ordinary.inc"
+        assert(decoded);
+#include "admit.inc"
+        ++passed;
+    }
+    assert(passed == 1 && session->history.serial == 3);
+    Gaps gaps;
+    gaps.add(session->history, regionp, 100, session->history.serial);
+    gaps.add(session->history, regionp, 101, session->history.serial);
+    assert(gaps.seen[static_cast<size_t>(Step::Full)] == 2);
+    assert(gaps.last[static_cast<size_t>(Step::CacheOrder)] == 1);
+
+    struct Prefix
+    {
+        int reads = 0;
+        bool shortBlock = false;
+        bool unpackUUID(LLUUID& id, const char*) { ++reads; if (shortBlock) return false; id = 103; return true; }
+        bool unpackU32(U32& local, const char*) { ++reads; local = 24; return true; }
+        bool unpackU8(U8& value, const char*) { ++reads; value = 0; return true; }
+    } compressed_dp;
+    U8 pcode = 0;
+    for (int i = 0; i < 2; ++i)
+    {
+        compressed_dp.shortBlock = i != 0;
+#include "compressed.inc"
+        assert(decoded == (i == 0));
+    }
+    gaps.add(session->history, regionp, 103, session->history.serial);
+    assert(gaps.last[static_cast<size_t>(Step::BadPCode)] == 1);
+    assert(gaps.seen[static_cast<size_t>(Step::Compressed)] == 1);
+    assert(compressed_dp.reads == 6 && session->history.serial == 5);
+    assert(session->history.unattributed[static_cast<size_t>(Unkeyed::Incomplete)] == 1);
+    assert(session->objects.empty());
+    finish();
+    loglines.str("");
+}
+
+static void testDecodeHistory()
+{
+    using namespace LLAttachmentDelivery;
+    start();
+    LLViewerRegion a, b;
+    LLVOAvatar av(&a, 900, 12);
+    auto gap = [&](U32 id) {
+        Gaps g;
+        g.add(session->history, &a, id, lookup(av)->announced);
+        return g;
+    };
+    auto index = [](Step s) { return static_cast<size_t>(s); };
+
+    // The full ID arrived before its outfit. Losing the object between two
+    // scene checks must not destroy the only evidence of a cache rejection.
+    note(&a, 21, 100, Step::Full);
+    note(&a, 21, 100, Step::CacheOrder);
+    note(&b, 21, 101, Step::Compressed);
+    appearance(av, {{{100, U8{4}}, {101, U8{5}}, {102, U8{6}}, {103, U8{7}}}, {}});
+    assert(session->objects.empty());
+    assert(gap(100).before && gap(100).priorOnly && gap(100).seen[index(Step::Full)]);
+    assert(gap(100).last[index(Step::CacheOrder)] && gap(101).absent);
+    note(&a, 21, 100, Step::Full);
+    note(&a, 21, 100, Step::Created);
+    receipt(&a, 21, 100, 12, 8, Route::Ordinary);
+    note(&a, 17, 100, Step::Full);
+    note(&a, 17, 100, Step::CacheOrder);
+    retire(&a, 21, 100);
+    assert(!session->find(100) && gap(100).before && !gap(100).priorOnly);
+    assert(gap(100).last[index(Step::Removed)] && gap(100).seen[index(Step::Accepted)]);
+    assert(gap(100).seen[index(Step::Created)] && gap(100).seen[index(Step::CacheOrder)]);
+
+    LLDataPackerBinaryBuffer packet{102};
+    packed(&a, 23, &packet, Step::CacheHit);
+    packed(&a, 23, &packet, Step::ValidCache);
+    note(&a, 23, 102, Step::Replay);
+    retire(&a, 23, 102, Step::CacheRemoved);
+    assert(gap(102).last[index(Step::CacheRemoved)] && gap(102).seen[index(Step::Replay)]);
+    assert(!gap(102).seen[index(Step::Full)] && !gap(102).seen[index(Step::Compressed)]);
+    packet.id = 103;
+    packet.size = 20;
+    packed(&a, 23, &packet, Step::CacheHit);
+    packed(&a, 23, nullptr, Step::Duplicate);
+    assert(gap(103).absent && session->history.unattributed[static_cast<size_t>(Unkeyed::Incomplete)] == 2);
+    checkpoint(av, "attachment_deadline");
+    const auto text = loglines.str();
+    assert(text.find("unobserved=4 gap_absent=2 gap_uncertain=0 gap_before=1 gap_prior_only=0") != std::string::npos);
+    assert(text.find("last_removed=1") != std::string::npos && text.find("last_cache_removed=1") != std::string::npos);
+
+    // Updating the historical record must never replace a live slot.
+    receipt(&a, 25, 100, 12, 40, Route::Ordinary);
+    note(&a, 25, 101, Step::Full);
+    note(&a, 25, 101, Step::CreateFailed);
+    assert(session->find(100) && !session->find(101) && gap(100).moved);
+    retire(&a, 21, 100);
+    assert(gap(100).last[index(Step::Accepted)]);
+    receipt(&a, 25, 102, 12, 41, Route::Ordinary);
+    assert(!session->find(100) && session->find(102) && gap(100).last[index(Step::Replaced)]);
+    leaveRegion(&a);
+    assert(gap(100).absent && gap(102).absent);
+    Gaps other;
+    other.add(session->history, &b, 101, 0);
+    assert(other.last[index(Step::Compressed)]);
+
+    // A cached object can be known but never created. Include the rejection
+    // in the checkpoint while preserving the original Received classification.
+    receipt(&a, 25, 102, 12, 41, Route::Cached);
+    note(&a, 25, 102, Step::CreateFailed);
+    receipt(&a, 26, 103, 0, 0, Route::Filtered);
+    loglines.str("");
+    checkpoint(av, "end");
+    assert(loglines.str().find("filtered=1") != std::string::npos);
+    assert(loglines.str().find("received=1") != std::string::npos);
+    assert(loglines.str().find("last_create_failed=1") != std::string::npos);
+    assert(loglines.str().find("last_blocked=1") != std::string::npos);
+
+    // Force a full probe sequence. Loss is explicit and stays local.
+    const U32 stride = History::CAPACITY;
+    const U32 ways = History::PROBES;
+    for (U32 i = 0; i <= ways; ++i) note(&a, 30 + i, 700 + i * stride, Step::Full);
+    assert(session->history.evictions == 1 && gap(700).uncertain && !gap(700).absent);
+    assert(gap(701).absent && gap(700 + ways * stride).seen[index(Step::Full)]);
+    note(&b, 35, 1800, Step::Full);
+    note(&a, 36, 1800, Step::Compressed);
+    leaveRegion(&b);
+    note(&a, 36, 1800, Step::LiveOrder);
+    assert(gap(1800).seen[index(Step::Compressed)] && gap(1800).last[index(Step::LiveOrder)]);
+    depart(av);
+    finish();
+    loglines.str("");
+}
+
 int main()
 {
+    testEarlyBlocks();
+    testDecodeHistory();
     using namespace LLAttachmentDelivery;
     start();
     LLViewerRegion a, b;

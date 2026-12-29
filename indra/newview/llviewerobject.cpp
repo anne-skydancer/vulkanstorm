@@ -2394,6 +2394,8 @@ U32 LLViewerObject::processUpdateMessage(LLMessageSystem *mesgsys,
 
     if (stale_update)
     {
+        if (update_type != OUT_TERSE_IMPROVED)
+            LLAttachmentDelivery::note(getRegion(), getLocalID(), getID(), LLAttachmentDelivery::Step::LiveOrder);
         return retval;
     }
     if (mesgsys)

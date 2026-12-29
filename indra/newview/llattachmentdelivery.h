@@ -5,6 +5,7 @@
 #include <map>
 #include <vector>
 
+class LLDataPackerBinaryBuffer;
 class LLViewerObject;
 class LLViewerRegion;
 class LLVOAvatar;
@@ -26,6 +27,20 @@ struct Outfit
 // object, or affect the existing presentation deadline.
 enum class Route : U8 { Ordinary, Compressed, Cached, Filtered };
 
+// These observations never claim a scene slot. A rejected packet can describe
+// a different occupant of a live local ID. Keep the two lifetimes separate.
+enum class Step : U8
+{
+    Full, Compressed, CacheHit, Replay, BadPCode, CacheOrder, LiveOrder,
+    Duplicate, ActiveCache, ValidCache, Blocked, IgnoredDead, CreateFailed,
+    Created, LocalMesh, Accepted, Unparented, Removed, CacheRemoved, Replaced,
+    Count
+};
+void note(LLViewerRegion* region, U32 local, const LLUUID& id, Step step);
+void packed(LLViewerRegion* region, U32 local, const LLDataPackerBinaryBuffer* dp, Step step);
+enum class Unkeyed : U8 { UnknownRegion, Incomplete, CacheMiss, CrcMiss, Count };
+void unkeyed(Unkeyed reason, U32 count = 1);
+
 void start();
 void tick();
 void finish();
@@ -37,7 +52,8 @@ void receipt(LLViewerRegion* region, U32 local_id, const LLUUID& object_id,
              U32 parent_id, U32 packet_id, Route route);
 void wait(LLViewerObject* child, U32 parent_id);
 void resolved(LLViewerObject* child, LLViewerObject* parent);
-void retire(LLViewerRegion* region, U32 local_id, const LLUUID& object_id);
+void retire(LLViewerRegion* region, U32 local_id, const LLUUID& object_id,
+            Step reason = Step::Removed);
 void leaveRegion(LLViewerRegion* region);
 void request(LLViewerObject& object, const LLUUID& asset, S32 lod);
 }

@@ -356,14 +356,19 @@ LLViewerObject* LLViewerObjectList::processObjectUpdateFromCache(LLVOCacheEntry*
     record(LLStatViewer::OBJECT_CACHE_HIT_RATE, LLUnits::Ratio::fromValue(1));
 
     cached_dpp->reset();
-    cached_dpp->unpackUUID(fullid, "ID");
-    cached_dpp->unpackU32(local_id, "LocalID");
-    cached_dpp->unpackU8(pcode, "PCode");
+    const bool got_id = cached_dpp->unpackUUID(fullid, "ID");
+    const bool got_local = cached_dpp->unpackU32(local_id, "LocalID");
+    const bool got_pcode = cached_dpp->unpackU8(pcode, "PCode");
+    const bool decoded = got_id && got_local && got_pcode && local_id == entry->getLocalID();
+    if (decoded)
+        LLAttachmentDelivery::note(regionp, local_id, fullid, LLAttachmentDelivery::Step::Replay);
+    else
+        LLAttachmentDelivery::unkeyed(LLAttachmentDelivery::Unkeyed::Incomplete);
 
     // <FS:Ansariel> Don't process derendered objects
     if (mDerendered.end() != mDerendered.find(fullid))
     {
-        LLAttachmentDelivery::receipt(regionp, local_id, fullid, 0, 0, LLAttachmentDelivery::Route::Filtered);
+        if (decoded) LLAttachmentDelivery::receipt(regionp, local_id, fullid, 0, 0, LLAttachmentDelivery::Route::Filtered);
         return NULL;
     }
     // </FS:Ansariel>
@@ -371,6 +376,7 @@ LLViewerObject* LLViewerObjectList::processObjectUpdateFromCache(LLVOCacheEntry*
     // <FS:Ansariel> FIRE-20288: Option to render friends only
     if (isNonFriendDerendered(fullid, pcode))
     {
+        if (decoded) LLAttachmentDelivery::note(regionp, local_id, fullid, LLAttachmentDelivery::Step::Blocked);
         return NULL;
     }
     // </FS:Ansariel>
@@ -415,10 +421,12 @@ LLViewerObject* LLViewerObjectList::processObjectUpdateFromCache(LLVOCacheEntry*
 
         if (!objectp)
         {
+            if (decoded) LLAttachmentDelivery::note(regionp, local_id, fullid, LLAttachmentDelivery::Step::CreateFailed);
             LL_INFOS() << "createObject failure for object: " << fullid << LL_ENDL;
             recorder.objectUpdateFailure();
             return NULL;
         }
+        if (decoded) LLAttachmentDelivery::note(regionp, local_id, fullid, LLAttachmentDelivery::Step::Created);
         justCreated = true;
         mNumNewObjects++;
     }
@@ -511,6 +519,7 @@ void LLViewerObjectList::processObjectUpdate(LLMessageSystem *mesgsys,
 
     if (!regionp)
     {
+        LLAttachmentDelivery::unkeyed(LLAttachmentDelivery::Unkeyed::UnknownRegion, num_objects);
         LL_WARNS() << "Object update from unknown region! " << region_handle << LL_ENDL;
         return;
     }
@@ -523,6 +532,7 @@ void LLViewerObjectList::processObjectUpdate(LLMessageSystem *mesgsys,
     {
         bool justCreated = false;
         bool update_cache = false; //update object cache if it is a full-update or terse update
+        bool decoded = false; // diagnostic identity for this block only
 
         if (compressed)
         {
@@ -538,9 +548,21 @@ void LLViewerObjectList::processObjectUpdate(LLMessageSystem *mesgsys,
                 U32 flags = 0;
                 mesgsys->getU32Fast(_PREHASH_ObjectData, _PREHASH_UpdateFlags, flags, i);
 
-                compressed_dp.unpackUUID(fullid, "ID");
-                compressed_dp.unpackU32(local_id, "LocalID");
-                compressed_dp.unpackU8(pcode, "PCode");
+                // Keep all three existing reads. A short block may leave the
+                // preceding block's values in the output variables.
+                const bool got_id = compressed_dp.unpackUUID(fullid, "ID");
+                const bool got_local = compressed_dp.unpackU32(local_id, "LocalID");
+                const bool got_pcode = compressed_dp.unpackU8(pcode, "PCode");
+                decoded = got_id && got_local && got_pcode;
+                if (decoded)
+                {
+                    LLAttachmentDelivery::note(regionp, local_id, fullid, LLAttachmentDelivery::Step::Compressed);
+                    if (!pcode) LLAttachmentDelivery::note(regionp, local_id, fullid, LLAttachmentDelivery::Step::BadPCode);
+                }
+                else
+                {
+                    LLAttachmentDelivery::unkeyed(LLAttachmentDelivery::Unkeyed::Incomplete);
+                }
 
                 if (pcode == 0)
                 {
@@ -598,6 +620,8 @@ void LLViewerObjectList::processObjectUpdate(LLMessageSystem *mesgsys,
             update_cache = true;
             mesgsys->getUUIDFast(_PREHASH_ObjectData, _PREHASH_FullID, fullid, i);
             mesgsys->getU32Fast(_PREHASH_ObjectData, _PREHASH_ID, local_id, i);
+            decoded = true;
+            LLAttachmentDelivery::note(regionp, local_id, fullid, LLAttachmentDelivery::Step::Full);
             LL_DEBUGS("ObjectUpdate") << "Full Update, obj " << local_id << ", global ID " << fullid << " from " << mesgsys->getSender() << LL_ENDL;
         }
         objectp = findObject(fullid);
@@ -612,6 +636,8 @@ void LLViewerObjectList::processObjectUpdate(LLMessageSystem *mesgsys,
 
         if (update_cache && !regionp->updateCacheEntry(local_id, objectp, update_type == OUT_FULL ? fullid : LLUUID::null))
         {
+            if (update_type == OUT_FULL)
+                LLAttachmentDelivery::note(regionp, local_id, fullid, LLAttachmentDelivery::Step::CacheOrder);
             continue; // stale update for a pending or cancelled cached child
         }
 
@@ -676,6 +702,7 @@ void LLViewerObjectList::processObjectUpdate(LLMessageSystem *mesgsys,
 #ifdef IGNORE_DEAD
             if (mDeadObjects.find(fullid) != mDeadObjects.end())
             {
+                if (decoded) LLAttachmentDelivery::note(regionp, local_id, fullid, LLAttachmentDelivery::Step::IgnoredDead);
                 mNumDeadObjectUpdates++;
                 //LL_INFOS() << "update for a dead object:" << fullid << LL_ENDL;
                 recorder.objectUpdateFailure();
@@ -685,7 +712,7 @@ void LLViewerObjectList::processObjectUpdate(LLMessageSystem *mesgsys,
 
             if (FSAssetBlacklist::getInstance()->isBlacklisted(fullid, (pcode == LL_PCODE_LEGACY_AVATAR ? LLAssetType::AT_PERSON : LLAssetType::AT_OBJECT)))
             {
-                LLAttachmentDelivery::receipt(regionp, local_id, fullid, 0, 0, LLAttachmentDelivery::Route::Filtered);
+                if (decoded) LLAttachmentDelivery::receipt(regionp, local_id, fullid, 0, 0, LLAttachmentDelivery::Route::Filtered);
                 LL_INFOS() << "Blacklisted " << (pcode == LL_PCODE_LEGACY_AVATAR ? "avatar" : "object") << " blocked." << LL_ENDL;
                 continue;
             }
@@ -693,6 +720,7 @@ void LLViewerObjectList::processObjectUpdate(LLMessageSystem *mesgsys,
             // <FS:Ansariel> FIRE-20288: Option to render friends only
             if (isNonFriendDerendered(fullid, pcode))
             {
+                if (decoded) LLAttachmentDelivery::note(regionp, local_id, fullid, LLAttachmentDelivery::Step::Blocked);
                 LL_INFOS() << "Not rendering avatar " << fullid.asString() << " because it is not on the friend list" << LL_ENDL;
                 continue;
             }
@@ -704,11 +732,14 @@ void LLViewerObjectList::processObjectUpdate(LLMessageSystem *mesgsys,
 
             if (!objectp)
             {
+                if (decoded && !mDerendered.contains(fullid))
+                    LLAttachmentDelivery::note(regionp, local_id, fullid, LLAttachmentDelivery::Step::CreateFailed);
                 LL_INFOS() << "createObject failure for object: " << fullid << LL_ENDL;
                 recorder.objectUpdateFailure();
                 continue;
             }
 
+            if (decoded) LLAttachmentDelivery::note(regionp, local_id, fullid, LLAttachmentDelivery::Step::Created);
             justCreated = true;
             mNumNewObjects++;
         }
@@ -786,6 +817,7 @@ void LLViewerObjectList::processCachedObjectUpdate(LLMessageSystem *mesgsys,
     LLViewerRegion *regionp = LLWorld::getInstance()->getRegionFromHandle(region_handle);
     if (!regionp)
     {
+        LLAttachmentDelivery::unkeyed(LLAttachmentDelivery::Unkeyed::UnknownRegion, num_objects);
         LL_WARNS() << "Object update from unknown region! " << region_handle << LL_ENDL;
         return;
     }

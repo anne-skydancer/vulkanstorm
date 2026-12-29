@@ -395,6 +395,8 @@ U32 LLVOVolume::processUpdateMessage(LLMessageSystem *mesgsys,
     // rationale: we don't want server updates for a local object, cause the server tends to override things.
     if (mIsLocalMesh)
     {
+        if (update_type != OUT_TERSE_IMPROVED)
+            LLAttachmentDelivery::note(getRegion(), getLocalID(), getID(), LLAttachmentDelivery::Step::LocalMesh);
         return 0;
     }
     // local mesh end
