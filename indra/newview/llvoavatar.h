@@ -1130,11 +1130,9 @@ public:
     attachment_map_t                                mAttachmentPoints;
     std::vector<LLPointer<LLViewerObject> >         mPendingAttachment;
 
-    // List of attachments' ids with attach points from simulator.
-    // we need this info to know when all attachments are present.
-    std::map<LLUUID, S32>                           mSimAttachments;
-    S32                                             mSimAttachmentsUnnamed; // worn, but listed without an id so far
-    S32                 getSimAttachmentCount() const { return (S32)mSimAttachments.size() + mSimAttachmentsUnnamed; }
+    // Preserve the existing presentation count independently of accepted outfit identities.
+    S32                 mSimAttachmentCount;
+    S32                 getSimAttachmentCount() const { return mSimAttachmentCount; }
     S32                                             mLastCloudAttachmentCount;
     LLFrameTimer                                    mLastCloudAttachmentChangeTime;
 

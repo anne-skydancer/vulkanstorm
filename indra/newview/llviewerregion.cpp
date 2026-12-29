@@ -27,6 +27,7 @@
 #include "llviewerprecompiledheaders.h"
 
 #include "llviewerregion.h"
+#include "llattachmentdelivery.h"
 
 // linden libraries
 #include "indra_constants.h"
@@ -53,7 +54,9 @@
 #include "llfloatergodtools.h"
 #include "llfloaterreporter.h"
 #include "llfloaterregioninfo.h"
+#include "llframetimer.h"
 #include "llgltfmateriallist.h"
+#include "llhandle.h"
 #include "llhttpnode.h"
 #include "llpbrterrainfeatures.h"
 #include "llregioninfomodel.h"
@@ -244,6 +247,8 @@ public:
     S32 mSeedCapAttempts;
 
     S32 mHttpResponderID;
+    LLRootHandle<LLViewerRegion> mInterestPost;
+    F64 mRetryDefaultAfter = 0.;
 
     //spatial partitions for objects in this region
     std::vector<LLViewerOctreePartition*> mObjectPartition;
@@ -769,6 +774,7 @@ LLViewerRegion::~LLViewerRegion()
 {
     LL_PROFILE_ZONE_SCOPED;
     mDead = true;
+    mImpl->mInterestPost.unbind();
     mImpl->mActiveSet.clear();
     mImpl->mVisibleEntries.clear();
     mImpl->mVisibleGroups.clear();
@@ -784,6 +790,7 @@ LLViewerRegion::~LLViewerRegion()
         LL_RECORD_BLOCK_TIME(FTM_CLEANUP_REGION_OBJECTS);
         gObjectList.killObjects(this);
     }
+    LLAttachmentDelivery::leaveRegion(this);
 
     delete mImpl->mCompositionp;
     delete mParcelOverlay;
@@ -2240,7 +2247,15 @@ void LLViewerRegion::updateNetStats()
         return;
     }
 
-    mAlive = true;
+    // A previous region can still be connected after a crossing. Retry a
+    // failed return to normal there, independently of the current visit.
+    if (!mAlive || (mImpl->mRetryDefaultAfter > 0. &&
+                    LLFrameTimer::getElapsedSeconds() >= mImpl->mRetryDefaultAfter))
+    {
+        mAlive = true;
+        mImpl->mRetryDefaultAfter = 0.;
+        updateInterestListMode(); // capabilities may have arrived before the circuit
+    }
     mDeltaTime = dt;
 
     mLastPacketsIn =    mPacketsIn;
@@ -3654,6 +3669,11 @@ void LLViewerRegion::setSeedCapability(const std::string& url)
     delete mImpl->mEventPoll;
     mImpl->mEventPoll = NULL;
 
+    // Replacing a seed does not promise to undo an earlier mode change.
+    if (!mImpl->mInterestPost.isDead() || mInterestListMode != IL_MODE_DEFAULT)
+        mInterestListMode.clear();
+    mImpl->mInterestPost.unbind();
+    mImpl->mRetryDefaultAfter = 0.;
     mImpl->mCapabilities.clear();
     setCapability("Seed", url);
 
@@ -3820,10 +3840,7 @@ void LLViewerRegion::setCapabilitiesReceived(bool received)
         // This is a single-shot signal. Forget callbacks to save resources.
         mCapabilitiesReceivedSignal.disconnect_all_slots();
 
-        // <FS:Beq> 360/AreaSearch fix - Move this to agent callback to avoid premature triggere with null region
-        // // Set the region to the desired interest list mode
-        // setInterestListMode(gAgent.getInterestListMode());
-        // </FS:Beq>
+        updateInterestListMode();
     }
 }
 
@@ -3891,45 +3908,47 @@ bool LLViewerRegion::requestDelCapability(const std::string &capName, httpCallba
     return true;
 }
 
-void LLViewerRegion::setInterestListMode(const std::string &new_mode)
+bool LLViewerRegion::interestList360Ready() const
 {
-    if (new_mode != mInterestListMode)
-    {
-        mInterestListMode = new_mode;
-
-        if (mInterestListMode != IL_MODE_DEFAULT && mInterestListMode != IL_MODE_360)
-        {
-            LL_WARNS("360Capture") << "Region " << getRegionID() << " setInterestListMode() invalid interest list mode: "
-                << mInterestListMode << ", setting to default" << LL_ENDL;
-            mInterestListMode = IL_MODE_DEFAULT;
-        }
-
-        LLSD body;
-        body["mode"] = mInterestListMode;
-        if (requestPostCapability("InterestList", body,
-                                  [](const LLSD &response) {
-                                      LL_DEBUGS("360Capture") << "InterestList capability responded: \n"
-                                          << ll_pretty_print_sd(response) << LL_ENDL;
-                                  }))
-        {
-            LL_DEBUGS("360Capture") << "Region " << getRegionID()
-                                    << " Successfully posted an InterestList capability request with payload: \n"
-                                    << ll_pretty_print_sd(body) << LL_ENDL;
-        }
-        else
-        {
-            LL_WARNS("360Capture") << "Region " << getRegionID()
-                                   << " Unable to post an InterestList capability request with payload: \n"
-                                   << ll_pretty_print_sd(body) << LL_ENDL;
-        }
-    }
-    else
-    {
-        LL_DEBUGS("360Capture") << "Region " << getRegionID() << "No change, skipping Interest List mode POST to "
-                                << new_mode << " mode" << LL_ENDL;
-    }
+    return mImpl->mInterestPost.isDead() && mInterestListMode == IL_MODE_360;
 }
 
+void LLViewerRegion::updateInterestListMode()
+{
+    // Serialize mode changes. On a quick crossing the old region may still
+    // be accepting its 360 request when it needs to return to default.
+    if (mDead || !isAlive() || !capabilitiesReceived() || !mImpl->mInterestPost.isDead() ||
+        LLApp::isExiting() || gDisconnected) return;
+    const bool surround = gAgent.wants360(this);
+    const auto& mode = surround ? IL_MODE_360 : IL_MODE_DEFAULT;
+    if (mInterestListMode == mode || !isCapabilityAvailable("InterestList")) return;
+
+    mImpl->mRetryDefaultAfter = 0.;
+    mImpl->mInterestPost.bind(this);
+    LLHandle<LLViewerRegion> request = mImpl->mInterestPost;
+    auto complete = [request, surround](bool accepted)
+    {
+        // Region destruction or a new seed invalidates the old response.
+        auto* region = request.get();
+        if (!region) return;
+        region->mImpl->mInterestPost.unbind();
+        if (accepted)
+            region->mInterestListMode = surround ? IL_MODE_360 : IL_MODE_DEFAULT;
+        else
+        {
+            region->mInterestListMode.clear(); // unknown, never reset on an unconfirmed mode
+            if (!surround) region->mImpl->mRetryDefaultAfter = LLFrameTimer::getElapsedSeconds() + 120.;
+        }
+        if (surround != gAgent.wants360(region)) region->updateInterestListMode();
+    };
+
+    LLSD body;
+    body["mode"] = mode;
+    const bool submitted = requestPostCapability("InterestList", body,
+        [complete](const LLSD&) { complete(true); },
+        [complete](const LLSD&) { complete(false); });
+    if (!submitted) complete(false);
+}
 
 void LLViewerRegion::resetInterestList()
 {

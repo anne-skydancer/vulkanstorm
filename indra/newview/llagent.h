@@ -303,17 +303,19 @@ public:
     void                            removeRegionChangedCallback(boost::signals2::connection callback);
 
 
-    void changeInterestListMode(const std::string & new_mode);
-    const std::string & getInterestListMode() const { return mInterestListMode; }
+    bool interestList360Enabled() const { return mInterestList360Enabled; }
+    void setInterestList360Enabled(bool enabled);
+    bool wants360(const LLViewerRegion* region) const;
+    void refreshInterestListModes();
 
 private:
     LLViewerRegion  *mRegionp;
     region_changed_signal_t                 mRegionChangedSignal;
 
-    std::string                             mInterestListMode;  // How agent wants regions to send updates
+    bool mInterestList360Enabled = true; // Advanced menu, occupied region only
     // <FS:Beq> Area search fixes
-    bool mFSAreaSearchActive;
-    bool m360CaptureActive;
+    bool mFSAreaSearchActive = false;
+    bool m360CaptureActive = false;
     // </FS:Beq>
 
     //--------------------------------------------------------------------

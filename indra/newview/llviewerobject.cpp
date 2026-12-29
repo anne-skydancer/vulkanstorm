@@ -27,6 +27,7 @@
 #include "llviewerprecompiledheaders.h"
 
 #include "llviewerobject.h"
+#include "llattachmentdelivery.h"
 #include "llshadowdirtyfeed.h" // <Vulkanstorm/> the projector shadow pool's classifier
 #include "llscripteditorws.h"
 
@@ -7412,6 +7413,7 @@ void LLViewerObject::setRegion(LLViewerRegion *regionp)
     {
         if(mRegionp)
         {
+            if (auto* avatar = asAvatar()) LLAttachmentDelivery::crossing(*avatar);
             mRegionp->removeFromCreatedList(getLocalID());
         }
         if(regionp)
