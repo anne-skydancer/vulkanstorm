@@ -652,6 +652,63 @@ public:
         }
     };
 
+    // The repo thread alone owns the FIFO. Waiting reads cost one request
+    // descriptor each, no compressed buffer, HTTP slot or retry.
+    struct CachedLOD : LODRequest
+    {
+        CachedLOD(const LODRequest& request, S32 offset, S32 size)
+            : LODRequest(request), mOffset(offset), mSize(size) {}
+        S32 mOffset, mSize;
+    };
+    std::deque<CachedLOD> mCachedLODs;
+
+    // One producer reserves before allocation. The decoder that drops the
+    // last buffer reference returns both credits, including on shutdown.
+    class CacheReads
+    {
+    public:
+        static constexpr S32 max_jobs = 64;
+        static constexpr S32 max_bytes = 8 * 1024 * 1024;
+        bool reserve(S32 size)
+        {
+            std::lock_guard lock(mMutex);
+            if (!ready(size)) return false;
+            ++mJobs;
+            mBytes += size;
+            return true;
+        }
+        bool resumeOrWait(S32 size)
+        {
+            std::lock_guard lock(mMutex);
+            return ready(size);
+        }
+        void release(S32 size, MeshRepoWake& wake)
+        {
+            {
+                std::lock_guard lock(mMutex);
+                llassert(mJobs > 0 && mBytes >= size);
+                --mJobs;
+                mBytes -= size;
+                if (!mWaiting || !fits(mWaiting)) return;
+                mWaiting = 0;
+            }
+            wake.signal();
+        }
+    private:
+        // A single oversized block can run alone. Subtract first so even
+        // the largest valid range cannot overflow the comparison.
+        bool fits(S32 size) const { return !mJobs || (mJobs < max_jobs && size <= max_bytes - mBytes); }
+        // Arm the wake under the same lock as release, including when
+        // both the per-pass allowance and memory run out together.
+        bool ready(S32 size)
+        {
+            mWaiting = fits(size) ? 0 : size;
+            return !mWaiting;
+        }
+        std::mutex mMutex;
+        S32 mJobs = 0, mBytes = 0, mWaiting = 0;
+    } mCacheReads;
+
     class UUIDBasedRequest : public RequestStats
     {
     public:
@@ -843,7 +900,9 @@ public:
 
     // stats: the retry state of the request being served, kept by the HTTP handler for a retry on failure
     bool fetchMeshHeader(const LLVolumeParams& mesh_params, const RequestStats& stats, bool physics_only = false);
-    bool fetchMeshLOD(const LLVolumeParams& mesh_params, S32 lod, const RequestStats& stats);
+    bool fetchMeshLOD(const LODRequest& req, S32& reads_left);
+    bool readCachedLOD(const LODRequest& req, S32 offset, S32 size);
+    S32 refillCachedLODs();
     // physics_only: the header was asked for by requestPhysicsHeader; mesh_params is then no LOD request and the
     // LOD wishes parked in mPendingLOD stay for the header request that belongs to them
     EMeshProcessingResult headerReceived(const LLVolumeParams& mesh_params, U8* data, S32 data_size, U32 flags,

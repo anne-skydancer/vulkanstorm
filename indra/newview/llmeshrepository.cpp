@@ -279,6 +279,8 @@
 //     mPhysicsQ                mLoadedMutex  rw.any.mLoadedMutex
 //     mHeaderReqQ              mMutex        rw.any.mMutex
 //     mLODReqQ                 mMutex        rw.any.mMutex
+//     mCachedLODs              none          rw.repo.none
+//     mCacheReads              own mutex     rw.repo, rw.pool (held alone)
 //     mUnavailableQ            mLoadedMutex  rw.any.mLoadedMutex
 //     mLoadedQ                 mLoadedMutex  rw.any.mLoadedMutex
 //     mPendingLOD              mMutex        rw.repo.mPendingMutex, rw.any.mPendingMutex
@@ -1560,6 +1562,9 @@ void LLMeshRepoThread::run()
             mWaitingSkins = static_cast<S32>(waiting.size());
         }
 
+        // Share one pass between deferred and newly discovered cache hits.
+        // Keep checking fresh requests for HTTP work even when it runs out.
+        S32 reads_left = refillCachedLODs();
         if (const auto count = have_caps && can_issue() ? queued(mLODReqQ) : 0)
         {
             std::list<LODRequest> incomplete;
@@ -1578,7 +1583,7 @@ void LLMeshRepoThread::run()
                     incomplete.push_front(req);
                     ++waiting;
                 }
-                else if (!fetchMeshLOD(req.mMeshParams, req.mLOD, req))
+                else if (!fetchMeshLOD(req, reads_left))
                 {
                     if (req.canRetry())
                     {
@@ -1604,6 +1609,11 @@ void LLMeshRepoThread::run()
                 ++LLMeshRepository::sLODProcessing;
             }
             mWaitingLODs = waiting;
+        }
+        if (!reads_left && !mCachedLODs.empty() && mCacheReads.resumeOrWait(mCachedLODs.front().mSize))
+        {
+            // Credits already returned, or every post completed inline.
+            mWake.signal();
         }
 
         if (const auto count = have_caps && can_issue() ? queued(mHeaderReqQ) : 0)
@@ -2713,10 +2723,88 @@ bool LLMeshRepoThread::fetchMeshHeader(const LLVolumeParams& mesh_params, const 
     return retval;
 }
 
+// Run only on the repository thread. Do not wait on a worker, or let a
+// full cache queue block unrelated HTTP requests. readMeshPart checks
+// the range and presence again under the asset lock before reading.
+S32 LLMeshRepoThread::refillCachedLODs()
+{
+    // Let HTTP, headers and skins progress even if thousands of queued
+    // reads were cancelled together or every post completes inline.
+    S32 remaining = CacheReads::max_jobs;
+    while (remaining && !mCachedLODs.empty() && !isShuttingDown())
+    {
+        const auto& req = mCachedLODs.front();
+        if (retainLOD(req))
+        {
+            if (!mCacheReads.reserve(req.mSize)) break;
+            if (!readCachedLOD(req, req.mOffset, req.mSize))
+            {
+                // A failed read or inline decode withdrew the bad block.
+                // Recheck the current header under the normal HTTP limits.
+                retryLOD(req.mMeshParams, req.mLOD, req);
+            }
+        }
+        mCachedLODs.pop_front();
+        --remaining;
+    }
+    return remaining;
+}
+
+// One reservation covers the read, the posted work and the decode. The
+// queue copies its callable, so return the reservation with the buffer.
+bool LLMeshRepoThread::readCachedLOD(const LODRequest& req, S32 offset, S32 size)
+{
+    const auto& params = req.mMeshParams;
+    const auto& mesh_id = params.getSculptID();
+    const S32 lod = req.mLOD;
+    auto* data = new(std::nothrow) U8[size];
+    if (!data)
+    {
+        mCacheReads.release(size, mWake);
+        LL_WARNS(LOG_MESH) << "Can't allocate memory for mesh " << mesh_id << " LOD " << lod << ", size: " << size << LL_ENDL;
+        if (size < 30 * 1024 * 1024) LLAppViewer::instance()->outOfMemorySoftQuit();
+        LLMutexLock lock(mLoadedMutex);
+        mUnavailableQ.push_back(req);
+        return true;
+    }
+    const std::shared_ptr<U8[]> buffer(data, [this, size](U8* bytes)
+    {
+        delete[] bytes;
+        mCacheReads.release(size, mWake);
+    });
+    U32 revision = 0;
+    if (!readMeshPart(mesh_id, lod, offset, size, data, revision)) return false;
+    const bool posted = mMeshThreadPool->getQueue().post([this, req, buffer, size, revision]()
+    {
+        if (isShuttingDown()) return;
+        const auto& id = req.mMeshParams.getSculptID();
+        if (lodReceived(req.mMeshParams, req.mLOD, buffer.get(), size, req.mDemand) == MESH_OK)
+        {
+            LL_DEBUGS(LOG_MESH) << "Mesh/Cache: Mesh body for ID " << id << " - was retrieved from the cache." << LL_ENDL;
+        }
+        else
+        {
+            invalidateMeshPart(id, req.mLOD, revision);
+            retryLOD(req.mMeshParams, req.mLOD, req);
+        }
+    });
+    if (posted || isShuttingDown()) return true;
+    if (lodReceived(params, lod, data, size, req.mDemand) == MESH_OK)
+    {
+        LL_DEBUGS(LOG_MESH) << "Mesh/Cache: Mesh body for ID " << mesh_id << " - was retrieved from the cache." << LL_ENDL;
+        return true;
+    }
+    invalidateMeshPart(mesh_id, lod, revision);
+    return false;
+}
+
 //return false if failed to get mesh lod.
-bool LLMeshRepoThread::fetchMeshLOD(const LLVolumeParams& mesh_params, S32 lod, const RequestStats& stats)
+bool LLMeshRepoThread::fetchMeshLOD(const LODRequest& req, S32& reads_left)
 {
     LL_PROFILE_ZONE_SCOPED;
+    const auto& mesh_params = req.mMeshParams;
+    const S32 lod = req.mLOD;
+    const RequestStats& stats = req;
     if (!mHeaderMutex)
     {
         return false;
@@ -2748,65 +2836,13 @@ bool LLMeshRepoThread::fetchMeshLOD(const LLVolumeParams& mesh_params, S32 lod, 
         {
             if (in_cache)
             {
-                U8* buffer = new(std::nothrow) U8[size]; // todo, make buffer thread local and read in thread?
-                if (!buffer)
+                if (!mCachedLODs.empty() || !reads_left || !mCacheReads.reserve(size))
                 {
-                    LL_WARNS(LOG_MESH) << "Can't allocate memory for mesh " << mesh_id << " LOD " << lod << ", size: " << size << LL_ENDL;
-
-                    // Not sure what size is reasonable for a mesh,
-                    // but if 30MB allocation failed, we definitely have issues
-                    const S32 MAX_SIZE = 30 * 1024 * 1024; //30MB
-                    if (size < MAX_SIZE)
-                    {
-                        LLAppViewer::instance()->outOfMemorySoftQuit();
-                    } // else ignore failures for anomalously large data
-
-                    LLMutexLock lock(mLoadedMutex);
-                    mUnavailableQ.emplace_back(mesh_params, lod, stats);
+                    mCachedLODs.emplace_back(req, offset, size);
                     return true;
                 }
-                U32 revision = 0;
-                if (readMeshPart(mesh_id, lod, offset, size, buffer, revision))
-                {
-                    //attempt to parse
-                    const LLVolumeParams params(mesh_params);
-                    bool posted = mMeshThreadPool->getQueue().post(
-                        [params, mesh_id, lod, buffer, size, stats, revision]
-                        ()
-                    {
-                        if (gMeshRepo.mThread->isShuttingDown())
-                        {
-                            delete[] buffer;
-                            return;
-                        }
-                        if (gMeshRepo.mThread->lodReceived(params, lod, buffer, size, stats.mDemand) == MESH_OK)
-                        {
-                            LL_DEBUGS(LOG_MESH) << "Mesh/Cache: Mesh body for ID " << mesh_id << " - was retrieved from the cache." << LL_ENDL;
-                        }
-                        else
-                        {
-                            gMeshRepo.mThread->invalidateMeshPart(mesh_id, lod, revision);
-                            gMeshRepo.mThread->retryLOD(params, lod, stats);
-                        }
-                        delete[] buffer;
-                    });
-
-                    if (posted)
-                    {
-                        // now lambda owns buffer
-                        return true;
-                    }
-                    else if (lodReceived(mesh_params, lod, buffer, size, stats.mDemand) == MESH_OK)
-                    {
-                        delete[] buffer;
-                        LL_DEBUGS(LOG_MESH) << "Mesh/Cache: Mesh body for ID " << mesh_id << " - was retrieved from the cache." << LL_ENDL;
-
-                        return true;
-                    }
-                    invalidateMeshPart(mesh_id, lod, revision);
-                }
-
-                delete[] buffer;
+                --reads_left;
+                if (readCachedLOD(req, offset, size)) return true;
             }
 
             //reading from cache failed for whatever reason, fetch from sim

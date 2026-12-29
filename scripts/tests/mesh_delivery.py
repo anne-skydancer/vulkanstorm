@@ -113,6 +113,13 @@ def extract(work):
         source[source.index('bool LLMeshRepoThread::fetchMeshLOD('):],
         '            if (in_cache)\n', '            //reading from cache failed'
     ), encoding='utf-8')
+    (work / 'cache_reads.inc').write_text(license_text + section(
+        source, 'S32 LLMeshRepoThread::refillCachedLODs()', '//return false if failed to get mesh lod.'
+    ), encoding='utf-8')
+    (work / 'lod_pass.inc').write_text(license_text + section(
+        source, '        S32 reads_left = refillCachedLODs();',
+        '        if (const auto count = have_caps && can_issue() ? queued(mHeaderReqQ)'
+    ), encoding='utf-8')
     (work / 'stop.inc').write_text(license_text + section(
         source[source.index('void LLMeshRepository::shutdown()'):],
         '    delete mThread;', '    for (U32 i = 0; i < mUploads.size();'
