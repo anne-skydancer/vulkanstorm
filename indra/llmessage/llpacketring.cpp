@@ -59,35 +59,17 @@ LLPacketRing::~LLPacketRing()
     mHeadIndex = 0;
 }
 
-void LLPacketRing::pushPacket(const LLPacketBuffer& packet)
+bool LLPacketRing::pushPacket(const LLPacketBuffer& packet)
 {
-    S16 ring_size = (S16)mRing.size();
-    if (mNumBufferedPackets >= ring_size && ring_size < MAX_BUFFER_RING_SIZE)
+    if (static_cast<size_t>(mNumBufferedPackets) >= mRing.size() && !expandRing())
     {
-        expandRing();
-        ring_size = (S16)mRing.size();
+        return false;
     }
-
-    LLPacketBuffer* slot = mRing[mHeadIndex];
-    S32 old_size = slot->getSize();
-
-    *slot = packet;
-
-    mHeadIndex = (mHeadIndex + 1) % ring_size;
-
-    if (mNumBufferedPackets < ring_size)
-    {
-        ++mNumBufferedPackets;
-        mNumBufferedBytes += packet.getSize();
-    }
-    else
-    {
-        // Ring is at maximum capacity; oldest packet was overwritten.
-        // This is VERY BAD because we've already ACKed the packet we're loosing
-        // (if it was "reliable").
-        LL_WARNS("PacketRing") << "buffer overflow at " << mNumBufferedPackets << " packets" << LL_ENDL;
-        mNumBufferedBytes += packet.getSize() - old_size;
-    }
+    *mRing[mHeadIndex] = packet;
+    mHeadIndex = static_cast<S16>((mHeadIndex + 1) % mRing.size());
+    ++mNumBufferedPackets;
+    mNumBufferedBytes += packet.getSize();
+    return true;
 }
 
 bool LLPacketRing::popPacket(LLPacketBuffer& packet)
