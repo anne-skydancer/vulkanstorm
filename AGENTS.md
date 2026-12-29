@@ -19,6 +19,7 @@
 > **Experiments end.** An experiment is merged through its PR or deleted when it has answered its question. Its notes may stay, but its alternative code does not.
 
 - Prefer correct, performant, maintainable code. Report measured results and qualification limits accurately.
+- Open every pull request ready for review unless Anne explicitly requests a draft for that specific pull request.
 - `vkstorm-release` is the release/default branch. Incorporate new features only through PRs after qualification and testing on their feature branches.
 - Develop new features only on feature branches created from `vkstorm-devel`. Use the `codex/` prefix by default.
 - `vkstorm-devel` is deleted until release's switch to the resident code and its follow-ups are done (owner, 2026-12-23: a clean break); a new `vkstorm-devel` is then cut from release's tip. Until then, create feature branches from the tip of `vkstorm-release`, and read the devel rules here as applying to that new line.
