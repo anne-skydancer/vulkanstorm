@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Include the production tracker with a small scene and a deterministic clock.
 #include <cassert>
+#include <cmath>
+#include <limits>
 #include <cstdint>
 #include <cstring>
 #include <iostream>
@@ -65,24 +67,50 @@ struct MeshRepo
     bool hasSkinInfo(LLUUID) const { return skin; }
 } gMeshRepo;
 
-struct TestVector
+class LLVector3
 {
-    double x = 0;
-    double length() const { return x < 0 ? -x : x; }
-    double operator*(TestVector b) const { return x * b.x; }
-    TestVector operator-(TestVector b) const { return {x - b.x}; }
+public:
+    double mV[3]{};
+    LLVector3(double x=0, double y=0, double z=0) : mV{x,y,z} {}
+    double length() const { return std::sqrt(*this * *this); }
+    double operator*(LLVector3 b) const { return mV[0]*b.mV[0] + mV[1]*b.mV[1] + mV[2]*b.mV[2]; }
+    LLVector3 operator-(LLVector3 b) const { return {mV[0]-b.mV[0],mV[1]-b.mV[1],mV[2]-b.mV[2]}; }
 };
+struct LLVector3d
+{
+    double mdV[3]{};
+    LLVector3d operator-(LLVector3d b) const
+    {
+        return {{mdV[0]-b.mdV[0],mdV[1]-b.mdV[1],mdV[2]-b.mdV[2]}};
+    }
+};
+class LLViewerRegion;
+struct TestAgent
+{
+    LLViewerRegion* region = nullptr;
+    double east = 0;
+    LLViewerRegion* getRegion() const { return region; }
+    LLVector3d getPosGlobalFromAgent(const LLVector3& v) const
+    {
+        return {{east + v.mV[0],v.mV[1],v.mV[2]}};
+    }
+} gAgent;
 struct LLViewerCamera
 {
     static LLViewerCamera* getInstance() { static LLViewerCamera camera; return &camera; }
-    TestVector getOrigin() const { return {}; }
-    TestVector getAtAxis() const { return {1}; }
+    LLVector3 eye, at{1};
+    LLVector3 getOrigin() const { return eye; }
+    LLVector3 getAtAxis() const { return at; }
 };
 
 struct Part
 {
-    TestVector position;
-    TestVector getWorldPosition() const { return position; }
+    LLVector3 position;
+    LLVector3 getWorldPosition() const { return position; }
+    S32 generation = 0;
+    bool dead = false;
+    bool isDead() const { return dead; }
+    S32 getGeneration() const { return generation; }
     bool loaded = false, missing = false, mesh = true, terminal = true;
     S32 mNumVertices = 3, mNumIndices = 3;
     LLUUID asset = 333, mMeshID;
@@ -153,6 +181,8 @@ public:
     LLViewerObject* parent = nullptr;
     std::vector<LLViewerObject*> children;
     bool dead = false, mesh = false;
+    bool orphan = false;
+    bool isOrphaned() const { return orphan; }
     Drawable mDrawable;
     LLViewerObject(LLViewerRegion* r, U32 uuid, U32 slot) : region(r), id(uuid), local(slot) {}
     U32 getLocalID() const { return local; }
@@ -264,7 +294,7 @@ static void testStartup()
     LLVOAvatar av(&region, 800, 81);
     gObjectList.scene[av.id] = &av;
     Part body;
-    body.position.x = -20;
+    body.position.mV[0] = -20;
     av.mDrawable.part = &body;
     LLViewerObject root(&region, 900, 91), child(&region, 901, 92);
     gObjectList.scene[root.id] = &root;
@@ -305,6 +335,109 @@ static void testStartup()
     assert(LLAttachmentPresentation::stops == 1 && messages.reports.size() == 5);
     assert(messages.reports.back().second && messages.reports == LLAttachmentTraffic::reports);
     gObjectList.scene.clear();
+    loglines.str("");
+}
+
+static void testLoginGeometry()
+{
+    using namespace LLAttachmentDelivery;
+    using namespace std::chrono;
+    start();
+    LLViewerRegion region, other;
+    gAgent.region = &region;
+    gAgent.east = 1234567;
+    auto& camera = *LLViewerCamera::getInstance();
+    camera.eye = {10,20,30};
+    camera.at = {0,1,0};
+    const auto nan = std::numeric_limits<double>::quiet_NaN();
+    cameraSent(&region, camera.eye, camera.at);
+    beginStartup();
+    cameraSent(nullptr, camera.eye, camera.at);
+    cameraSent(&region, camera.eye, {});
+    cameraSent(&region, {nan}, camera.at);
+    cameraSent(&region, camera.eye, {0,nan});
+    assert(!session->login.anchored);
+    cameraSent(&region, camera.eye, camera.at);
+    const auto anchor = loglines.str();
+    assert(anchor.starts_with("login_camera_ms=") && anchor.ends_with(" look_e=0 look_n=1000 look_u=0\n"));
+    cameraSent(&region, {100}, {1});
+    assert(loglines.str() == anchor);
+
+    LLVOAvatar av(&region, 501, 51);
+    Part body;
+    body.position = {7.25,34.8,29.4};
+    body.generation = -1;
+    av.mDrawable.part = &body;
+    auto checkpointLine = [&](const char* reason = "decloud") {
+        loglines.str("");
+        checkpoint(av, reason);
+        const auto line = loglines.str();
+        assert(line.find("1234567") == std::string::npos);
+        return line;
+    };
+    note(&region, 53, 503, Step::Removed);
+    note(&region, 54, 504, Step::Replay);
+    note(&other, 52, 502, Step::Full);
+    note(&region, 55, 505, Step::Full); // point zero cannot own the first pair
+    session->startup -= milliseconds(40);
+    note(&region, 52, 502, Step::Compressed); // preceding the appearance
+    const U32 first = session->history.locate(&region,502)->firstPairMs;
+    assert(first >= 40 && first != U32_MAX);
+    session->startup -= milliseconds(300);
+    note(&region, 52, 502, Step::Full);
+    appearance(av, {{{502,U8{5}},{503,U8{6}},{504,U8{7}},{505,U8{0}}},{}});
+    auto line = checkpointLine();
+    assert(line.find("first_pair_ms=" + std::to_string(first) + "\n") != std::string::npos);
+    assert(line.find("east_dm=") == std::string::npos);
+    body.generation = 0;
+    av.orphan = true;
+    assert(checkpointLine().find("east_dm=") == std::string::npos);
+    av.orphan = false;
+    body.dead = true;
+    assert(checkpointLine().find("east_dm=") == std::string::npos);
+    body.dead = false;
+    line = checkpointLine();
+    const std::string offsets = "east_dm=-28 north_dm=148 up_dm=-6";
+    assert(line.find(offsets + " eye_e_dm=0 eye_n_dm=0 eye_u_dm=0 look_e=0 look_n=1000 look_u=0") != std::string::npos);
+    // A turn and an agent coordinate shift don't move the fixed origin.
+    gAgent.east += 256;
+    body.position.mV[0] -= 256;
+    camera.eye = {12-256,21,30};
+    camera.at = {0,-1,0};
+    assert(checkpointLine().find(offsets + " eye_e_dm=20 eye_n_dm=10 eye_u_dm=0 look_e=0 look_n=-1000 look_u=0") != std::string::npos);
+    assert(checkpointLine("progress").find("east_dm=") == std::string::npos);
+    camera.at = {0,0,1};
+    session->second = 10;
+    assert(checkpointLine("progress").find(offsets) != std::string::npos);
+    camera.eye.mV[1] = nan;
+    assert(checkpointLine().find("east_dm=") == std::string::npos);
+    camera.eye.mV[1] = 21;
+    body.position.mV[2] = 4096;
+    assert(checkpointLine().find("up_dm=40660") != std::string::npos);
+    body.position.mV[2] = nan;
+    assert(checkpointLine().find("east_dm=") == std::string::npos);
+    body.position.mV[2] = 30;
+
+    appearance(av, {{{503,U8{6}},{504,U8{7}}},{}});
+    assert(checkpointLine().find("first_pair_ms=") == std::string::npos);
+    LLDataPackerBinaryBuffer block(504);
+    packed(&region,54,&block,Step::CacheHit);
+    const auto hit = session->history.locate(&region,504)->firstPairMs;
+    assert(hit >= 340 && hit != U32_MAX);
+    assert(checkpointLine().find("first_pair_ms=" + std::to_string(hit)) != std::string::npos);
+    gAgent.region = &other;
+    assert(checkpointLine().find("sample_ms=") == std::string::npos);
+    gAgent.region = &region;
+    crossing(av);
+    appearance(av, {{{504,U8{7}}},{}});
+    assert(checkpointLine().find("sample_ms=") == std::string::npos);
+    depart(av);
+    leaveRegion(&region);
+    cameraSent(&region,camera.eye,camera.at);
+    assert(!session->login.region);
+    camera = {};
+    gAgent = {};
+    finish();
     loglines.str("");
 }
 
@@ -763,6 +896,7 @@ int main()
     testExistingPairs();
     testInitialDelivery();
     testStartup();
+    testLoginGeometry();
     testEarlyBlocks();
     testDecodeHistory();
     using namespace LLAttachmentDelivery;

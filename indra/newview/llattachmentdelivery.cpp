@@ -2,6 +2,7 @@
 #include "llviewerprecompiledheaders.h"
 
 #include "llattachmentdelivery.h"
+#include "llagent.h"
 #include "llattachmentpresentation.h"
 #include "llattachmenttraffic.h"
 #include "lldatapacker.h"
@@ -62,6 +63,14 @@ constexpr const char* steps[] = {
     "unparented", "removed", "cache_removed", "replaced"
 };
 static_assert(std::size(steps) == static_cast<size_t>(Step::Count) && std::size(steps) <= 32);
+using StartupClock = std::chrono::steady_clock;
+
+U32 startupMs(StartupClock::time_point epoch)
+{
+    const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(StartupClock::now() - epoch).count();
+    return ms >= 0 && ms < U32_MAX ? static_cast<U32>(ms) : U32_MAX;
+}
+
 struct Evidence
 {
     LLViewerRegion* region = nullptr;
@@ -70,6 +79,7 @@ struct Evidence
     U32 local = 0, mask = 0;
     Step latest = Step::Full;
     bool changedLocal = false;
+    U32 firstPairMs = U32_MAX;
 };
 
 struct History
@@ -100,7 +110,8 @@ struct History
         return candidate;
     }
 
-    void record(LLViewerRegion* region, U32 local, const LLUUID& id, Step step)
+    void record(LLViewerRegion* region, U32 local, const LLUUID& id, Step step,
+                const StartupClock::time_point* startup = nullptr)
     {
         Evidence* slot = locate(region, id);
         if (slot->region != region || slot->id != id)
@@ -125,6 +136,11 @@ struct History
             if (step == Step::Accepted || step == Step::Created || step == Step::Unparented)
                 slot->local = local;
         }
+        // Timestamp the first decoded pair, even before an appearance. A
+        // local replay, adoption or retirement alone is not network evidence.
+        if (startup && slot->firstPairMs == U32_MAX &&
+            (step == Step::Full || step == Step::Compressed || step == Step::CacheHit))
+            slot->firstPairMs = startupMs(*startup);
         slot->last = ++serial;
         slot->latest = step;
         slot->mask |= 1u << static_cast<U8>(step);
@@ -217,6 +233,9 @@ struct Wearer
     Outfit outfit;
     std::map<LLUUID, Root> roots;
     Counts counts{};
+    bool loginVisit = false, positioned = false;
+    U32 firstPairMs = U32_MAX;
+    bool timingUncertain = false;
 };
 
 struct Transition
@@ -227,11 +246,54 @@ struct Transition
     U8 routes;
 };
 
+// All offsets use the same local east/north/up axes, even after turning.
+// The precise origin stays in memory. Never print world or region positions.
+struct LoginView
+{
+    LLVector3d origin;
+    LLViewerRegion* region = nullptr;
+    bool anchored = false;
+
+    static bool validDirection(const LLVector3& dir)
+    {
+        const auto length2 = dir * dir;
+        return length2 > 0.99 && length2 < 1.01;
+    }
+
+    static void direction(std::ostream& out, const LLVector3& dir)
+    {
+        out << " look_e=" << std::lround(dir.mV[0] * 1000)
+            << " look_n=" << std::lround(dir.mV[1] * 1000)
+            << " look_u=" << std::lround(dir.mV[2] * 1000);
+    }
+
+    bool sample(std::ostream& out, const LLVOAvatar& av, const LLViewerCamera& camera) const
+    {
+        if (av.mDrawable.isNull() || av.mDrawable->isDead() || av.mDrawable->getGeneration() < 0 ||
+            av.isDead() || av.isOrphaned() || !validDirection(camera.getAtAxis())) return false;
+        const auto position = gAgent.getPosGlobalFromAgent(av.mDrawable->getWorldPosition()) - origin;
+        const auto eye = gAgent.getPosGlobalFromAgent(camera.getOrigin()) - origin;
+        for (int i = 0; i < 3; ++i)
+        {
+            if (!(std::abs(position.mdV[i]) <= 4096 && std::abs(eye.mdV[i]) <= 4096)) return false;
+        }
+        out << " east_dm=" << std::lround(position.mdV[0] * 10)
+            << " north_dm=" << std::lround(position.mdV[1] * 10)
+            << " up_dm=" << std::lround(position.mdV[2] * 10)
+            << " eye_e_dm=" << std::lround(eye.mdV[0] * 10)
+            << " eye_n_dm=" << std::lround(eye.mdV[1] * 10)
+            << " eye_u_dm=" << std::lround(eye.mdV[2] * 10);
+        direction(out, camera.getAtAxis());
+        return true;
+    }
+};
+
 struct Session
 {
     // LLFrameTimer is advanced by the viewer, so measure stalls with a
     // monotonic clock that also advances during display and socket waits.
-    using Clock = std::chrono::steady_clock;
+    using Clock = StartupClock;
+    LoginView login;
     Clock::time_point startup{}, previousTick{}, displayStart{};
     bool started = false, measuring = false;
     U32 second = 0, frames = 0, displays = 0;
@@ -499,6 +561,34 @@ struct Session
         return result;
     }
 
+    void spatial(std::ostream& out, LLVOAvatar& av, Wearer& person, const LLViewerCamera* camera,
+                 bool due, const char* reason)
+    {
+        if (!person.loginVisit || !login.region || login.region != av.getRegion() ||
+            login.region != gAgent.getRegion() || person.outfitRegion != login.region) return;
+
+        // Join the outfit to the region history only when already emitting
+        // a checkpoint. Preserve the earliest evidence across duplicate updates.
+        if (person.firstPairMs == U32_MAX)
+        {
+            for (const auto& [id, point] : person.outfit.tasks)
+            {
+                if (!point || id.isNull()) continue;
+                const auto* entry = history.locate(login.region, id);
+                if (history.lost[std::hash<LLUUID>{}(id) % History::CAPACITY])
+                    person.timingUncertain = true;
+                if (entry->region == login.region && entry->id == id)
+                    person.firstPairMs = std::min(person.firstPairMs, entry->firstPairMs);
+            }
+        }
+        out << " sample_ms=" << startupMs(startup);
+        if (person.firstPairMs != U32_MAX) out << " first_pair_ms=" << person.firstPairMs;
+        if (person.timingUncertain) out << " timing_uncertain=1";
+        const bool decloud = reason && std::string_view(reason) == "decloud";
+        if (camera && (due || decloud || (measuring && !person.positioned)) &&
+            login.sample(out, av, *camera)) person.positioned = true;
+    }
+
     void observe(LLVOAvatar& av, Wearer& person, const char* reason)
     {
         const F64 now = LLFrameTimer::getElapsedSeconds();
@@ -573,6 +663,7 @@ struct Session
                 }
             }
             LLAttachmentPresentation::append(line, av);
+            spatial(line, av, person, camera, due, reason);
         }
         LL_INFOS("AttachmentDelivery") << line.str() << LL_ENDL;
     }
@@ -793,7 +884,7 @@ void note(LLViewerRegion* region, U32 local, const LLUUID& id, Step step)
         unkeyed(Unkeyed::Incomplete);
         return;
     }
-    session->history.record(region, local, id, step);
+    session->history.record(region, local, id, step, session->started ? &session->startup : nullptr);
 }
 
 void packed(LLViewerRegion* region, U32 local, const LLDataPackerBinaryBuffer* dp, Step step)
@@ -840,6 +931,23 @@ void beginStartup()
     LLAttachmentPresentation::start();
 }
 
+void cameraSent(LLViewerRegion* region, const LLVector3& origin, const LLVector3& direction)
+{
+    if (!session || !session->measuring || session->login.anchored || !region ||
+        !LoginView::validDirection(direction)) return;
+    const auto global = gAgent.getPosGlobalFromAgent(origin);
+    for (int i = 0; i < 3; ++i)
+        if (!std::isfinite(global.mdV[i])) return;
+    auto& view = session->login;
+    view.region = region;
+    view.origin = global;
+    view.anchored = true;
+    std::ostringstream line;
+    line << "login_camera_ms=" << startupMs(session->startup);
+    LoginView::direction(line, direction);
+    LL_INFOS("AttachmentDelivery") << line.str() << LL_ENDL;
+}
+
 void beginDisplay()
 {
     if (session && session->measuring) session->displayStart = Session::Clock::now();
@@ -869,6 +977,7 @@ void arrive(LLVOAvatar& avatar)
         person = Wearer{};
     }
     person.entered = LLFrameTimer::getElapsedSeconds();
+    person.loginVisit = session->measuring;
     person.alias = ++session->entered;
     person.instance = &avatar;
     if (session->started) LLAttachmentPresentation::arrive(avatar);
@@ -890,6 +999,8 @@ void appearance(LLVOAvatar& avatar, Outfit&& outfit)
     session->unsubscribe(avatar.getID(), person->outfit);
     person->outfitRegion = avatar.getRegion();
     ++person->revision;
+    person->firstPairMs = U32_MAX;
+    person->timingUncertain = false;
     person->announced = session->history.serial;
     person->outfit = std::move(outfit);
     for (const auto& [id, point] : person->outfit.tasks)
@@ -931,8 +1042,10 @@ void depart(LLVOAvatar& avatar)
 void crossing(LLVOAvatar& avatar)
 {
     if (!on_main_thread() || !session) return;
-    if (auto* person = lookup(avatar); person && person->outfitRegion)
+    if (auto* person = lookup(avatar))
     {
+        person->loginVisit = false;
+        if (!person->outfitRegion) return;
         // The same C++ avatar can visit the same region twice. Only an
         // accepted appearance in the new visit can authorize requests.
         session->unsubscribe(avatar.getID(), person->outfit);
@@ -958,6 +1071,7 @@ void leaveRegion(LLViewerRegion* region)
 {
     if (!on_main_thread() || !session || !region) return;
     session->history.forget(region);
+    if (session->login.region == region) session->login.region = nullptr;
     for (auto& [id, person] : session->people)
     {
         if (person.outfitRegion != region) continue;

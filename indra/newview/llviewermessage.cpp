@@ -149,6 +149,7 @@
 #include "fslslbridge.h"
 #include "fsmoneytracker.h"
 #include "llattachmentsmgr.h"
+#include "llattachmentdelivery.h"
 #include "llattachmenttraffic.h"
 #include "lleconomy.h"
 #include "llfloaterbump.h"
@@ -4477,9 +4478,12 @@ void send_agent_update(bool force_send, bool send_reliable)
     }
 
     // All three branches above put last_draw_disatance_step into AgentUpdate.Far.
+    const auto result = LLAttachmentTraffic::dispatchResult(msg->mPacketsOut != packets,
+                                                           msg->mSendPacketFailureCount != failures);
     LLAttachmentTraffic::camera(gAgent.getRegion(), last_draw_disatance_step,
-        (last_camera_pos_agent - camera_pos_agent).magVec(),
-        LLAttachmentTraffic::dispatchResult(msg->mPacketsOut != packets, msg->mSendPacketFailureCount != failures));
+        (last_camera_pos_agent - camera_pos_agent).magVec(), result);
+    if (result == LLAttachmentTraffic::Send::Sent)
+        LLAttachmentDelivery::cameraSent(gAgent.getRegion(), camera_pos_agent, camera_at);
 
     // remember last update data
     last_send_time = now;

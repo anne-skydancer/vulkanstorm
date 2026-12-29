@@ -7,6 +7,7 @@
 #include <vector>
 
 class LLDataPackerBinaryBuffer;
+class LLVector3;
 class LLViewerObject;
 class LLViewerRegion;
 class LLVOCacheEntry;
@@ -56,6 +57,7 @@ void unkeyed(Unkeyed reason, U32 count = 1);
 
 void start();
 void beginStartup();
+void cameraSent(LLViewerRegion* region, const LLVector3& origin, const LLVector3& direction);
 void beginDisplay();
 void endDisplay();
 void tick();
