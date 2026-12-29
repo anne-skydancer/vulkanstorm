@@ -1050,6 +1050,8 @@ LLMeshRepoThread::LLMeshRepoThread()
     mHttpOptions->setTransferTimeout(SMALL_MESH_XFER_TIMEOUT);
     mHttpLargeOptions = std::make_shared<LLCore::HttpOptions>();
     mHttpLargeOptions->setTransferTimeout(LARGE_MESH_XFER_TIMEOUT);
+    mHttpOptions->setService(LLCore::HttpOptions::Service::Mesh);
+    mHttpLargeOptions->setService(LLCore::HttpOptions::Service::Mesh);
     // The only retry of these GETs is the schedule of llmeshretry.h (owner, 2026-12-25).  llcorehttp's own retries
     // would run inside each of its rounds.  A Retry-After header only times those, so it is not used here.
     mHttpOptions->setRetries(0);

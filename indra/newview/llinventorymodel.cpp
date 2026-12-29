@@ -3599,6 +3599,7 @@ void LLInventoryModel::initHttpRequest()
         mHttpRequestBG = new LLCore::HttpRequest;
         mHttpOptions = std::make_shared<LLCore::HttpOptions>();
         mHttpOptions->setTransferTimeout(300);
+        mHttpOptions->setService(LLCore::HttpOptions::Service::LegacyInventory);
         mHttpOptions->setUseRetryAfter(true);
         // mHttpOptions->setTrace(2);       // Do tracing of requests
         mHttpHeaders = std::make_shared<LLCore::HttpHeaders>();

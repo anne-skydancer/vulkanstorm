@@ -65,9 +65,9 @@ public:
     // the most to one host (0: no per-host admission). With HTTP/1.1
     // pipelining (libcurl before 7.62) a deep-queue class (pipelining depth
     // above 1) ran per-host limit x depth requests over per-host limit
-    // connections. libcurl 7.62 and later have no pipelining, and llcorehttp
-    // speaks HTTP/1.1 to every server, so such a class runs one request per
-    // connection: up to its connection limit in all and its per-host limit
+    // connections. With libcurl 7.62 and later we count admitted requests,
+    // including individual streams on multiplexed connections. The class
+    // runs up to its connection limit in all and its per-host limit
     // to any one host (HttpPolicy::processReadyQueue admits by host). The
     // rest wait in llcorehttp's ready queue, where no timeout runs, not in
     // libcurl's, where the wait for a connection would count against

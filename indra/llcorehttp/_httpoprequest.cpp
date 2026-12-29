@@ -615,12 +615,6 @@ HttpStatus HttpOpRequest::prepareRequest(HttpService * service)
     }
 
     check_curl_easy_setopt(mCurlHandle, CURLOPT_IPRESOLVE, CURL_IPRESOLVE_V4);
-#if LIBCURL_VERSION_NUM >= 0x073e00 // 7.62.0
-    // <Vulkanstorm> libcurl 7.62 and later negotiate HTTP/2 over TLS by
-    // default; 7.54.1 spoke HTTP/1.1 to every server. Keep HTTP/1.1 so that
-    // no server sees a different protocol from this viewer. </Vulkanstorm>
-    check_curl_easy_setopt(mCurlHandle, CURLOPT_HTTP_VERSION, (long)CURL_HTTP_VERSION_1_1);
-#endif
     check_curl_easy_setopt(mCurlHandle, CURLOPT_NOSIGNAL, 1);
     check_curl_easy_setopt(mCurlHandle, CURLOPT_URL, mReqURL.c_str());
     check_curl_easy_setopt(mCurlHandle, CURLOPT_PRIVATE, getHandle());
@@ -797,6 +791,7 @@ HttpStatus HttpOpRequest::prepareRequest(HttpService * service)
     // Default headers, each added only if the caller did not supply it
     // (compared case-insensitively).  One scan of the caller's headers.
     bool caller_connection(false), caller_keep_alive(false), caller_accept_encoding(false);
+    bool caller_host(false);
     if (mReqHeaders)
     {
         for (HttpHeaders::const_iterator it(mReqHeaders->begin()); it != mReqHeaders->end(); ++it)
@@ -812,6 +807,10 @@ HttpStatus HttpOpRequest::prepareRequest(HttpService * service)
             else if (LLStringUtil::compareInsensitive((*it).first, "Accept-Encoding") == 0)
             {
                 caller_accept_encoding = true;
+            }
+            else if (LLStringUtil::compareInsensitive((*it).first, "Host") == 0)
+            {
+                caller_host = true;
             }
         }
     }
@@ -878,6 +877,31 @@ HttpStatus HttpOpRequest::prepareRequest(HttpService * service)
     {
         xfer_timeout = timeout;
     }
+    // Only the TLS peer can confirm h2 for this connection. Leave plaintext
+    // explicitly on 1.1: even 2TLS can make PIPEWAIT delay plain HTTP.
+    const auto service_type = mReqOptions ? mReqOptions->getService() : HttpOptions::Service::Other;
+    bool negotiate = false;
+#if LIBCURL_VERSION_NUM >= 0x073e00
+    const bool https = curl_strnequal(mReqURL.c_str(), "https://", 8) != 0;
+    // Other simulator capabilities share the seed's HTTPS authority. Only
+    // extend eligibility to /cap/ there after a direct h2 response.
+    bool eligible = service_type != HttpOptions::Service::Other;
+    if (!eligible && https && service->getTransport().hasHttp2Simulator(mReqHost))
+    {
+        const auto path = mReqURL.find_first_of("/?#", 8);
+        eligible = path != std::string::npos && mReqURL.compare(path, 5, "/cap/") == 0;
+    }
+    check_curl_easy_setopt(mCurlHandle, CURLOPT_HTTP_VERSION, (long)CURL_HTTP_VERSION_1_1);
+    negotiate = eligible && !caller_host && sslPeerV && https &&
+                service->getTransport().useNegotiatedConnections(mCurlHandle, mReqPolicy);
+    if (negotiate)
+    {
+        // Confirm the TLS identity as well as the protocol. Each new TLS
+        // connection (including a redirect) needs its own ALPN selection.
+        check_curl_easy_setopt(mCurlHandle, CURLOPT_SSL_VERIFYHOST, 2L);
+        check_curl_easy_setopt(mCurlHandle, CURLOPT_HTTP_VERSION, (long)CURL_HTTP_VERSION_2TLS);
+    }
+#endif
     if (cpolicy.mPipelining > 1L)
     {
         // <Vulkanstorm> A deep-queue class keeps the doubled transfer
@@ -885,11 +909,12 @@ HttpStatus HttpOpRequest::prepareRequest(HttpService * service)
         // BUG-7694: a CDN with service issues can stall a request for as
         // long as CURLOPT_TIMEOUT allows; short enough to retry, long enough
         // for a full queue), so no request times out sooner than before.
-        // It runs one request per connection (HttpPolicyClass::activeLimit());
-        // PIPEWAIT only matters if a request ever negotiates h2. The
-        // VIEWERASSET test switch to HTTP/2 is gone. </Vulkanstorm>
+        // Wait for multiplexing on the confirmed map service. A dynamic
+        // service may select 1.1, where waiting can cost another round trip.
+        // Keep the existing 1.1 behaviour for unselected traffic. </Vulkanstorm>
         xfer_timeout *= 2L;
-        check_curl_easy_setopt(mCurlHandle, CURLOPT_PIPEWAIT, 1L);
+        const bool wait = !negotiate || service_type == HttpOptions::Service::MapTile;
+        check_curl_easy_setopt(mCurlHandle, CURLOPT_PIPEWAIT, wait ? 1L : 0L);
     }
     // *DEBUG:  Enable following override for timeout handling and "[curl:bugs] #1420" tests
     //if (cpolicy.mPipelining)

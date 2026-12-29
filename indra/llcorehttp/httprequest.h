@@ -184,14 +184,9 @@ public:
         /// Global only
         PO_TRACE,
 
-        /// If greater than 1, the class is a deep queue: it runs
-        /// PO_PER_HOST_CONNECTION_LIMIT x PO_PIPELINING_DEPTH requests
-        /// at once. <Vulkanstorm> libcurl 7.62 and later have no
-        /// HTTP/1.1 pipelining, and llcorehttp speaks HTTP/1.1 to every
-        /// server: the class keeps its connection limits
-        /// (PO_PER_HOST_CONNECTION_LIMIT per host) and runs one request per
-        /// connection, the rest waiting in llcorehttp's queue.
-        /// </Vulkanstorm>
+        /// A depth greater than 1 enables a deep queue. With modern libcurl
+        /// it caps simultaneous HTTP/2 streams per connection. The class
+        /// and per-host limits still bound admitted requests on both protocols.
         ///
         /// When PIPELINING_DEPTH is 0 or 1, this library manages
         /// connection lifecycle and honors the PO_CONNECTION_LIMIT

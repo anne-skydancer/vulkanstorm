@@ -321,7 +321,8 @@ HttpLibcurl::~HttpLibcurl()
 //    started keeps running on its pool thread (vdns/asyn-thrdd.c:290-302).
 //  - completeRequest(): curl_multi_info_read() and curl_multi_remove_handle().
 //  - processTransport(): curl_multi_perform(), see below.
-//  - this function: curl_multi_cleanup(), see below.
+//  - this function: curl_multi_cleanup() and curl_share_cleanup() after
+//    the worker has detached all easy handles from their connection caches.
 //
 // Every call that can block the HTTP worker thread, and what ends it:
 //  - waiting for a request (HttpRequestQueue::fetchAll): condition variable,
@@ -374,7 +375,8 @@ HttpLibcurl::~HttpLibcurl()
 //    (cshutdn.c:421-441; conncache.c:260-285 for the pool being discarded), so
 //    a TLS close_notify or similar is attempted once without waiting and the
 //    sockets are then closed. HTTP and HTTPS have no blocking disconnect
-//    handler.
+//    handler. The per-policy share handles discard negotiated connections
+//    through the same Curl_cpool_destroy (curl_share.c:41) on cleanup.
 //  - TLS: handshakes and closes are non-blocking inside curl_multi_perform();
 //    the close at shutdown is the best-effort attempt above.
 //  - curl_easy_cleanup() (HandleCache destructor): handles outside any multi
@@ -408,6 +410,16 @@ void HttpLibcurl::shutdown()
         delete [] mActiveHandles;
         mActiveHandles = NULL;
         mActiveHosts.clear(); // <Vulkanstorm/>
+        for (auto* pool : mNegotiatedConnections)
+        {
+            if (pool && curl_share_cleanup(pool) != CURLSHE_OK)
+            {
+                LL_WARNS(LOG_CORE) << "Could not release HTTP connection cache" << LL_ENDL;
+            }
+        }
+        mNegotiatedConnections.clear();
+        mHttp2Simulators.clear();
+        mReportedProtocols.clear();
     }
 
     mPolicyCount = 0;
@@ -424,6 +436,7 @@ void HttpLibcurl::start(int policy_count)
     mMultiHandles = new CURLM * [mPolicyCount];
     mActiveHandles = new int [mPolicyCount];
     mActiveHosts.assign(mPolicyCount, std::map<std::string, int>()); // <Vulkanstorm/>
+    mNegotiatedConnections.assign(mPolicyCount, nullptr);
 
     for (unsigned int policy_class(0); policy_class < mPolicyCount; ++policy_class)
     {
@@ -535,6 +548,8 @@ void HttpLibcurl::addOp(const HttpOpRequest::ptr_t &op)
     {
         // *TODO:  Better cleanup and recovery but not much we can do here.
         check_curl_multi_code(code);
+        mHandleCache.freeHandle(op->mCurlHandle);
+        op->mCurlHandle = nullptr;
         return;
     }
     op->mCurlActive = true;
@@ -752,6 +767,12 @@ bool HttpLibcurl::completeRequest(CURLM * multi_handle, CURL * handle, CURLcode 
     }
     // </Vulkanstorm>
 
+    if (handle && op->mStatus && op->mReqOptions &&
+        op->mReqOptions->getService() != HttpOptions::Service::Other)
+    {
+        observeProtocol(*op);
+    }
+
     if (multi_handle && handle)
     {
         // Detach from multi and recycle handle
@@ -782,6 +803,73 @@ bool HttpLibcurl::completeRequest(CURLM * multi_handle, CURL * handle, CURLcode 
     return still_active;
 }
 
+
+bool HttpLibcurl::useNegotiatedConnections(CURL* handle, unsigned int policy_class)
+{
+    // A 2TLS transfer may otherwise reuse a connection that was forced to
+    // 1.1 and never offered h2. Separate only the connection cache. Both
+    // kinds of requests still run on the same worker, multi and scheduler.
+    auto*& pool = mNegotiatedConnections.at(policy_class);
+    if (!pool)
+    {
+        pool = curl_share_init();
+        if (!pool)
+        {
+            return false;
+        }
+        if (curl_share_setopt(pool, CURLSHOPT_SHARE, CURL_LOCK_DATA_CONNECT) != CURLSHE_OK)
+        {
+            curl_share_cleanup(pool);
+            pool = nullptr;
+            return false;
+        }
+    }
+    return curl_easy_setopt(handle, CURLOPT_SHARE, pool) == CURLE_OK;
+}
+
+void HttpLibcurl::observeProtocol(const HttpOpRequest& op)
+{
+#if LIBCURL_VERSION_NUM >= 0x073e00
+    // Capture before the handle is reset. A redirect says nothing about
+    // protocol support at the original service. Never record URLs or IDs.
+    long redirects = 0, version = 0;
+    if (curl_easy_getinfo(op.mCurlHandle, CURLINFO_REDIRECT_COUNT, &redirects) != CURLE_OK || redirects ||
+        curl_easy_getinfo(op.mCurlHandle, CURLINFO_HTTP_VERSION, &version) != CURLE_OK ||
+        (version != CURL_HTTP_VERSION_1_1 && version != CURL_HTTP_VERSION_2_0))
+    {
+        return;
+    }
+    using Service = HttpOptions::Service;
+    const auto service = op.mReqOptions->getService();
+    const bool h2 = version == CURL_HTTP_VERSION_2_0;
+    if (service == Service::Simulator && curl_strnequal(op.mReqURL.c_str(), "https://", 8))
+    {
+        if (h2)
+        {
+            mHttp2Simulators.insert(op.mReqHost);
+        }
+        else
+        {
+            mHttp2Simulators.erase(op.mReqHost);
+        }
+    }
+    if (mReportedProtocols.insert({static_cast<unsigned>(service), version}).second)
+    {
+        const char* name = nullptr;
+        switch (service)
+        {
+        case Service::MapTile:         name = "map tile"; break;
+        case Service::GridList:        name = "grid list"; break;
+        case Service::Mesh:            name = "mesh"; break;
+        case Service::AIS:             name = "AIS inventory"; break;
+        case Service::LegacyInventory: name = "legacy inventory"; break;
+        case Service::Simulator:       name = "simulator capability"; break;
+        default: return;
+        }
+        LL_INFOS(LOG_CORE) << "Direct " << name << " response used HTTP/" << (h2 ? "2" : "1.1") << LL_ENDL;
+    }
+#endif
+}
 
 int HttpLibcurl::getActiveCount() const
 {
@@ -838,10 +926,8 @@ void HttpLibcurl::policyUpdated(unsigned int policy_class)
     //
     // A deep-queue class keeps the connections it had with HTTP/1.1
     // pipelining: up to its per-host limit to a host and its connection
-    // limit in all. With libcurl 7.62+ it runs one request per connection
-    // (HttpPolicyClass::activeLimit() and hostLimit(), admitted per host by
-    // HttpPolicy::processReadyQueue); the rest wait in llcorehttp's ready
-    // queue, as they waited in a pipeline before.
+    // limit in all. HttpPolicy::processReadyQueue applies these limits
+    // to admitted requests even when HTTP/2 streams share a connection.
     HttpPolicy & policy(mService->getPolicy());
     const HttpPolicyClass & options(policy.getClassOptions(policy_class));
     CURLM * multi_handle(mMultiHandles[policy_class]);
@@ -880,7 +966,13 @@ void HttpLibcurl::policyUpdated(unsigned int policy_class)
     {
         check_curl_multi_setopt(multi_handle,
                                 CURLMOPT_PIPELINING,
+#if LIBCURL_VERSION_NUM >= 0x073e00
+                                // Allow e.g. inventory streams to share an h2
+                                // connection. Explicit 1.1 stays single-request.
+                                CURLPIPE_MULTIPLEX);
+#else
                                 CURLPIPE_NOTHING);
+#endif
         check_curl_multi_setopt(multi_handle,
                                 CURLMOPT_MAX_HOST_CONNECTIONS,
                                 0L);
@@ -950,6 +1042,13 @@ void HttpLibcurl::HandleCache::freeHandle(CURL * handle)
         return;
     }
 
+    // curl_easy_reset preserves share membership. Cancellation and normal
+    // completion both return here after curl_multi_remove_handle.
+    if (curl_easy_setopt(handle, CURLOPT_SHARE, static_cast<CURLSH*>(nullptr)) != CURLE_OK)
+    {
+        curl_easy_cleanup(handle);
+        return;
+    }
     curl_easy_reset(handle);
     if (! mHandleTemplate)
     {
