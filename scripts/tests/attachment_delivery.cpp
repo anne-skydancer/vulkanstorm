@@ -12,6 +12,8 @@
 #include <map>
 #include <unordered_map>
 #include <chrono>
+#include <functional>
+#include <memory>
 #include "../../indra/llmessage/llattachmentintake.h"
 #include "../../indra/newview/llattachmenttiming.h"
 
@@ -93,16 +95,40 @@ struct LLVector3d
     }
 };
 class LLViewerRegion;
-struct TestAgent
+struct LLAgent
 {
-    LLViewerRegion* region = nullptr;
+    LLViewerRegion* mRegionp = nullptr;
+    bool mInterestList360Enabled = true, mFSAreaSearchActive = false, m360CaptureActive = false;
+    bool interestList360Enabled() const { return mInterestList360Enabled; }
+    void setInterestList360Enabled(bool);
+    bool wants360(const LLViewerRegion*) const;
+    void refreshInterestListModes();
+    void enter(LLViewerRegion*);
     double east = 0;
-    LLViewerRegion* getRegion() const { return region; }
+    LLViewerRegion* getRegion() const { return mRegionp; }
     LLVector3d getPosGlobalFromAgent(const LLVector3& v) const
     {
         return {{east + v.mV[0],v.mV[1],v.mV[2]}};
     }
 } gAgent;
+struct LLWorld
+{
+    static LLWorld* getInstance() { static LLWorld world; return &world; }
+    std::vector<LLViewerRegion*> regions;
+    const auto& getRegionList() const { return regions; }
+};
+struct LLApp { static bool isExiting() { return false; } };
+bool gDisconnected = false;
+const std::string IL_MODE_DEFAULT = "default", IL_MODE_360 = "360";
+using LLSD = std::map<std::string, std::string>;
+template<class T> struct LLHandle
+{
+    std::shared_ptr<T*> target = std::make_shared<T*>(nullptr);
+    T* get() const { return *target; }
+    bool isDead() const { return !get(); }
+    void bind(T* obj) { unbind(); target = std::make_shared<T*>(obj); }
+    void unbind() { *target = nullptr; }
+};
 struct LLViewerCamera
 {
     static LLViewerCamera* getInstance() { static LLViewerCamera camera; return &camera; }
@@ -168,9 +194,31 @@ public:
         return e;
     }
     U32 address = 1;
-    bool alive = true;
-    bool isAlive() const { return alive; }
+    bool mAlive = true;
+    bool isAlive() const { return mAlive; }
     bool ready = true, interest = true, refuse = false;
+    bool mDead = false, defer = false, rejectPost = false;
+    std::string mInterestListMode = IL_MODE_DEFAULT;
+    LLHandle<LLViewerRegion> mInterestPost;
+    double mRetryDefaultAfter = 0.;
+    ~LLViewerRegion() { mInterestPost.unbind(); }
+    void circuitLive();
+    void replaceSeed();
+    bool interestList360Ready() const;
+    void updateInterestListMode();
+    std::vector<std::string> posts;
+    std::function<void(bool)> respond;
+    bool requestPostCapability(const std::string& cap, LLSD& body,
+                               std::function<void(const LLSD&)> ok, std::function<void(const LLSD&)> fail)
+    {
+        assert(cap == "InterestList" && mAlive && ready && interest);
+        posts.push_back(body.at("mode"));
+        if (rejectPost) return false;
+        if (defer)
+            respond = [ok, fail](bool accepted) { (accepted ? ok : fail)({}); };
+        else ok({});
+        return true;
+    }
     U32 attempts = 0, resets = 0;
     bool capabilitiesReceived() const { return ready; }
     bool isCapabilityAvailable(std::string_view capability) const
@@ -180,7 +228,8 @@ public:
     }
     void resetInterestList()
     {
-        assert(this == gAgent.getRegion() && alive && ready && interest);
+        assert(this == gAgent.getRegion() && mAlive && ready && interest);
+        assert(interestList360Ready() && gAgent.interestList360Enabled());
         ++attempts;
         if (!refuse) ++resets;
     }
@@ -245,6 +294,9 @@ public:
     }
 };
 LLVOAvatar* LLViewerObject::asAvatar() { return static_cast<LLVOAvatar*>(this); }
+LLVOAvatar selfAvatar(nullptr, 1000001, 1000001);
+LLVOAvatar* gAgentAvatarp = &selfAvatar;
+bool isAgentAvatarValid() { return gAgentAvatarp && !gAgentAvatarp->isDead(); }
 namespace LLAssetType { enum EType { AT_PERSON, AT_OBJECT }; }
 struct FSAssetBlacklist
 {
@@ -281,6 +333,8 @@ struct TestMessages
 TestMessages* gMessageSystem = &messages;
 namespace LLAttachmentTraffic
 {
+    enum class Interest { Default, Surround };
+    void interest(LLViewerRegion*, Interest, bool) {}
     U32 starts = 0, hits = 0, incomplete = 0;
     std::vector<std::pair<U32, bool>> reports;
     void start() { ++starts; hits = incomplete = 0; }
@@ -302,6 +356,7 @@ namespace LLAttachmentPresentation
 }
 
 #include "delivery.inc"
+#include "interest.inc"
 #include "visitor.inc"
 
 static void testStartup()
@@ -405,7 +460,7 @@ static void testLoginGeometry()
     using namespace std::chrono;
     start();
     LLViewerRegion region, other;
-    gAgent.region = &region;
+    gAgent.mRegionp = &region;
     gAgent.east = 1234567;
     auto& camera = *LLViewerCamera::getInstance();
     camera.eye = {10,20,30};
@@ -486,9 +541,9 @@ static void testLoginGeometry()
     const auto hit = session->history.locate(&region,504)->firstPairMs;
     assert(hit >= 340 && hit != U32_MAX);
     assert(checkpointLine().find("first_pair_ms=" + std::to_string(hit)) != std::string::npos);
-    gAgent.region = &other;
+    gAgent.mRegionp = &other;
     assert(checkpointLine().find("sample_ms=") == std::string::npos);
-    gAgent.region = &region;
+    gAgent.mRegionp = &region;
     crossing(av);
     appearance(av, {{{504,U8{7}}},{}});
     assert(checkpointLine().find("sample_ms=") == std::string::npos);
@@ -808,9 +863,9 @@ static void testInitialDelivery()
     none();
     local.erase(host | 11);
     cached();
-    region.alive = false;
+    region.mAlive = false;
     none();
-    region.alive = true;
+    region.mAlive = true;
     one();
     retire(&region, 11, 100);
     packed(&region, 11, &cache.packed, Step::CacheHit);
@@ -1015,13 +1070,186 @@ static void testDeliveryProfile()
     std::cout << "Profile: delivery selection, identity, matching, children, removal and revisit passed\n";
 }
 
+static void testInterestMode()
+{
+    using namespace LLAttachmentDelivery;
+    using namespace std::chrono_literals;
+    LLViewerRegion here, neighbor, other;
+    LLWorld::getInstance()->regions = {&here, &neighbor, &other};
+    start();
+    assert(gAgent.interestList360Enabled());
+    gAgent.refreshInterestListModes();
+    here.mAlive = false;
+    gAgent.enter(&here);
+    assert(here.posts.empty() && neighbor.posts.empty() && other.posts.empty());
+    here.circuitLive(); // capabilities arrived first
+    gAgent.refreshInterestListModes();
+    assert(here.interestList360Ready() && here.posts.size() == 1 && here.posts.front() == "360");
+    assert(neighbor.posts.empty() && other.posts.empty());
+
+    LLVOAvatar av(&here, 1, 21);
+    gObjectList.scene[av.id] = &av;
+    arrive(av);
+    const auto t = Session::Clock::now();
+    auto check = [&](auto offset) { session->checkInterest(t + offset); };
+    gAgentAvatarp = nullptr;
+    check(0s);
+    gAgentAvatarp = &selfAvatar;
+    selfAvatar.dead = true;
+    check(200s);
+    selfAvatar.dead = false;
+    selfAvatar.mLastRezzedStatus = 1;
+    check(400s);
+    assert(!session->interestRegion && !here.attempts);
+    selfAvatar.mLastRezzedStatus = 4;
+    check(500s);
+    check(619999ms);
+    assert(!here.attempts);
+    gAgent.enter(&here); // a redundant notification must not restart the clock
+    check(620s);
+    assert(here.resets == 1);
+    gAgent.setInterestList360Enabled(false);
+    check(800s);
+    assert(here.posts.back() == "default" && !session->interestRegion && here.attempts == 1);
+    gAgent.setInterestList360Enabled(true);
+    check(900s);
+    check(1019999ms);
+    assert(here.resets == 1 && neighbor.posts.empty() && other.posts.empty());
+    check(1020s);
+    assert(here.resets == 2);
+
+    // Both tools temporarily need the neighboring regions, even if the
+    // automatic preference is toggled while they are open.
+    gAgent.mFSAreaSearchActive = true;
+    gAgent.refreshInterestListModes();
+    gAgent.m360CaptureActive = true;
+    gAgent.refreshInterestListModes();
+    assert(neighbor.posts.size() == 1 && neighbor.interestList360Ready());
+    gAgent.mFSAreaSearchActive = false;
+    gAgent.refreshInterestListModes();
+    assert(other.posts.size() == 1 && other.interestList360Ready());
+    gAgent.setInterestList360Enabled(false);
+    check(1240s);
+    assert(here.interestList360Ready() && here.resets == 2 && !session->interestRegion);
+    gAgent.setInterestList360Enabled(true);
+    gAgent.m360CaptureActive = false;
+    gAgent.refreshInterestListModes();
+    assert(here.posts.size() == 3 && here.interestList360Ready());
+    assert(neighbor.posts.size() == 2 && neighbor.posts.back() == "default" && other.posts == neighbor.posts);
+    assert(!neighbor.attempts && !other.attempts);
+
+    // The circuit can also arrive before the capability. A refused restore
+    // on a previous region must not be stranded, or retried every frame.
+    neighbor.ready = false;
+    here.rejectPost = true;
+    gAgent.enter(&neighbor);
+    assert(here.posts.size() == 4 && !here.interestList360Ready() && neighbor.posts.size() == 2);
+    neighbor.ready = true;
+    neighbor.updateInterestListMode();
+    assert(neighbor.interestList360Ready() && neighbor.posts.size() == 3);
+    here.rejectPost = false;
+    LLFrameTimer::now += 119.;
+    here.circuitLive();
+    assert(here.posts.size() == 4);
+    LLFrameTimer::now += 1.;
+    here.circuitLive();
+    here.circuitLive();
+    assert(here.posts.size() == 5 && here.posts.back() == "default" && here.mInterestListMode == "default");
+    assert(other.posts.size() == 2 && !neighbor.attempts && !other.attempts);
+    finish();
+    LLFrameTimer::now = 0.;
+    LLWorld::getInstance()->regions.clear();
+    gAgent = {};
+    gObjectList = {};
+    loglines.str("");
+    std::cout << "Interest mode: occupied only, self readiness, manual pause, overlapping tools and restore passed\n";
+}
+
+static void testInterestResponses()
+{
+    using namespace LLAttachmentDelivery;
+    using namespace std::chrono_literals;
+    LLViewerRegion a, b;
+    a.defer = true;
+    gAgent.enter(&a);
+    start();
+    LLVOAvatar av(&a, 1, 21);
+    gObjectList.scene[av.id] = &av;
+    arrive(av);
+    auto now = Session::Clock::now();
+    session->checkInterest(now);
+    auto due = [&]() { session->checkInterest(now += 120s); };
+    due();
+    assert(!a.attempts && a.posts.size() == 1);
+    auto reply = a.respond;
+    reply(false);
+    assert(!a.interestList360Ready() && a.posts.size() == 1);
+    due();
+    assert(a.posts.size() == 2 && !a.attempts);
+    reply = a.respond;
+    reply(true);
+    due();
+    assert(a.attempts == 1);
+
+    // Cross back before A's default request completes. Never overlap posts
+    // or allow a reset on a mode that has not been acknowledged.
+    gAgent.enter(&b);
+    assert(b.interestList360Ready() && a.posts.back() == "default");
+    reply = a.respond;
+    gAgent.enter(&a);
+    assert(!a.interestList360Ready() && a.posts.size() == 3 && b.posts.back() == "default");
+    due();
+    due();
+    assert(a.attempts == 1 && a.posts.size() == 3);
+    reply(true);
+    assert(a.posts.size() == 4 && a.posts.back() == "360");
+    reply = a.respond;
+    gAgent.enter(&b);
+    reply(true);
+    assert(a.posts.size() == 5 && a.posts.back() == "default");
+    reply = a.respond;
+    reply(true);
+    assert(!a.interestList360Ready() && b.interestList360Ready());
+
+    // A replacement seed must invalidate the outstanding reply without
+    // assuming the old request never reached the simulator.
+    gAgent.enter(&a);
+    reply = a.respond;
+    a.ready = false;
+    a.replaceSeed();
+    gAgent.enter(&b);
+    a.ready = true;
+    a.updateInterestListMode();
+    assert(a.posts.size() == 7 && a.posts.back() == "default");
+    reply(true);
+    assert(!a.mInterestPost.isDead() && !a.interestList360Ready());
+    reply = a.respond;
+    reply(true);
+    a.replaceSeed();
+    a.updateInterestListMode();
+    assert(a.posts.size() == 7 && a.mInterestListMode == "default");
+    b.replaceSeed();
+    b.updateInterestListMode();
+    assert(b.interestList360Ready() && b.posts.size() == 6);
+    gDisconnected = true;
+    gAgent.setInterestList360Enabled(false);
+    assert(b.posts.size() == 6);
+    gDisconnected = false;
+    assert(!b.attempts);
+    finish();
+    gAgent = {};
+    gObjectList = {};
+    loglines.str("");
+    std::cout << "Interest responses: deferred, refused, rapid return, renewed capabilities and disconnect passed\n";
+}
+
 static void testInterestSchedule()
 {
     using namespace LLAttachmentDelivery;
     using namespace std::chrono_literals;
     LLViewerRegion here, neighbor;
     LLVOAvatar av(&here, 1, 21), other(&neighbor, 2, 22);
-    gAgent.region = &here;
+    gAgent.enter(&here);
     gObjectList.scene = {{av.id, &av}, {other.id, &other}};
     start();
     Joint joint{nullptr}, second{nullptr}, adjacent{nullptr};
@@ -1081,9 +1309,9 @@ static void testInterestSchedule()
     check(3720s);
     assert(here.resets == 5);
     here.interest = true;
-    here.alive = false;
+    here.mAlive = false;
     check(3840s);
-    here.alive = true;
+    here.mAlive = true;
     check(3959s);
     check(4078s);
     assert(here.resets == 5);
@@ -1091,10 +1319,11 @@ static void testInterestSchedule()
     assert(here.resets == 6);
 
     // Re-entering the same connected region between frames restarts the visit.
-    agentRegionChanged();
+    gAgent.enter(&neighbor);
+    gAgent.enter(&here);
     check(4199s);
     assert(here.resets == 6);
-    gAgent.region = &neighbor;
+    gAgent.enter(&neighbor);
     check(4319s);
     check(4438999ms);
     assert(here.resets == 6 && !neighbor.attempts);
@@ -1125,7 +1354,7 @@ static void testInterestScope()
     using namespace std::chrono_literals;
     start();
     LLViewerRegion region;
-    gAgent.region = &region;
+    gAgent.enter(&region);
     LLVOAvatar av(&region, 1, 21), replacement(&region, 1, 31);
     gObjectList.scene[av.id] = &av;
     auto now = Session::Clock::now();
@@ -1203,7 +1432,7 @@ static void testInterestCrowd()
     using namespace LLAttachmentDelivery;
     using namespace std::chrono;
     LLViewerRegion region;
-    gAgent.region = &region;
+    gAgent.enter(&region);
     start();
     constexpr U32 people = 72, slots = 20;
     std::vector<LLVOAvatar> avatars;
@@ -1252,6 +1481,10 @@ static void testInterestCrowd()
 
 int main()
 {
+    selfAvatar.self = true;
+    selfAvatar.mLastRezzedStatus = 4;
+    testInterestMode();
+    testInterestResponses();
     testInterestSchedule();
     testInterestScope();
     testInterestCrowd();

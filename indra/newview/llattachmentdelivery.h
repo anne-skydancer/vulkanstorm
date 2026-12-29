@@ -60,7 +60,7 @@ void beginStartup();
 void cameraSent(LLViewerRegion* region, const LLVector3& origin, const LLVector3& direction);
 void beginDisplay();
 void endDisplay();
-void agentRegionChanged();
+void restartInterestClock();
 void tick(bool in_world);
 void finish();
 void arrive(LLVOAvatar& avatar);

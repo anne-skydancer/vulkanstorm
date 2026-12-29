@@ -551,8 +551,8 @@ public:
     };
     typedef std::set<LLViewerRegion*, CompareRegionByLastUpdate> region_priority_list_t;
 
-    void setInterestListMode(const std::string & new_mode);
-    const std::string & getInterestListMode() const { return mInterestListMode; }
+    void updateInterestListMode();
+    bool interestList360Ready() const;
 
     void resetInterestList();
 

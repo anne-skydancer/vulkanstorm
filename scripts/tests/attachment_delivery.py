@@ -34,6 +34,25 @@ def main():
         end = region.index('\n}', first) + 2
         (work / 'visitor.inc').write_text(region[:region.index('*/') + 2] + '\n' +
                                           region[first:end], encoding='utf-8')
+        # Exercise the actual mode posting, crossing and menu state transitions.
+        agent = (VIEWER / 'llagent.cpp').read_text(encoding='utf-8-sig')
+        with (work / 'interest.inc').open('w', encoding='utf-8') as inc:
+            inc.write(agent[:agent.index('*/') + 2] + '\n')
+            inc.write(agent[agent.index('bool LLAgent::wants360('):
+                            agent.index('bool LLAgent::requestPostCapability(')])
+            inc.write('void LLAgent::enter(LLViewerRegion* regionp)\n{\n')
+            first = agent.index('    auto* previous = mRegionp;')
+            inc.write(agent[first:agent.index('    // TODO - most of what follows', first)])
+            inc.write('}\n')
+            inc.write(region[:region.index('*/') + 2] + '\n')
+            first = region.index('    if (!mAlive ||', region.index('void LLViewerRegion::updateNetStats('))
+            inc.write('void LLViewerRegion::circuitLive()\n{\n' +
+                      region[first:region.index('    mDeltaTime = dt;', first)] + '}\n')
+            first = region.index('    if (!mImpl->mInterestPost.isDead()', region.index('void LLViewerRegion::setSeedCapability('))
+            inc.write('void LLViewerRegion::replaceSeed()\n{\n' +
+                      region[first:region.index('    mImpl->mCapabilities.clear();', first)] + '}\n')
+            inc.write(region[region.index('bool LLViewerRegion::interestList360Ready('):
+                             region.index('void LLViewerRegion::resetInterestList()')])
         cache = (VIEWER / 'llvocache.h').read_text(encoding='utf-8-sig')
         first = cache.index('void setValid(bool valid = true)')
         end = cache.index('void setUpdateFlags(', first)

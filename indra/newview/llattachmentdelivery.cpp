@@ -17,6 +17,7 @@
 #include "llviewerobjectlist.h"
 #include "llviewerregion.h"
 #include "llvoavatar.h"
+#include "llvoavatarself.h"
 #include "llvocache.h"
 #include "llvovolume.h"
 #include "message.h"
@@ -605,7 +606,8 @@ struct Session
     {
         constexpr auto interval = std::chrono::seconds(120);
         auto* region = gAgent.getRegion();
-        if (!region || !region->isAlive() || !region->capabilitiesReceived())
+        if (!gAgent.interestList360Enabled() || !region || !region->isAlive() ||
+            !region->capabilitiesReceived() || !isAgentAvatarValid() || !gAgentAvatarp->isFullyLoaded())
         {
             interestRegion = nullptr;
             return;
@@ -614,12 +616,20 @@ struct Session
         {
             interestRegion = region;
             nextInterestCheck = now + interval;
+            LL_INFOS("AttachmentDelivery") << "Interest clock started after self loaded region="
+                                            << LLAttachmentTraffic::regionAlias(region) << LL_ENDL;
             return;
         }
         if (now < nextInterestCheck) return;
         // One opportunity per interval, even after a stall or failed submit.
         nextInterestCheck = now + interval;
         if (!region->isCapabilityAvailable("InterestList")) return;
+        if (!region->interestList360Ready())
+        {
+            // At most one retry per deadline. A pending POST is coalesced.
+            region->updateInterestListMode();
+            return;
+        }
         for (const auto& [id, person] : people)
         {
             auto* live = gObjectList.findObject(id);
@@ -1328,9 +1338,9 @@ void request(LLViewerObject& object, const LLUUID& asset, S32 lod)
     obj.lod = lod;
 }
 
-void agentRegionChanged()
+void restartInterestClock()
 {
-    // A round trip between frames can reuse the same still-connected region.
+    // A round trip or an off/on toggle can happen between frames.
     if (session) session->interestRegion = nullptr;
 }
 
