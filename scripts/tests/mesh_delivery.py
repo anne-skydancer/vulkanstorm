@@ -28,6 +28,28 @@ def extract(work):
         return text[begin:text.index(after, begin)] + '\n'
 
     license_text = source[:source.index('*/') + 2] + '\n'
+    llmath = REPO / 'indra' / 'llmath'
+    storage = (llmath / 'llvolume.cpp').read_text(encoding='utf-8-sig')
+    interface = (llmath / 'llvolume.h').read_text(encoding='utf-8-sig')
+    volume_header = interface[:interface.index('*/') + 2] + '\n'
+    (work / 'sculpt.inc').write_text(volume_header + section(
+        interface, 'constexpr U8 LL_SCULPT_TYPE_NONE', 'constexpr S32 LL_SCULPT_MESH_MAX_FACES'
+    ), encoding='utf-8')
+    (work / 'faces.inc').write_text(volume_header + section(
+        interface, '    const face_list_t& getVolumeFaces() const', '    void shareMeshFaces('
+    ) + section(
+        interface, '    bool hasSharedMeshFaces()', '    LLVector2 getTextureExtentScale('
+    ) + section(
+        interface, '    LLVector2 getTextureExtentScale(', '\n    }'
+    ) + '    }\n', encoding='utf-8')
+    (work / 'release.inc').write_text(storage[:storage.index('*/') + 2] + '\n' + section(
+        storage, 'void LLVolume::releaseMeshFaces()', '\n}'
+    ) + '}\n', encoding='utf-8')
+    # Keep the entire transfer body, with the fixture's invocation count outside it.
+    transfer = storage[storage.index('void LLVolume::shareMeshFaces(LLVolume* decoded)'):]
+    (work / 'share.inc').write_text(storage[:storage.index('*/') + 2] + '\n' + section(
+        transfer, '\n{', '\n}'
+    ) + '}\n', encoding='utf-8')
     (work / 'requests.inc').write_text(license_text + section(
         header, 'typedef U64 MeshDemand;', 'class MeshLoadData\n'
     ), encoding='utf-8')
@@ -38,6 +60,15 @@ def extract(work):
     ), encoding='utf-8')
     (work / 'results.inc').write_text(license_text + section(
         header, '    class LODRequest : public RequestStats\n', '    //set of requested skin info'
+    ) + section(
+        header, '    struct PendingLODs\n', '    using pending_lod_map ='
+    ), encoding='utf-8')
+    (work / 'header_lods.inc').write_text(license_text + section(
+        source, '        if (has_pending_lods)', '\n    }\n\n    return MESH_OK;'
+    ), encoding='utf-8')
+    (work / 'header_race.inc').write_text(license_text + section(
+        source[source.index('pending_lod_map::mapped_type wishes{}'):],
+        '            LLMutexLock lock(mMutex);', '\n        }\n        return;'
     ), encoding='utf-8')
     (work / 'waiting.inc').write_text(license_text + section(
         header, 'class MeshLoadData\n', '\n};'
@@ -52,9 +83,7 @@ def extract(work):
         source, 'void LLMeshRepository::notifyMeshLoaded(', 'S32 LLMeshRepository::getActualMeshLOD('
     ), encoding='utf-8')
     (work / 'asking.inc').write_text(license_text + section(
-        source, 'static bool wants_mesh(', '// Thread: main, without a lock: the objects told'
-    ) + section(
-        source, 'MeshDemand PendingRequestBase::demand() const', 'LLViewerFetchedTexture* LLMeshUploadThread::FindViewerTexture'
+        source, 'static bool wants_mesh(', 'LLViewerFetchedTexture* LLMeshUploadThread::FindViewerTexture'
     ) + section(
         source, 'void LLMeshRepository::unregisterMesh(', '// Lots of dead objects make expensive calls'
     ) + section(
@@ -71,7 +100,7 @@ def extract(work):
     ), encoding='utf-8')
     volume = (VIEWER / 'llvovolume.cpp').read_text(encoding='utf-8-sig')
     (work / 'score.inc').write_text(license_text + section(
-        source, 'F32 calculate_score(LLVOVolume* object)', 'MeshDemand PendingRequestBase::demand()'
+        source, 'F32 calculate_score(LLVOVolume* object)', 'static bool wants_mesh('
     ), encoding='utf-8')
     (work / 'worn.inc').write_text(volume[:volume.index('*/') + 2] + '\n' + section(
         volume, 'S32 LLVOVolume::skinPendingLOD()', '\n}'
@@ -113,14 +142,22 @@ def main():
         work = Path(name)
         extract(work)
         cc = os.environ.get('CXX') or shutil.which('cl.exe') or 'c++'
+        packages = next((path for path in sorted(REPO.glob('build-*/packages/include'))
+                         if (path / 'boost/unordered/unordered_flat_set.hpp').is_file()), None)
+        if not packages:
+            raise RuntimeError('Mesh delivery needs the Autobuild Boost headers under build-*/packages/include')
         for test in ('mesh_delivery', 'first_mesh', 'mesh_order', 'worn_skin'):
             exe = work / (test + '.exe')
             if Path(cc).stem.lower() in ('cl', 'clang-cl'):
                 flags = ['/nologo', '/std:c++20', '/O2', '/EHsc', '/W4', '/WX',
                          '/I' + name, '/I' + str(VIEWER), '/Fe:' + str(exe)]
+                if test == 'mesh_delivery':
+                    flags += ['/external:I' + str(packages), '/external:W0']
             else:
                 flags = ['-std=c++20', '-O2', '-Wall', '-Wextra', '-Werror',
                          '-I', name, '-I', VIEWER, '-o', exe]
+                if test == 'mesh_delivery':
+                    flags += ['-isystem', packages]
             subprocess.run([cc, *flags, HERE / (test + '.cpp')], check=True, cwd=work, env=env)
             subprocess.run([exe], check=True, cwd=work, env=env, timeout=30)
 

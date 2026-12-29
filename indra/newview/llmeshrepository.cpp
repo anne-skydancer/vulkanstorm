@@ -90,8 +90,8 @@
 #include <boost/iostreams/device/array.hpp>
 #include <boost/iostreams/stream.hpp>
 
+#include <boost/container/small_vector.hpp>
 #include <map>
-#include <optional>
 #include <random>
 #include <set>
 // </FS:Beq pp Rye>
@@ -643,6 +643,12 @@ F32 calculate_score(LLVOVolume* object)
     return drawable->getRadius() / llmax(drawable->mDistanceWRTCamera, 1.f);
 }
 
+// A dead volume stays registered until it is deleted.
+static bool wants_mesh(const LLVOVolume* vobj, const LLUUID& mesh_id)
+{
+    return !vobj->isDead() && vobj->getVolume() && vobj->getVolume()->getParams().isMeshSculpt() && vobj->getMeshID() == mesh_id;
+}
+
 MeshDemand PendingRequestBase::demand() const
 {
     return mTrackedData->mDemand;
@@ -650,6 +656,17 @@ MeshDemand PendingRequestBase::demand() const
 
 MeshDemand PendingRequestLOD::markIssued()
 {
+    // The original requester may have left before this dispatch slot.
+    if (const auto* live = mTrackedData->mVolumes.first(
+            [&](const LLVOVolume* object) { return wants_mesh(object, mId); }))
+    {
+        const auto& params = live->getVolume()->getParams();
+        if (params.getSculptType() != mMeshParams.getSculptType())
+        {
+            mMeshParams = params;
+            mTrackedData->mOrientation = params.getSculptType() & LL_SCULPT_FLAG_MASK;
+        }
+    }
     mTrackedData->mIssued = demand();
     return mTrackedData->mIssued;
 }
@@ -659,14 +676,14 @@ void PendingRequestBase::updateScore()
     mScore = 0;
     if (mTrackedData)
     {
-        for (LLVOVolume* volume : mTrackedData->mVolumes)
+        mTrackedData->mVolumes.each([&](LLVOVolume* volume)
         {
             F32 cur_score = calculate_score(volume);
             if (cur_score > 0)
             {
                 mScore = llmax(mScore, cur_score);
             }
-        }
+        });
     }
 }
 
@@ -1616,7 +1633,7 @@ void LLMeshRepoThread::loadMeshLOD(const LLUUID& mesh_id, const LLVolumeParams& 
             if (lod < LLModel::NUM_LODS && lod >= 0)
             {
                 // A late cancellation retry cannot displace a newer registration.
-                pending->second[lod] = std::max(pending->second[lod], demand);
+                pending->second.add(lod, demand, mesh_params);
             }
             else
             {
@@ -1635,9 +1652,7 @@ void LLMeshRepoThread::loadMeshLOD(const LLUUID& mesh_id, const LLVolumeParams& 
             }
 
             //if no header request is pending, fetch header
-            auto& array = mPendingLOD[mesh_id];
-            std::fill(array.begin(), array.end(), 0);
-            array[lod] = demand;
+            mPendingLOD[mesh_id].add(lod, demand, mesh_params);
 
             LLMutexLock queue_lock(mMutex);
             mHeaderReqQ.push(HeaderRequest(mesh_params));
@@ -2700,27 +2715,30 @@ EMeshProcessingResult LLMeshRepoThread::headerReceived(const LLVolumeParams& mes
         {
             std::array<bool, LLModel::NUM_LODS> missing_lods{};
             bool has_missing_lods = false;
-            for (S32 i = 0; i < pending_lods.size(); ++i)
+            for (S32 i = 0; i < LLModel::NUM_LODS; ++i)
             {
-                if (pending_lods[i] > 0 && lod_size[i] > 0)
+                const MeshDemand demand = pending_lods.demands[i];
+                if (!demand) continue;
+                if (lod_size[i] > 0)
                 {
+                    const auto params = pending_lods.paramsFor(i, mesh_params);
                     // try to load from data we just received
                     bool request_lod = true;
                     S32 offset = (S32)header_size + lod_offset[i];
                     if (offset + lod_size[i] <= data_size)
                     {
                         // initial request is 4096 bytes, it's big enough to fit this lod
-                        request_lod = lodReceived(mesh_params, i, data + offset, lod_size[i], pending_lods[i]) != MESH_OK;
+                        request_lod = lodReceived(params, i, data + offset, lod_size[i], demand) != MESH_OK;
                     }
                     if (request_lod)
                     {
                         LLMutexLock lock(mMutex);
-                        LODRequest req(mesh_params, i, pending_lods[i]);
+                        LODRequest req(params, i, demand);
                         mLODReqQ.push(req);
                         LLMeshRepository::sLODProcessing++;
                     }
                 }
-                else if (pending_lods[i] > 0 && i < LLVolumeLODGroup::NUM_LODS)
+                else if (i < LLVolumeLODGroup::NUM_LODS)
                 {
                     // the mesh does not have this LOD (or no data at all): the volumes waiting for it must not
                     // keep waiting, they pick the best LOD the header lists
@@ -2736,7 +2754,7 @@ EMeshProcessingResult LLMeshRepoThread::headerReceived(const LLVolumeParams& mes
                 {
                     if (missing_lods[i])
                     {
-                        mUnavailableQ.emplace_back(mesh_params, i, pending_lods[i]);
+                        mUnavailableQ.emplace_back(pending_lods.paramsFor(i, mesh_params), i, pending_lods.demands[i]);
                     }
                 }
             }
@@ -3744,12 +3762,6 @@ void LLMeshUploadThread::onCompleted(LLCore::HttpHandle handle, LLCore::HttpResp
 }
 
 
-// A dead volume stays registered until it is deleted.
-static bool wants_mesh(const LLVOVolume* vobj, const LLUUID& mesh_id)
-{
-    return !vobj->isDead() && vobj->getVolume() && vobj->getVolume()->getParams().isMeshSculpt() && vobj->getMeshID() == mesh_id;
-}
-
 // Thread: main, without a lock: the objects told of their meshes may ask for others.
 // Meshes are streamed (llmeshstream.h): each frame hands over a share of what has arrived, the most urgent first. Of one
 // mesh the success goes before the failure. Skins and all other failures go at once.
@@ -3812,15 +3824,21 @@ void LLMeshRepoThread::notifyLoadedMeshes()
     {
         mStreamFrame = tick;
         // a teleport, or somebody who left: without anybody who waits it would only take up a share
-        mStream.drop([](const LoadedMesh& mesh)
+        auto abandoned = [](const LoadedMesh& mesh)
         {
             auto& waiting = gMeshRepo.mLoadingMeshes[mesh.mLOD];
             const auto it = waiting.find(mesh.mMeshParams.getSculptID());
             if (it == waiting.end()) return true;
+            // A replacement may join the same issued decode. A duplicate
+            // completion must never consume a later orientation's request.
+            const auto& data = it->second;
+            if (mesh.mDemand != (data.mIssued ? data.mIssued : data.mDemand) &&
+                (mesh.mMeshParams.getSculptType() & LL_SCULPT_FLAG_MASK) != data.mOrientation) return true;
             if (!it->second.mVolumes.empty()) return false;
             if (it->second.mIssued == mesh.mDemand) waiting.erase(it);
             return true;
-        });
+        };
+        mStream.drop(abandoned);
         // as when it was asked for: as urgent as the most urgent of the objects that wait for it
         auto urgency = [](const LoadedMesh& mesh)
         {
@@ -3828,34 +3846,12 @@ void LLMeshRepoThread::notifyLoadedMeshes()
             const auto& waiting = gMeshRepo.mLoadingMeshes[mesh.mLOD];
             if (const auto it = waiting.find(mesh.mMeshParams.getSculptID()); it != waiting.end())
             {
-                for (LLVOVolume* volume : it->second.mVolumes)
+                it->second.mVolumes.each([&](LLVOVolume* volume)
                 {
                     score = llmax(score, calculate_score(volume));
-                }
+                });
             }
             return score;
-        };
-        auto copies = [](const LoadedMesh& mesh) -> size_t
-        {
-            const auto& waiting = gMeshRepo.mLoadingMeshes[mesh.mLOD];
-            const auto& id = mesh.mMeshParams.getSculptID();
-            const auto it = waiting.find(id);
-            if (it == waiting.end()) return 0;
-            // The common case of identical parameters needs no allocation.
-            const LLVolumeParams* first = nullptr;
-            std::optional<std::set<LLVolumeParams>> others;
-            for (const LLVOVolume* object : it->second.mVolumes)
-            {
-                if (!wants_mesh(object, id)) continue;
-                const auto& params = object->getVolume()->getParams();
-                if (!first) first = &params;
-                else if (*first != params)
-                {
-                    if (!others) others.emplace();
-                    others->insert(params);
-                }
-            }
-            return (first ? 1 : 0) + (others ? others->size() : 0);
         };
         auto give = [](const LoadedMesh& mesh)
         {
@@ -3870,7 +3866,7 @@ void LLMeshRepoThread::notifyLoadedMeshes()
             }
         };
         mStream.play(llmeshstream::Pace::after(gFrameIntervalSeconds.value()),
-                     [] { return LLTimer::getTotalSeconds(); }, urgency, copies, give);
+                     [] { return LLTimer::getTotalSeconds(); }, urgency, abandoned, give);
     }
 
     unavil_queue.insert(unavil_queue.begin(), mHeldUnavailable.begin(), mHeldUnavailable.end());
@@ -4939,7 +4935,7 @@ S32 LLMeshRepository::loadMesh(LLVOVolume* vobj, const LLVolumeParams& mesh_para
                 // A dead object can remain registered until its destructor.
                 // With no live subscriber, a replacement can use the issued
                 // result but must not inherit the previous demand's failure.
-                if (data.mIssued && std::none_of(data.mVolumes.begin(), data.mVolumes.end(),
+                if (data.mIssued && !data.mVolumes.first(
                     [&](const LLVOVolume* other) { return wants_mesh(other, mesh_id); }))
                 {
                     data.mVolumes.clear();
@@ -4953,7 +4949,9 @@ S32 LLMeshRepository::loadMesh(LLVOVolume* vobj, const LLVolumeParams& mesh_para
             //first request for this mesh
             std::shared_ptr<PendingRequestBase> request = std::make_shared<PendingRequestLOD>(mesh_params, new_lod);
             mPendingRequests.emplace_back(request);
-            mLoadingMeshes[new_lod][mesh_id].initData(vobj, request, ++mLastDemand);
+            auto& data = mLoadingMeshes[new_lod][mesh_id];
+            data.mOrientation = mesh_params.getSculptType() & LL_SCULPT_FLAG_MASK;
+            data.initData(vobj, request, ++mLastDemand);
             LLMeshRepository::sLODPending++;
         }
     }
@@ -5327,7 +5325,8 @@ void LLMeshRepository::notifyLoadedMeshes()
                 case MESH_REQUEST_LOD:
                     {
                         PendingRequestLOD* lod = (PendingRequestLOD*)req_p.get();
-                        mThread->loadMeshLOD(lod->mMeshParams, lod->mLOD, lod->markIssued());
+                        const MeshDemand demand = lod->markIssued();
+                        mThread->loadMeshLOD(lod->mMeshParams, lod->mLOD, demand);
                         LLMeshRepository::sLODPending--;
                         break;
                     }
@@ -5370,79 +5369,117 @@ void LLMeshRepository::notifyLoadedMeshes()
 static std::vector<LLPointer<LLVOVolume>> end_request(std::unordered_map<LLUUID, MeshLoadData>& requests,
                                                       std::unordered_map<LLUUID, MeshLoadData>::iterator iter)
 {
-    std::vector<LLPointer<LLVOVolume>> volumes(iter->second.mVolumes.begin(), iter->second.mVolumes.end());
+    std::vector<LLPointer<LLVOVolume>> volumes;
+    volumes.reserve(iter->second.mVolumes.size());
+    iter->second.mVolumes.each([&](LLVOVolume* object) { volumes.emplace_back(object); });
     requests.erase(iter);
     return volumes;
 }
 
-// Main thread. One decode belongs to an asset and LOD, but the volume
-// manager indexes destinations by the complete path, profile and sculpt
-// parameters. The header's first requester need no longer be among them.
+// Main thread. Publish once to each destination before a callback can change
+// the group or remove another subscriber. The original wearer may have left.
 static bool publish_geometry(LLMeshRepository::mesh_load_map& waiting,
                              LLMeshRepository::mesh_load_map::iterator entry,
                              LLVolume* decoded, S32 detail, S32 selected)
 {
+    struct Recipient
+    {
+        LLPointer<LLVOVolume> object;
+        LLPointer<LLVolume> displayed;
+    };
     const LLUUID id = entry->first;
-    std::map<LLVolumeParams, std::vector<LLPointer<LLVOVolume>>> groups;
-    for (LLVOVolume* object : entry->second.mVolumes)
+    // Keep an ordinary crowd's callback snapshot local. Larger groups grow
+    // normally, and nested deliveries never share writable scratch storage.
+    boost::container::small_vector<Recipient, 128> recipients;
+    recipients.reserve(entry->second.mVolumes.size());
+    std::vector<LLPointer<LLVOVolume>> other_orientations;
+    std::map<LLVolumeParams, bool> lookups;
+    const auto flags = decoded ? decoded->getParams().getSculptType() & LL_SCULPT_FLAG_MASK : 0;
+    entry->second.mVolumes.each([&](LLVOVolume* object)
     {
-        if (wants_mesh(object, id))
+        if (object->isDead()) return;
+        LLVolume* displayed = object->getVolume();
+        if (!displayed) return;
+        // Most subscribers point to a volume we have already bound in this
+        // pass. Its storage identity includes the authored LOD and orientation.
+        if (decoded && displayed->sharesMeshFaces(decoded))
         {
-            groups[object->getVolume()->getParams()].emplace_back(object);
+            recipients.emplace_back(object, displayed);
+            return;
         }
-    }
-    waiting.erase(entry);
+        const auto& params = displayed->getParams();
+        if (!params.isMeshSculpt() || params.getSculptID() != id) return;
+        if (decoded && (params.getSculptType() & LL_SCULPT_FLAG_MASK) != flags)
+        {
+            // Unpacking bakes reflection, winding and normals into the arrays.
+            other_orientations.emplace_back(object);
+            return;
+        }
 
-    // Publish every group before the first callback can re-enter the loader.
-    auto* manager = LLPrimitive::getVolumeManager();
-    bool published = false;
-    for (auto& [params, objects] : groups)
-    {
-        LLVolume* target = manager->refVolume(params, detail);
-        if (!target)
+        // A managed volume at the requested level already is the destination.
+        // Look up a different LOD (including exact triangle queries) only once.
+        const bool lookup = displayed->isUnique() ||
+            LLVolumeLODGroup::getVolumeDetailFromScale(displayed->getDetail()) != detail;
+        LLVolume* target = displayed;
+        if (lookup)
         {
-            LL_WARNS(LOG_MESH) << "Couldn't find system volume for mesh " << id << LL_ENDL;
-            objects.clear();
-            continue;
+            auto [it, first] = lookups.try_emplace(params, false);
+            if (!first)
+            {
+                if (it->second) recipients.emplace_back(object, displayed);
+                return;
+            }
+            target = LLPrimitive::getVolumeManager()->refVolume(params, detail);
+            if (!target) return;
+            it->second = true;
         }
+
         if (decoded)
         {
-            target->copyVolumeFaces(decoded);
-            target->setMeshAssetLoaded(true);
+            if (!target->sharesMeshFaces(decoded))
+            {
+                target->shareMeshFaces(decoded);
+                target->setMeshAssetLoaded(true);
+            }
         }
-        else
+        else if (!target->isMeshAssetUnavaliable())
         {
             target->setMeshAssetUnavaliable(true);
         }
-        manager->unrefVolume(target);
-        published = true;
-    }
+        if (lookup) LLPrimitive::getVolumeManager()->unrefVolume(target);
+        recipients.emplace_back(object, displayed);
+    });
+    waiting.erase(entry);
 
-    for (const auto& [params, objects] : groups)
+    // Rejoin the normal request queue once per distinct remaining orientation.
+    // Register before callbacks so that detaches cancel that demand normally.
+    for (LLVOVolume* object : other_orientations)
     {
-        for (LLVOVolume* object : objects)
+        gMeshRepo.loadMesh(object, object->getVolume()->getParams(), detail);
+    }
+    for (auto& recipient : recipients)
+    {
+        LLVOVolume* object = recipient.object;
+        if (object->isDead()) continue;
+        const auto* current = object->getVolume();
+        const auto& params = recipient.displayed->getParams();
+        if (current != recipient.displayed.get() && (!current || current->getParams() != params)) continue;
+        if (decoded)
         {
-            if (!wants_mesh(object, id)) continue;
-            const auto* current = object->getVolume();
-            if (current->getParams() != params) continue;
-            if (decoded)
-            {
-                object->notifyMeshLoaded();
-                continue;
-            }
+            object->notifyMeshLoaded();
+            continue;
+        }
 
-            // A triangle-count query needs the exact level marked missing.
-            // Only switch a displayed placeholder or a substitute whose
-            // desired level the new header redirects to another authored LOD.
-            const S32 displayed = LLVolumeLODGroup::getVolumeDetailFromScale(current->getDetail());
-            if ((displayed == detail && !current->isMeshAssetLoaded()) ||
-                (selected >= 0 && selected != detail && selected != displayed && object->getLOD() == detail))
-            {
-                object->setVolume(params, detail);
-            }
+        // Only redirect a placeholder or a substitute whose displayed LOD
+        // differs from the one selected by the new header.
+        const S32 displayed = LLVolumeLODGroup::getVolumeDetailFromScale(current->getDetail());
+        if ((displayed == detail && !current->isMeshAssetLoaded()) ||
+            (selected >= 0 && selected != detail && selected != displayed && object->getLOD() == detail))
+        {
+            object->setVolume(params, detail);
         }
     }
-    return published;
+    return !recipients.empty();
 }
 
 void LLMeshRepository::notifySkinInfoReceived(LLMeshSkinInfo* info)
@@ -5557,13 +5594,14 @@ void LLMeshRepository::notifyMeshUnavailable(const LLVolumeParams& mesh_params, 
         // The last subscriber left after dispatch. Only a successful decode
         // could have served its replacement. Return one new request to the
         // normal priority queue, with the replacement's own retry lifetime.
-        for (LLVOVolume* object : data.mVolumes)
+        if (LLVOVolume* object = data.mVolumes.first(
+                [&](const LLVOVolume* other) { return wants_mesh(other, entry->first); }))
         {
-            if (!wants_mesh(object, entry->first)) continue;
             LLMutexLock lock(mMeshMutex);
             auto request = std::make_shared<PendingRequestLOD>(object->getVolume()->getParams(), request_lod);
             mPendingRequests.emplace_back(request);
             data.mIssued = 0;
+            data.mOrientation = object->getVolume()->getParams().getSculptType() & LL_SCULPT_FLAG_MASK;
             data.track(request);
             ++sLODPending;
             return;
@@ -5867,9 +5905,9 @@ void LLMeshRepoThread::headerFailed(const LLVolumeParams& mesh_params, bool perm
             LLMutexLock lock(mMutex);
             for (S32 i = 0; i < LLVolumeLODGroup::NUM_LODS; ++i)
             {
-                if (wishes[i])
+                if (wishes.demands[i])
                 {
-                    mLODReqQ.push(LODRequest(mesh_params, i, wishes[i]));
+                    mLODReqQ.push(LODRequest(wishes.paramsFor(i, mesh_params), i, wishes.demands[i]));
                     ++LLMeshRepository::sLODProcessing;
                 }
             }
@@ -5950,7 +5988,8 @@ void LLMeshRepoThread::headerFailed(const LLVolumeParams& mesh_params, bool perm
     LLMutexLock lock(mLoadedMutex);
     for (int i(0); i < LLVolumeLODGroup::NUM_LODS; ++i)
     {
-        if (failed_lods[i]) mUnavailableQ.emplace_back(mesh_params, i, failed_lods[i]);
+        if (failed_lods.demands[i])
+            mUnavailableQ.emplace_back(failed_lods.paramsFor(i, mesh_params), i, failed_lods.demands[i]);
     }
     if (skin_demand) mSkinUnavailableQ.emplace_back(mesh_id, skin_demand);
 }

@@ -28,6 +28,7 @@
 #define LL_LLVOLUME_H
 
 #include <iostream>
+#include <memory>
 
 class LLProfileParams;
 class LLPathParams;
@@ -1031,7 +1032,7 @@ public:
     U8 getProfileType() const                               { return mParams.getProfileParams().getCurveType(); }
     U8 getPathType() const                                  { return mParams.getPathParams().getCurveType(); }
     S32 getNumFaces() const;
-    S32 getNumVolumeFaces() const                           { return static_cast<S32>(mVolumeFaces.size()); }
+    S32 getNumVolumeFaces() const                           { return static_cast<S32>(getVolumeFaces().size()); }
     F32 getDetail() const                                   { return mDetail; }
     F32 getSurfaceArea() const                              { return mSurfaceArea; }
     const LLVolumeParams& getParams() const                 { return mParams; }
@@ -1091,11 +1092,31 @@ public:
     friend std::ostream& operator<<(std::ostream &s, const LLVolume &volume);
     friend std::ostream& operator<<(std::ostream &s, const LLVolume *volumep);      // HACK to bypass Windoze confusion over
                                                                                 // conversion if *(LLVolume*) to LLVolume&
-    const LLVolumeFace &getVolumeFace(const S32 f) const {return mVolumeFaces[f];} // DO NOT DELETE VOLUME WHILE USING THIS REFERENCE, OR HOLD A POINTER TO THIS VOLUMEFACE
+    // Keep the volume alive across reads. Publishing another mesh invalidates old references.
+    const LLVolumeFace &getVolumeFace(const S32 f) const { return getVolumeFaces()[f]; }
 
-    LLVolumeFace &getVolumeFace(const S32 f) {return mVolumeFaces[f];} // DO NOT DELETE VOLUME WHILE USING THIS REFERENCE, OR HOLD A POINTER TO THIS VOLUMEFACE
+    LLVolumeFace &getVolumeFace(const S32 f) { return getVolumeFaces()[f]; }
 
-    face_list_t& getVolumeFaces() { return mVolumeFaces; }
+    const face_list_t& getVolumeFaces() const { return mMeshFaces ? *mMeshFaces : mVolumeFaces; }
+    face_list_t& getVolumeFaces() { return mMeshFaces ? *mMeshFaces : mVolumeFaces; }
+
+    // The display thread publishes the completed geometry. Only the bind pose
+    // is shared. Rigged destinations and editors still use copyVolumeFaces.
+    void shareMeshFaces(LLVolume* decoded);
+    bool hasSharedMeshFaces() const { return mMeshFaces != nullptr; }
+    bool sharesMeshFaces(const LLVolume* decoded) const
+    {
+        return mMeshFaces && mMeshFaces == decoded->mMeshFaces;
+    }
+    LLVector2 getTextureExtentScale(S32 face) const
+    {
+        if (mMeshFaces)
+        {
+            return mMeshUVScale ? mMeshUVScale[face] : LLVector2();
+        }
+        const auto& bounds = mVolumeFaces[face].mTexCoordExtents;
+        return bounds[1] - bounds[0];
+    }
 
     U32                 mFaceMask;          // bit array of which faces exist in this volume
     LLVector3           mLODScaleBias;      // vector for biasing LOD based on scale
@@ -1150,7 +1171,13 @@ public:
 
 
     bool mGenerateSingleFace;
+    U32 mMeshUVCapacity = 0;
     face_list_t mVolumeFaces;
+
+private:
+    void releaseMeshFaces();
+    std::shared_ptr<face_list_t> mMeshFaces;
+    std::unique_ptr<LLVector2[]> mMeshUVScale;
 
 public:
     LLVector4a* mHullPoints;

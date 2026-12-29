@@ -92,6 +92,7 @@ bool LLVolumeMgr::cleanup()
 //  anything holding the volume and the LODGroup are destroyed
 LLVolume* LLVolumeMgr::refVolume(const LLVolumeParams &volume_params, const S32 lod)
 {
+    llassert(lod >= 0 && lod < LLVolumeLODGroup::NUM_LODS);
     LLVolumeLODGroup* volgroupp;
     if (mDataMutex)
     {
@@ -106,11 +107,39 @@ LLVolume* LLVolumeMgr::refVolume(const LLVolumeParams &volume_params, const S32 
     {
         volgroupp = iter->second;
     }
+    // A group created after delivery can use a still-resident bind pose.
+    // Only viewer publications have shared faces. Never borrow a local edit,
+    // a generated placeholder, a different orientation or another LOD.
+    LLPointer<LLVolume> source;
+    // Never change a displayed volume from a passive lookup. An unused slot
+    // may already exist because the placeholder search inspects other LODs.
+    if (!volgroupp->mLODRefs[lod] && volume_params.isMeshSculpt() && volume_params.getSculptID().notNull() &&
+        (!volgroupp->mVolumeLODs[lod] || !volgroupp->mVolumeLODs[lod]->isMeshAssetLoaded()))
+    {
+        const auto& id = volume_params.getSculptID();
+        for (auto peer = mVolumeLODGroups.lower_bound(id);
+             peer != mVolumeLODGroups.end() && peer->first->getSculptID() == id; ++peer)
+        {
+            if (peer->second == volgroupp || peer->first->getSculptType() != volume_params.getSculptType()) continue;
+            LLVolume* candidate = peer->second->mVolumeLODs[lod].get();
+            if (candidate && candidate->isMeshAssetLoaded() && candidate->hasSharedMeshFaces())
+            {
+                source = candidate;
+                break;
+            }
+        }
+    }
     if (mDataMutex)
     {
         mDataMutex->unlock();
     }
-    return volgroupp->refLOD(lod);
+    LLVolume* volume = volgroupp->refLOD(lod);
+    if (source)
+    {
+        volume->shareMeshFaces(source);
+        volume->setMeshAssetLoaded(true);
+    }
+    return volume;
 }
 
 // virtual

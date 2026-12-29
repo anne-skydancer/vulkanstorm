@@ -2302,8 +2302,9 @@ bool LLFace::getGeometryVolume(const LLVolume& volume,
         xform(mTexExtents[0], cos_ang, sin_ang, os, ot, ms, mt);
         xform(mTexExtents[1], cos_ang, sin_ang, os, ot, ms, mt);
 
-        F32 es = vf.mTexCoordExtents[1].mV[0] - vf.mTexCoordExtents[0].mV[0] ;
-        F32 et = vf.mTexCoordExtents[1].mV[1] - vf.mTexCoordExtents[0].mV[1] ;
+        const LLVector2 scale = volume.getTextureExtentScale(face_index);
+        const F32 es = scale.mV[0];
+        const F32 et = scale.mV[1];
         mTexExtents[0][0] *= es ;
         mTexExtents[1][0] *= es ;
         mTexExtents[0][1] *= et ;

@@ -39,6 +39,7 @@ class LLVolumeLODGroup;
 class LLVolumeLODGroup
 {
     LOG_CLASS(LLVolumeLODGroup);
+    friend class LLVolumeMgr;
 
 public:
     enum
@@ -103,7 +104,20 @@ protected:
     virtual LLVolumeLODGroup* createNewGroup(const LLVolumeParams& volume_params);
 
 protected:
-    typedef std::map<const LLVolumeParams*, LLVolumeLODGroup*, LLVolumeParams::compare> volume_lod_group_map_t;
+    // Keep compatible mesh groups adjacent in the existing index. Full
+    // parameters still distinguish the groups, including path and profile.
+    struct GroupOrder
+    {
+        using is_transparent = void;
+        bool operator()(const LLVolumeParams* a, const LLVolumeParams* b) const
+        {
+            if (a->getSculptID() != b->getSculptID()) return a->getSculptID() < b->getSculptID();
+            return *a < *b;
+        }
+        bool operator()(const LLVolumeParams* a, const LLUUID& id) const { return a->getSculptID() < id; }
+        bool operator()(const LLUUID& id, const LLVolumeParams* b) const { return id < b->getSculptID(); }
+    };
+    using volume_lod_group_map_t = std::map<const LLVolumeParams*, LLVolumeLODGroup*, GroupOrder>;
     volume_lod_group_map_t mVolumeLODGroups;
 
     LLMutex* mDataMutex;

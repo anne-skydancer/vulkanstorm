@@ -49,8 +49,8 @@ public:
 
     // One frame's share. The first piece always goes, however big. Pieces of one person that arrived together are
     // equally urgent and go together; a piece that waits becomes more urgent, so someone far away gets a turn too.
-    template<class Clock, class Urgency, class Copies, class Give>
-    void play(const Pace& pace, Clock clock, Urgency urgency, Copies copies, Give give)
+    template<class Clock, class Urgency, class Abandoned, class Give>
+    void play(const Pace& pace, Clock clock, Urgency urgency, Abandoned abandoned, Give give)
     {
         if (mPieces.empty())
         {
@@ -66,13 +66,15 @@ public:
         while (count < mPieces.size())
         {
             const auto& piece = mPieces[count];
+            // A previous callback can cancel an entire pending result. Charge
+            // one decoded payload for each result that still has subscribers.
+            if (count && abandoned(piece.what))
+            {
+                ++count;
+                continue;
+            }
             if (count && (piece.bytes > remaining || clock() - begin >= pace.seconds)) break;
-            // Subscribers can join or leave while buffered, even from the
-            // preceding callback. Charge each destination at admission time.
-            const auto n = copies(piece.what);
-            const bool fits = !piece.bytes || n <= remaining / piece.bytes;
-            if (count && !fits) break;
-            remaining = fits ? remaining - n * piece.bytes : 0;
+            remaining -= (std::min)(remaining, piece.bytes);
             give(piece.what);
             ++count;
         }

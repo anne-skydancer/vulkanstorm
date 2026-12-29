@@ -2011,6 +2011,7 @@ LLVolume::LLVolume(const LLVolumeParams &params, const F32 detail, const bool ge
 
 void LLVolume::resizePath(S32 length)
 {
+    releaseMeshFaces();
     mPathp->resizePath(length);
     mVolumeFaces.clear();
     setDirty();
@@ -2025,8 +2026,9 @@ void LLVolume::regen()
 void LLVolume::genTangents(S32 face)
 {
     // generate legacy tangents for the specified face
-    llassert(!isMeshAssetLoaded() || mVolumeFaces[face].mTangents != nullptr); // if this is a complete mesh asset, we should already have tangents
-    mVolumeFaces[face].createTangents();
+    auto& vf = getVolumeFace(face);
+    llassert(!isMeshAssetLoaded() || vf.mTangents != nullptr);
+    if (!mMeshFaces) vf.createTangents();
 }
 
 LLVolume::~LLVolume()
@@ -2340,6 +2342,7 @@ bool LLVolume::unpackVolumeFaces(U8* in_data, S32 size)
 
 bool LLVolume::unpackVolumeFacesInternal(const LLSD& mdl)
 {
+    releaseMeshFaces();
     {
         auto face_count = mdl.size();
 
@@ -2807,23 +2810,80 @@ bool LLVolume::isMeshAssetUnavaliable() const
 
 void LLVolume::copyFacesTo(std::vector<LLVolumeFace> &faces) const
 {
-    faces = mVolumeFaces;
+    faces = getVolumeFaces();
 }
 
 void LLVolume::copyFacesFrom(const std::vector<LLVolumeFace> &faces)
 {
     mVolumeFaces = faces;
+    releaseMeshFaces();
     mSculptLevel = 0;
 }
 
 void LLVolume::copyVolumeFaces(const LLVolume* volume)
 {
-    mVolumeFaces = volume->mVolumeFaces;
+    copyFacesFrom(volume->getVolumeFaces());
+}
+
+void LLVolume::releaseMeshFaces()
+{
+    if (mMeshFaces)
+    {
+        mMeshFaces.reset();
+        mMeshUVScale.reset();
+        mMeshUVCapacity = 0;
+        mIsMeshAssetLoaded = false;
+    }
+}
+
+void LLVolume::shareMeshFaces(LLVolume* decoded)
+{
+    // mLoadedMutex has handed the decoder's volume to the display thread.
+    // Move the face list once. No reference back to the decoder or volume
+    // manager survives, and the last destination releases the arrays.
+    if (!decoded->mMeshFaces)
+    {
+        decoded->mMeshFaces = std::make_shared<face_list_t>(std::move(decoded->mVolumeFaces));
+    }
+    const size_t count = decoded->mMeshFaces->size();
+    // LLVolumeFace::operator= retains the destination's texture bounds when
+    // reusing a face and initializes new ones to zero. Preserve that input to
+    // texture priority without keeping the placeholder geometry alive.
+    if (!mMeshFaces)
+    {
+        if (!mVolumeFaces.empty() && count <= mVolumeFaces.capacity())
+        {
+            for (size_t i = 0; i < llmin(count, mVolumeFaces.size()); ++i)
+            {
+                const auto& bounds = mVolumeFaces[i].mTexCoordExtents;
+                const auto scale = bounds[1] - bounds[0];
+                if (scale == LLVector2()) continue;
+                if (!mMeshUVScale)
+                {
+                    mMeshUVCapacity = static_cast<U32>(mVolumeFaces.capacity());
+                    mMeshUVScale = std::make_unique<LLVector2[]>(mMeshUVCapacity);
+                }
+                mMeshUVScale[i] = scale;
+            }
+        }
+        face_list_t().swap(mVolumeFaces);
+    }
+    else if (mMeshUVScale && count > mMeshUVCapacity)
+    {
+        mMeshUVScale.reset();
+        mMeshUVCapacity = 0;
+    }
+    else if (mMeshUVScale && count < mMeshFaces->size())
+    {
+        std::fill(mMeshUVScale.get() + count, mMeshUVScale.get() + mMeshFaces->size(), LLVector2());
+    }
+    mMeshFaces = decoded->mMeshFaces;
     mSculptLevel = 0;
 }
 
 bool LLVolume::cacheOptimize(bool gen_tangents)
 {
+    if (mMeshFaces) return true; // finalized by unpackVolumeFacesInternal
     for (S32 i = 0; i < mVolumeFaces.size(); ++i)
     {
         if (!mVolumeFaces[i].cacheOptimize(gen_tangents))
@@ -2843,6 +2903,7 @@ S32 LLVolume::getNumFaces() const
 
 void LLVolume::createVolumeFaces()
 {
+    releaseMeshFaces();
     LL_PROFILE_ZONE_SCOPED_CATEGORY_VOLUME;
 
     if (mGenerateSingleFace)
@@ -3324,6 +3385,7 @@ void LLVolume::sculpt(U16 sculpt_width, U16 sculpt_height, S8 sculpt_components,
     mSculptLevel = sculpt_level;
 
     // Delete any existing faces so that they get regenerated
+    releaseMeshFaces();
     mVolumeFaces.clear();
 
     createVolumeFaces();
@@ -4339,7 +4401,7 @@ S32 LLVolume::lineSegmentIntersect(const LLVector4a& start, const LLVector4a& en
 
     for (S32 i = start_face; i <= end_face; i++)
     {
-        LLVolumeFace &face = mVolumeFaces[i];
+        LLVolumeFace &face = getVolumeFace(i);
 
         LLVector4a box_center;
         box_center.setAdd(face.mExtents[0], face.mExtents[1]);
@@ -5165,18 +5227,20 @@ LLVolumeFace::~LLVolumeFace()
 
 void LLVolumeFace::freeData()
 {
-    ll_aligned_free<64>(mPositions);
+    if (mPositions) ll_aligned_free<64>(mPositions);
     mPositions = NULL;
 
     //normals and texture coordinates are part of the same buffer as mPositions, do not free them separately
     mNormals = NULL;
     mTexCoords = NULL;
 
-    ll_aligned_free_16(mIndices);
+    if (mIndices) ll_aligned_free_16(mIndices);
     mIndices = NULL;
-    ll_aligned_free_16(mTangents);
+    // Placeholder faces normally have neither tangents nor skin weights.
+    // Do not call the allocator or memory profiler for absent buffers.
+    if (mTangents) ll_aligned_free_16(mTangents);
     mTangents = NULL;
-    ll_aligned_free_16(mWeights);
+    if (mWeights) ll_aligned_free_16(mWeights);
     mWeights = NULL;
 
 #if USE_SEPARATE_JOINT_INDICES_AND_WEIGHTS
@@ -5186,7 +5250,7 @@ void LLVolumeFace::freeData()
     mJustWeights = NULL;
 #endif
 
-    destroyOctree();
+    if (mOctree || mOctreeTriangles) destroyOctree();
 }
 
 bool LLVolumeFace::create(LLVolume* volume, bool partial_build)

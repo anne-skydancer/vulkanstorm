@@ -28,12 +28,14 @@
 #define LL_MESH_REPOSITORY_H
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
 #include <mutex>
 #include <unordered_map>
 #include <unordered_set>
+#include <boost/unordered/unordered_flat_set.hpp>
 #include "llassettype.h"
 #include "llmeshstream.h"
 #include "llmodel.h"
@@ -392,11 +394,59 @@ public:
             request->setScoreDirty();
         }
     }
-    std::unordered_set<LLVOVolume*> mVolumes;
+    // Keep short subscriber lists in the request. A larger crowd needs
+    // constant-time membership without one allocation per subscriber.
+    class Subscribers
+    {
+    public:
+        bool empty() const { return size() == 0; }
+        size_t size() const { return mCount + mOverflow.size(); }
+        bool contains(LLVOVolume* object) const
+        {
+            return std::find(mInline.begin(), mInline.begin() + mCount, object) != mInline.begin() + mCount ||
+                   mOverflow.contains(object);
+        }
+        void insert(LLVOVolume* object)
+        {
+            // The caller has already checked membership.
+            llassert(!contains(object));
+            if (mCount < mInline.size()) mInline[mCount++] = object;
+            else mOverflow.insert(object);
+        }
+        void erase(LLVOVolume* object)
+        {
+            auto end = mInline.begin() + mCount;
+            auto pos = std::find(mInline.begin(), end, object);
+            if (pos != end) *pos = mInline[--mCount];
+            else mOverflow.erase(object);
+        }
+        void clear()
+        {
+            mCount = 0;
+            mOverflow.clear();
+        }
+        template<class Visit> void each(Visit visit) const
+        {
+            for (size_t i = 0; i < mCount; ++i) visit(mInline[i]);
+            for (auto* object : mOverflow) visit(object);
+        }
+        template<class Accept> LLVOVolume* first(Accept accept) const
+        {
+            for (size_t i = 0; i < mCount; ++i) if (accept(mInline[i])) return mInline[i];
+            for (auto* object : mOverflow) if (accept(object)) return object;
+            return nullptr;
+        }
+    private:
+        std::array<LLVOVolume*, 6> mInline{};
+        size_t mCount = 0;
+        boost::unordered_flat_set<LLVOVolume*> mOverflow;
+    };
+    Subscribers mVolumes;
     MeshDemand mDemand = 0;
     // Geometry only, main thread. A submitted decode can outlive its last
     // subscriber. Keep its generation until delivery, even across a vacancy.
     MeshDemand mIssued = 0;
+    U8 mOrientation = 0; // mirror and invert baked into this request
 private:
     std::weak_ptr<PendingRequestBase> mRequest;
 };
@@ -660,8 +710,26 @@ public:
     std::deque<LODRequest> mHeldUnavailable;
     U32 mStreamFrame = 0; // last application tick that consumed its geometry allowance
 
-    // A shared header needs only the latest demand for each parked LOD.
-    typedef std::unordered_map<LLUUID, std::array<MeshDemand, LLModel::NUM_LODS> > pending_lod_map;
+    // The header is common to the asset. Each parked level must still decode
+    // with its own mirror/invert bits, including after a cancelled retry.
+    struct PendingLODs
+    {
+        std::array<MeshDemand, LLModel::NUM_LODS> demands{};
+        std::array<U8, LLModel::NUM_LODS> types{};
+        void add(S32 level, MeshDemand demand, const LLVolumeParams& params)
+        {
+            if (demand <= demands[level]) return;
+            demands[level] = demand;
+            types[level] = params.getSculptType();
+        }
+        LLVolumeParams paramsFor(S32 level, const LLVolumeParams& header) const
+        {
+            LLVolumeParams params = header;
+            params.setSculptID(header.getSculptID(), types[level]);
+            return params;
+        }
+    };
+    using pending_lod_map = std::unordered_map<LLUUID, PendingLODs>;
     pending_lod_map mPendingLOD;
 
     // What of a mesh was given up after transient failures (the LLMeshRetry::GAVE_UP_* bits), so that a trigger
