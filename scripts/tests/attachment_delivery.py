@@ -29,6 +29,16 @@ def main():
         end = listing.index('void LLViewerObjectList::getUUIDFromLocal(', first)
         (work / 'slot.inc').write_text(listing[:listing.index('*/') + 2] + '\n' +
                                        listing[first:end], encoding='utf-8')
+        region = (VIEWER / 'llviewerregion.cpp').read_text(encoding='utf-8-sig')
+        first = region.index('bool LLViewerRegion::visitAttachmentPairs(')
+        end = region.index('\n}', first) + 2
+        (work / 'visitor.inc').write_text(region[:region.index('*/') + 2] + '\n' +
+                                          region[first:end], encoding='utf-8')
+        cache = (VIEWER / 'llvocache.h').read_text(encoding='utf-8-sig')
+        first = cache.index('void setValid(bool valid = true)')
+        end = cache.index('void setUpdateFlags(', first)
+        (work / 'pair.inc').write_text(cache[:cache.index('*/') + 2] + '\n' +
+                                       cache[first:end], encoding='utf-8')
 
         def extract(filename, begin, end):
             first = listing.index(begin, listing.index('void LLViewerObjectList::processObjectUpdate('))

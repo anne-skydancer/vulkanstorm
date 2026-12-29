@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Supply region and message-system boundaries. batches.inc contains all three
-// production methods, including candidate coalescing and packet construction.
+// Supply region and message-system boundaries. batches.inc contains the
+// production cache visitor, candidate coalescing and packet construction.
 #include "../../indra/newview/llattachmenttraffic.h"
 
 #include <cassert>
 #include <iostream>
 #include <list>
+#include <map>
 #include <utility>
 #include <vector>
 
@@ -76,9 +77,23 @@ struct LLViewerStatsRecorder
     void requestCacheMissesEvent(S32 count) { events.push_back(count); }
 };
 
+struct LLVOCacheEntry
+{
+    U32 local;
+    U32 parent = 42;
+    bool valid = true, current = true;
+    U32 getLocalID() const { return local; }
+    U32 getParentID() const { return parent; }
+    bool isValid() const { return valid; }
+    bool hasCurrentPair() const { return current; }
+};
+
 class LLViewerRegion
 {
 public:
+    struct Impl { std::map<U32, LLVOCacheEntry*> mCacheMap; };
+    Impl* mImpl = nullptr;
+    bool visitAttachmentPairs(U32& cursor);
     enum eCacheMissType { CACHE_MISS_TYPE_TOTAL, CACHE_MISS_TYPE_CRC, CACHE_MISS_TYPE_NONE };
     struct CacheMissItem
     {
@@ -106,6 +121,7 @@ struct Fixture
     LLAttachmentDelivery::Requests candidates;
     U32 takes = 0;
     std::vector<U32> forced;
+    std::vector<U32> pairs;
     std::vector<Send> outcomes;
     std::size_t announced = 0, emitted = 0, recorded = 0;
 } fixture;
@@ -120,6 +136,13 @@ static void check_batch(LLViewerRegion* region, const U32* ids, U32 count)
 
 namespace LLAttachmentDelivery
 {
+void cachedPair(LLViewerRegion& region, LLVOCacheEntry& entry)
+{
+    assert(&region == &fixture.region);
+    assert(region.mImpl->mCacheMap.at(entry.local) == &entry);
+    fixture.pairs.push_back(entry.local);
+}
+
 Requests takeRequests(LLViewerRegion& region)
 {
     assert(&region == &fixture.region);
@@ -176,6 +199,54 @@ void reset()
     LLViewerStatsRecorder::instance().events.clear();
 }
 
+void cache_pages()
+{
+    reset();
+    LLViewerRegion::Impl impl;
+    auto& region = fixture.region;
+    region.mImpl = &impl;
+    auto& cache = impl.mCacheMap;
+    U32 cursor = 0;
+    auto visit = [&](bool more, U32 last)
+    {
+        const auto size = cache.size();
+        const bool remaining = region.visitAttachmentPairs(cursor);
+        assert(remaining == more && cursor == last && cache.size() == size);
+        assert(region.mCacheMissList.empty() && !region.mCacheDirty && !region.mRegionCacheMissCount);
+        assert(!fixture.takes && !fixture.emitted && messages.packets.empty());
+    };
+    visit(false, 0);
+    LLVOCacheEntry zero{0}, invalid{2, 42, false}, no_parent{3, 0}, discarded{4, 42, true, false};
+    LLVOCacheEntry different_id{6}, match{129}, final_entry{UINT32_MAX};
+    cache = {{0, &zero}, {1, nullptr}, {2, &invalid}, {3, &no_parent},
+             {4, &discarded}, {5, &different_id}, {129, &match}, {UINT32_MAX, &final_entry}};
+    for (U32 id = 6; id <= 128; ++id) cache.emplace(id, nullptr);
+    visit(true, 128); // A completely discarded page still consumes the budget.
+    assert(fixture.pairs.empty());
+    cache.erase(128); // The next visit cannot rely on a retained iterator.
+    visit(false, UINT32_MAX);
+    visit(false, UINT32_MAX); // No wrap or repeated last entry.
+    assert((fixture.pairs == std::vector<U32>{129, UINT32_MAX}));
+
+    cache.clear();
+    cursor = 0;
+    fixture.pairs.clear();
+    constexpr U32 count = 4096;
+    std::vector<LLVOCacheEntry> entries(count);
+    for (U32 i = 0; i < count; ++i)
+    {
+        entries[i].local = (i + 1) * 7;
+        cache.emplace(entries[i].local, &entries[i]);
+    }
+    for (U32 n = 128; n <= count; n += 128)
+    {
+        visit(n < count, n * 7);
+        assert(fixture.pairs.size() == n);
+    }
+    for (U32 i = 0; i < count; ++i) assert(fixture.pairs[i] == (i + 1) * 7);
+    region.mImpl = nullptr;
+}
+
 void run(const Blocks& expected, std::vector<Send> outcomes, const std::vector<U32>& forced)
 {
     auto& region = fixture.region;
@@ -224,6 +295,7 @@ Blocks existing(U32 count)
 
 int main()
 {
+    cache_pages();
     for (U32 count : {0, 1, 254, 255, 256, 509, 510, 511})
     {
         reset();
@@ -267,5 +339,5 @@ int main()
     fixture.candidates = {{1, 255, 256, 510, 711}, 5};
     expected.emplace_back(711, total);
     run(expected, {Send::Failed, Send::Refused, Send::Sent}, {711});
-    std::cout << "attachment request batch tests passed\n";
+    std::cout << "attachment cache visitor and request batch tests passed\n";
 }

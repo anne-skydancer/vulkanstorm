@@ -14,6 +14,7 @@ using U8 = uint8_t;
 using U32 = uint32_t;
 using S32 = int32_t;
 using U64 = uint64_t;
+constexpr U32 U32_MAX = ~0u;
 using F64 = double;
 struct LLUUID
 {
@@ -104,8 +105,12 @@ struct Drawable
     bool isNull() const { return !part; }
     bool notNull() const { return part != nullptr; }
 };
-struct LLVOCacheEntry
+class LLVOCacheEntry
 {
+public:
+    bool mValid = true;
+    U32 mPairPacket = U32_MAX;
+#include "pair.inc"
     LLDataPackerBinaryBuffer packed;
     U32 local = 0, parent = 0;
     U32 getLocalID() const { return local; }
@@ -115,11 +120,24 @@ struct LLVOCacheEntry
 class LLViewerRegion
 {
 public:
-    std::map<U32, LLVOCacheEntry> cache;
+    std::map<U32, LLVOCacheEntry> entries;
+    std::map<U32, LLVOCacheEntry*> mCacheMap;
+    LLViewerRegion* mImpl = this;
+    bool visitAttachmentPairs(U32&);
+    LLVOCacheEntry& addEntry(U32 id)
+    {
+        auto& e = entries[id];
+        mCacheMap[id] = &e;
+        e.confirmPair(25);
+        return e;
+    }
     U32 address = 1;
     bool alive = true;
     bool isAlive() const { return alive; }
-    LLVOCacheEntry* getCacheEntry(U32 id) { return cache.contains(id) ? &cache.at(id) : nullptr; }
+    LLVOCacheEntry* getCacheEntry(U32 id)
+    {
+        return entries.contains(id) && entries.at(id).isValid() ? &entries.at(id) : nullptr;
+    }
     const auto& getHost() const { return *this; }
     U32 getAddress() const { return address; }
     U32 getPort() const { return 7; }
@@ -220,6 +238,7 @@ namespace LLAttachmentPresentation
 }
 
 #include "delivery.inc"
+#include "visitor.inc"
 
 static void testStartup()
 {
@@ -568,7 +587,7 @@ static void testInitialDelivery()
     // A validated, still-current cached root need not have a live object.
     gObjectList.scene.erase(root.id);
     local.erase(host | 11);
-    auto& cache = region.cache[11];
+    auto& cache = region.addEntry(11);
     cache.packed.id = 100;
     cache.local = cache.packed.local = 11;
     cache.parent = 8;
@@ -625,7 +644,7 @@ static void testInitialDelivery()
     for (U32 id : {112u, 111u})
     {
         const U32 slot = id == 112 ? 7842u : 300u;
-        auto& e = region.cache[slot];
+        auto& e = region.addEntry(slot);
         e.packed.id = id;
         e.local = e.packed.local = slot;
         e.parent = 8;
@@ -645,7 +664,7 @@ static void testInitialDelivery()
     none();
     for (U32 i = 0; i < 435; ++i)
     {
-        auto& e = region.cache[2000+i];
+        auto& e = region.addEntry(2000+i);
         e.packed.id = 1000+i;
         e.local = e.packed.local = 2000+i;
         e.parent = 8;
@@ -657,7 +676,7 @@ static void testInitialDelivery()
         const auto batch = takeRequests(region);
         assert(batch.count > 0 && batch.count <= 16);
         for (U32 i = 0; i < batch.count; ++i)
-            assert(selected.insert(batch.ids[i]).second && region.cache.contains(batch.ids[i]));
+            assert(selected.insert(batch.ids[i]).second && region.entries.contains(batch.ids[i]));
         requested(&region, batch.ids.data(), batch.count);
     }
     assert(selected.size() == 435);
@@ -669,8 +688,79 @@ static void testInitialDelivery()
     std::cout << "Initial UDP delivery: ordering, identity, cancellation, coalescing and 435 named roots passed\n";
 }
 
+static void testExistingPairs()
+{
+    using namespace LLAttachmentDelivery;
+    start();
+    LLViewerRegion region;
+    LLVOAvatar av(&region, 90, 8);
+    Joint joint{nullptr};
+    av.mAttachmentPoints[5] = &joint;
+    LLViewerObject root(&region, 100, 11);
+    root.parent = &av;
+    const U64 host = U64{1} << 32;
+    gObjectList.mIPAndPortToIndex[host | 7] = 1;
+    auto& local = gObjectList.mIndexAndLocalIDToUUID;
+    local[host | 8] = 90;
+    local[host | 11] = 100;
+    gObjectList.scene[av.id] = &av;
+    gObjectList.scene[root.id] = &root;
+    auto add = [&](U32 slot, U32 id) -> LLVOCacheEntry& {
+        auto& entry = region.addEntry(slot);
+        entry.packed.id = id;
+        entry.local = entry.packed.local = slot;
+        entry.parent = 8;
+        return entry;
+    };
+    for (U32 i = 1; i <= 128; ++i) add(200+i, 2000+i).setValid(false);
+    add(500, 101);
+    add(501, 102).parent = 9;
+    auto& stale = add(502, 103);
+    stale.setValid(false);
+    stale.setValid();
+    assert(!stale.hasCurrentPair()); // disk/validity alone does not confirm the UUID
+    add(503, 104);
+    local[host | 503] = 999;
+    add(504, 105).packed.local = 700;
+    auto& conflict = add(505, 106);
+    checkCacheSlot(&region, 505, 24, nullptr);
+    assert(conflict.hasCurrentPair());
+    checkCacheSlot(&region, 505, 26, nullptr);
+    assert(!conflict.hasCurrentPair());
+    auto& reused = add(506,107);
+    LLDataPackerBinaryBuffer alias{777};
+    checkCacheSlot(&region, 506, 26, &alias);
+    assert(!reused.hasCurrentPair());
+
+    receipt(&region, 11, 100, 8, 24, Route::Ordinary);
+    receipt(&region, 500, 101, 8, 25, Route::Cached);
+    for (U32 i = 0; i < MAX_RECEIPTS; ++i)
+        receipt(&region, 10000+i, 10000+i, 77, 30+i, Route::Compressed);
+    assert(!session->find(100) && !session->find(101) && session->evictions == 2);
+    Outfit outfit;
+    for (U32 id = 100; id <= 107; ++id) outfit.tasks[id] = 5;
+    const auto serial = session->history.serial;
+    appearance(av, std::move(outfit));
+    const auto first = takeRequests(region);
+    assert(first.count == 1 && first.ids[0] == 11 && session->livePairs == 1);
+    assert(session->cachedPairs == 0 && session->ready.at(&region).cursor == 328);
+    requested(&region, first.ids.data(), first.count);
+    const auto second = takeRequests(region);
+    assert(second.count == 1 && second.ids[0] == 500 && session->cachedPairs == 1);
+    requested(&region, second.ids.data(), second.count);
+    assert(!takeRequests(region).count && session->ready.empty());
+    assert(session->history.serial == serial); // lookup does not manufacture receipts
+    for (U32 id = 102; id <= 107; ++id) assert(!session->find(id));
+    depart(av);
+    leaveRegion(&region);
+    finish();
+    gObjectList = {};
+    std::cout << "Existing live and cached pairs survived eviction, stale/invalid slots excluded\n";
+}
+
 int main()
 {
+    testExistingPairs();
     testInitialDelivery();
     testStartup();
     testEarlyBlocks();

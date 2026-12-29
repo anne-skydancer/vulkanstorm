@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Run the actual region cache request builder against an offline UDP sink."""
+"""Exercise the region cache visitor and request builder against offline fixtures."""
 import os
 from pathlib import Path
 import shutil
@@ -20,8 +20,9 @@ def main():
         source = REGION.read_text(encoding='utf-8-sig')
         with (work / 'batches.inc').open('w', encoding='utf-8') as inc:
             print(source[:source.index('*/') + 2], file=inc)
-            for method in ('addCacheMiss', 'addCacheMissFull', 'requestCacheMisses'):
-                start = source.index('void LLViewerRegion::' + method + '(')
+            for method in ('visitAttachmentPairs', 'addCacheMiss', 'addCacheMissFull', 'requestCacheMisses'):
+                start = source.index('LLViewerRegion::' + method + '(')
+                start = source.rfind('\n', 0, start) + 1
                 end = source.index('\n}', start) + 2
                 line = source.count('\n', 0, start) + 1
                 print(f'#line {line} "{REGION.as_posix()}"', file=inc)

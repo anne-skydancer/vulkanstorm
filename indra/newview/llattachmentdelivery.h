@@ -9,6 +9,7 @@
 class LLDataPackerBinaryBuffer;
 class LLViewerObject;
 class LLViewerRegion;
+class LLVOCacheEntry;
 class LLVOAvatar;
 
 // The simulator reports task IDs, distinct from inventory items or mesh assets.
@@ -36,6 +37,7 @@ struct Requests
 Requests takeRequests(LLViewerRegion& region);
 void requested(LLViewerRegion* region, const U32* locals, U32 count);
 void mapped(const LLUUID& id);
+void cachedPair(LLViewerRegion& region, LLVOCacheEntry& entry);
 void checkCacheSlot(LLViewerRegion* region, U32 local, U32 packet, const LLDataPackerBinaryBuffer* incoming);
 
 // These observations never claim a scene slot. A rejected packet can describe

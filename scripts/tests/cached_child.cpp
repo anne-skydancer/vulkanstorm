@@ -144,6 +144,7 @@ struct LLVOCacheEntry
     LLDataPackerBinaryBuffer incoming;
     bool mCancelledChild = false;
     U32 mLastCachePacket = U32_MAX;
+    void confirmPair(U32) {}
     Octree leaf;
     LLVOCacheEntry(U32 id, U32 parent) : mLocalID(id), incoming{parent, id} {}
     LLVOCacheEntry(U32 id, U32, LLDataPackerBinaryBuffer& dp) : mLocalID(id), incoming(dp) {}

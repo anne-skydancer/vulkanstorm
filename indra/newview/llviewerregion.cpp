@@ -3054,6 +3054,7 @@ static void recordCacheReceipt(LLViewerRegion* region, LLVOCacheEntry* entry, U3
         U32 parent_id = 0;
         LLViewerObject::unpackUUID(dp, object_id, "ID");
         LLViewerObject::unpackParentID(dp, parent_id);
+        entry->confirmPair(packet_id);
         LLAttachmentDelivery::receipt(region, entry->getLocalID(), object_id, parent_id, packet_id, route);
     }
 }
@@ -3186,6 +3187,25 @@ LLVOCacheEntry* LLViewerRegion::getCacheEntry(U32 local_id, bool valid)
     return NULL;
 }
 
+bool LLViewerRegion::visitAttachmentPairs(U32& cursor)
+{
+    // Keep only the last local ID between calls. Invalid entries consume the
+    // same budget as matches, even when the entire page is stale.
+    const auto& cache = mImpl->mCacheMap;
+    auto it = cache.upper_bound(cursor);
+    for (U32 visited = 0; visited < 128 && it != cache.end(); ++visited, ++it)
+    {
+        cursor = it->first;
+        LLVOCacheEntry* entry = it->second;
+        if (entry && entry->getLocalID() == cursor && entry->isValid() &&
+            entry->getParentID() != 0 && entry->hasCurrentPair())
+        {
+            LLAttachmentDelivery::cachedPair(*this, *entry);
+        }
+    }
+    return it != cache.end();
+}
+
 void LLViewerRegion::addCacheMiss(U32 id, LLViewerRegion::eCacheMissType cache_miss_type)
 {
     mRegionCacheMissCount++;
@@ -3245,6 +3265,7 @@ bool LLViewerRegion::probeCache(U32 local_id, U32 crc, U32 flags, U8 &cache_miss
                 return true;
             }
             // Record a hit
+            entry->confirmPair(gMessageSystem->getCurrentRecvPacketID());
             mRegionCacheHitCount++;
             entry->recordHit();
             cache_miss_type = CACHE_MISS_TYPE_NONE;
