@@ -171,6 +171,7 @@ namespace Details
         // This is a loop with its own waitToRetry implementation,
         // so disable retries.
         LLCore::HttpOptions::ptr_t httpOpts = std::make_shared<LLCore::HttpOptions>();
+        httpOpts->setService(LLCore::HttpOptions::Service::Simulator);
         // <FS:Beq> FIRE-36454 TP Disconnects in 7.2.3
         // httpOpts->setRetries(0);
         const U32 llcore_retries = event_poll_core_retries();

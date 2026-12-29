@@ -1709,6 +1709,10 @@ bool LLTextureFetchWorker::doWork(S32 param)
         // Will call callbackHttpGet when curl request completes
         // Only server bake images use the returned headers currently, for getting retry-after field.
         LLCore::HttpOptions::ptr_t options = (mFTType == FTT_SERVER_BAKE) ? mFetcher->mHttpOptionsWithHeaders: mFetcher->mHttpOptions;
+        if (mFTType == FTT_MAP_TILE && mUrl.starts_with("https://map.secondlife.com/map-"))
+        {
+            options = mFetcher->mMapTileOptions;
+        }
         if (disable_range_req)
         {
             // 'Range:' requests may be disabled in which case all HTTP
@@ -2825,6 +2829,8 @@ LLTextureFetch::LLTextureFetch(LLTextureCache* cache, bool threaded, bool qa_mod
     mHttpOptions  = std::make_shared<LLCore::HttpOptions>();
     mHttpOptionsWithHeaders = std::make_shared<LLCore::HttpOptions>();
     mHttpOptionsWithHeaders->setWantHeaders(true);
+    mMapTileOptions = std::make_shared<LLCore::HttpOptions>();
+    mMapTileOptions->setService(LLCore::HttpOptions::Service::MapTile);
     mHttpHeaders = std::make_shared<LLCore::HttpHeaders>();
     mHttpHeaders->append(HTTP_OUT_HEADER_ACCEPT, HTTP_CONTENT_IMAGE_X_J2C);
     mHttpPolicyClass = app_core_http.getPolicy(LLAppCoreHttp::AP_TEXTURE);

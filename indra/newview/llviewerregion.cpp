@@ -323,7 +323,9 @@ void LLViewerRegionImpl::requestBaseCapabilitiesCoro(U64 regionHandle)
 
         regionp = NULL;
         impl = NULL;
-        result = httpAdapter->postAndSuspend(httpRequest, url, capabilityNames);
+        auto options = std::make_shared<LLCore::HttpOptions>();
+        options->setService(LLCore::HttpOptions::Service::Simulator);
+        result = httpAdapter->postAndSuspend(httpRequest, url, capabilityNames, options);
 
         if (STATE_WORLD_INIT > LLStartUp::getStartupState())
         {
@@ -459,7 +461,9 @@ void LLViewerRegionImpl::requestBaseCapabilitiesCompleteCoro(U64 regionHandle)
 
         regionp = NULL;
         world_inst = NULL;
-        result = httpAdapter->postAndSuspend(httpRequest, url, capabilityNames);
+        auto options = std::make_shared<LLCore::HttpOptions>();
+        options->setService(LLCore::HttpOptions::Service::Simulator);
+        result = httpAdapter->postAndSuspend(httpRequest, url, capabilityNames, options);
 
         LLSD httpResults = result["http_result"];
         LLCore::HttpStatus status = LLCoreHttpUtil::HttpCoroutineAdapter::getStatusFromLLSD(httpResults);
@@ -581,7 +585,9 @@ void LLViewerRegionImpl::requestSimulatorFeatureCoro(std::string url, U64 region
 
         regionp = NULL;
         world_inst = NULL;
-        LLSD result = httpAdapter->getAndSuspend(httpRequest, url);
+        auto options = std::make_shared<LLCore::HttpOptions>();
+        options->setService(LLCore::HttpOptions::Service::Simulator);
+        LLSD result = httpAdapter->getAndSuspend(httpRequest, url, options);
 
         LLSD httpResults = result["http_result"];
         LLCore::HttpStatus status = LLCoreHttpUtil::HttpCoroutineAdapter::getStatusFromLLSD(httpResults);

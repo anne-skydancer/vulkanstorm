@@ -70,6 +70,15 @@ public:
 
 public:
 
+    // The caller knows the service. A policy class can carry unrelated
+    // traffic, so it cannot determine which requests may negotiate h2.
+    enum class Service : unsigned char
+    {
+        Other, MapTile, GridList, Mesh, AIS, LegacyInventory, Simulator
+    };
+    void setService(Service service) { mService = service; }
+    Service getService() const { return mService; }
+
     // Default:   false
     void                setWantHeaders(bool wanted);
     bool                getWantHeaders() const
@@ -192,6 +201,7 @@ public:
     static void         setDefaultSSLVerifyPeer(bool verify);
 
 protected:
+    Service             mService = Service::Other;
     bool                mWantHeaders;
     int                 mTracing;
     unsigned int        mTimeout;

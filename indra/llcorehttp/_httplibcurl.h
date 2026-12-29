@@ -116,6 +116,13 @@ public:
     /// (HttpOpRequest::mReqHost), for per-host admission. </Vulkanstorm>
     int getActiveCountForHost(unsigned int policy_class, const std::string & host) const;
 
+    // Only the HTTP worker records or consults successful direct responses.
+    bool hasHttp2Simulator(const std::string& host) const
+    {
+        return mHttp2Simulators.contains(host);
+    }
+    bool useNegotiatedConnections(CURL* handle, unsigned int policy_class);
+
     /// Attempt to cancel a request identified by handle.
     ///
     /// Interface shadows HttpService's method.
@@ -154,6 +161,7 @@ protected:
     /// Invoked when libcurl has indicated a request has been processed
     /// to completion and we need to move the request to a new state.
     bool completeRequest(CURLM * multi_handle, CURL * handle, CURLcode status);
+    void observeProtocol(const HttpOpRequest& op);
 
     /// Invoked to cancel an active request, mainly during shutdown
     /// and destroy.
@@ -220,10 +228,13 @@ protected:
     active_set_t        mActiveOps;
     unsigned int        mPolicyCount;
     CURLM **            mMultiHandles;      // One handle per policy class
+    std::vector<CURLSH*> mNegotiatedConnections; // Per policy, owned by the HTTP worker
     void releaseHost(unsigned int policy_class, const std::string & host); // <Vulkanstorm/>
 
     int *               mActiveHandles;     // Active count per policy class
     std::vector<std::map<std::string, int> > mActiveHosts; // <Vulkanstorm/> Active count per host, per policy class
+    std::set<std::string> mHttp2Simulators; // HTTPS host:port only, never capability URLs
+    std::set<std::pair<unsigned, long>> mReportedProtocols;
 
 }; // end class HttpLibcurl
 

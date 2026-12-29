@@ -880,6 +880,7 @@ void AISAPI::InvokeAISCommandCoro(LLCoreHttpUtil::HttpCoroutineAdapter::ptr_t ht
     LLCore::HttpHeaders::ptr_t httpHeaders;
 
     httpOptions->setTimeout(HTTP_TIMEOUT);
+    httpOptions->setService(LLCore::HttpOptions::Service::AIS);
 
     LL_DEBUGS("Inventory") << "Request url: " << url << LL_ENDL;
 

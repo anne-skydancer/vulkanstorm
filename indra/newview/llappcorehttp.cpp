@@ -493,9 +493,9 @@ void LLAppCoreHttp::refreshSettings(bool initial)
             // to other servers via 2X total connection limit.
             //
             // <Vulkanstorm> With curl 8 there is no HTTP/1.1 pipelining:
-            // a pipelined (deep-queue) class keeps the same connections and
-            // runs one request on each, the rest waiting in llcorehttp's
-            // queue, so the connection counts do not change. </Vulkanstorm>
+            // a pipelined (deep-queue) class keeps the same limits and
+            // admits the same number of requests even when HTTP/2 lets
+            // them share connections. </Vulkanstorm>
             //
             LLCore::HttpHandle handle;
             handle = mRequest->setPolicyOption(LLCore::HttpRequest::PO_CONNECTION_LIMIT,

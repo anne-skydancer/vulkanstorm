@@ -1109,6 +1109,7 @@ bool idle_startup()
             if (url == "https://phoenixviewer.com/app/fsdata/grids.xml")
             {
                 options = std::make_shared<LLCore::HttpOptions>();
+                options->setService(LLCore::HttpOptions::Service::GridList);
                 options->setSSLVerifyPeer(true);
                 options->setSSLVerifyHost(true);
                 options->setFollowRedirects(false);
