@@ -31,6 +31,7 @@
 #include <unordered_set>
 #include "llassettype.h"
 #include "llmeshstream.h"
+#include "llmeshmetadatacache.h"
 #include "llmodel.h"
 #include "lluuid.h"
 #include "llviewertexture.h"
@@ -468,7 +469,7 @@ public:
     LLCondition* mSignal;
 
     //map of known mesh headers
-    typedef std::unordered_map<LLUUID, LLMeshHeader> mesh_header_map; // pair is header_size and data
+    using mesh_header_map = LLMeshMetadataCache<LLUUID, LLMeshHeader>;
     mesh_header_map mMeshHeader;
 
     class HeaderRequest : public RequestStats
@@ -702,8 +703,8 @@ public:
     // Thread: main.  The record of the mesh (0: nothing was given up); its header bit is cleared, so that a new
     // header ask is not taken for given up.
     U8 restartGivenUp(const LLUUID& mesh_id);
-    // Thread: repo.  Make sure a header request is on its way for a physics shape or decomposition request, without
-    // any LOD wish (a LOD request makes its own, with its own parameters; at most one 4 KB GET is asked twice).
+    // Thread: main or repo. Ensure a header is requested for metadata or skin/physics data without a LOD wish.
+    // A LOD request can make its own request with its own parameters.
     // true: the header is on its way (wait); false: the ask was given up (see headerFailed).
     bool requestPhysicsHeader(const LLUUID& mesh_id);
     // Thread: any.  true once the header ask of a LOD wish was given up for the mesh (until a new demand).
@@ -984,9 +985,9 @@ public:
     static U32 sLODProcessing;
     static U32 sCacheBytesRead;
     static std::atomic<U32> sCacheBytesWritten;
-    static U32 sCacheBytesHeaders;
+    static std::atomic<U64> sCacheBytesHeaders;
     static U32 sCacheBytesSkins;
-    static U32 sCacheBytesDecomps;
+    static U64 sCacheBytesDecomps;
     static U32 sCacheReads;
     static std::atomic<U32> sCacheWrites;
     static U32 sMaxLockHoldoffs;                // Maximum sequential locking failures
@@ -1030,7 +1031,10 @@ public:
     S32 getActualMeshLOD(const LLVolumeParams& mesh_params, S32 lod);
     static S32 getActualMeshLOD(LLMeshHeader& header, S32 lod);
     const LLMeshSkinInfo* getSkinInfo(const LLUUID& mesh_id, LLVOVolume* requesting_obj = nullptr);
-    LLModel::Decomposition* getDecomposition(const LLUUID& mesh_id);
+    using DecompositionPtr = std::shared_ptr<LLModel::Decomposition>;
+    DecompositionPtr getDecomposition(const LLUUID& mesh_id);
+    // Main thread. Keep metadata for live volumes even when no download is pending.
+    void updateHeaderUse(const LLUUID& previous, const LLUUID& next, bool resident);
     void fetchPhysicsShape(const LLUUID& mesh_id);
     bool hasPhysicsShape(const LLUUID& mesh_id);
     bool hasSkinInfo(const LLUUID& mesh_id);
@@ -1070,7 +1074,9 @@ public:
     typedef std::unordered_map<LLUUID, LLPointer<LLMeshSkinInfo>> skin_map;
     skin_map mSkinMap;
 
-    typedef std::map<LLUUID, LLModel::Decomposition*> decomposition_map;
+    using decomposition_map = LLMeshMetadataCache<LLUUID, DecompositionPtr>;
+    std::unordered_map<LLUUID, size_t> mHeaderUsers; // live volume references, main thread only
+    U32 mMetadataTrimFrame = 0;
     decomposition_map mDecompositionMap;
 
     LLMutex*                    mMeshMutex;
