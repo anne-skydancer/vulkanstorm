@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Exercise the owner's outfit and teleport callbacks without a simulator."""
+"""Exercise outfit planning, object delivery and teleport callbacks without a simulator."""
+import argparse
 import os
 from pathlib import Path
 import shutil
@@ -45,10 +46,58 @@ def extract(out):
     sections('llappearancemgr.cpp',
              ('void LLAppearanceMgr::registerAttachment(', 'bool LLAppearanceMgr::getIsInCOF('))
     sections('llviewerobject.cpp',
-             ('void LLSelfAttachmentTrace::metadata(', 'void LLViewerObject::setNameValueList('))
+             ('void LLSelfAttachmentTrace::metadata(', '    if (auto ws_server = LLScriptEditorWSServer::getServer())'))
+    print('}', file=out)  # omit the script editor notification at the end of setNameValueList
+    sections('llviewerobject.cpp',
+             ('void LLViewerObject::addNVPair(', 'bool LLViewerObject::removeNVPair('),
+             ('bool    LLViewerObject::isTempAttachment()', 'bool LLViewerObject::isHiglightedOrBeacon('),
+             ('const LLUUID &LLViewerObject::getAttachmentItemID()', 'EObjectUpdateType LLViewerObject::getLastUpdateType('),
+             ('const LLUUID &LLViewerObject::extractAttachmentItemID()', 'const std::string& LLViewerObject::getAttachmentItemName('))
+    # Keep the actual ordinary-update ordering, including mutation before the
+    # stale check. Omit transforms, extended attributes and parenting.
+    print('bool LLViewerObject::readFull(LLMessageSystem* mesgsys) {\n'
+          'constexpr int block_num = 0, update_type = OUT_FULL;\n'
+          'bool received_names = false; const auto* cur_parentp = getParent();', file=out)
+    sections('llviewerobject.cpp',
+             ('S32 nv_size = mesgsys->getSizeFast(_PREHASH_ObjectData, block_num, _PREHASH_NameValue);',
+              '// Clear out any existing generic data'),
+             ('const U32 packet_id = mesgsys ? mesgsys->getCurrentRecvPacketID()', '    if (!stale_update &&'),
+             ('    if (received_names && cur_parentp &&', '    if (sPingInterpolate && mesgsys != NULL)'))
+    print('if (stale_update) return false;\nmLatestRecvPacketID = packet_id;\nreturn true; }', file=out)
+    sections('llviewerjointattachment.cpp',
+             ('bool LLViewerJointAttachment::isObjectAttached(', None),
+             ('bool LLViewerJointAttachment::addObject(', '    setupDrawable(object);'))
+    print('return true; }', file=out)  # stop after joint admission, before rendering
+    sections('llvoavatar.cpp',
+             ('void LLVOAvatar::addChild(', 'void LLVOAvatar::removeChild('),
+             ('void LLVOAvatar::lazyAttach()', 'void LLVOAvatar::resetHUDAttachments('),
+             ('S32 LLVOAvatar::getAttachmentCount()', 'bool LLVOAvatar::isWearingWearableType('),
+             ('const LLViewerJointAttachment *LLVOAvatar::attachObject(', '    if (!viewer_object->isAnimatedObject())'))
+    print('return attachment; }', file=out)  # omit rigging, appearance and UI
+    sections('llvoavatarself.cpp',
+             ('bool LLVOAvatarSelf::isWearingAttachment(', 'boost::signals2::connection LLVOAvatarSelf::setAttachmentCallback('),
+             ('const LLViewerJointAttachment *LLVOAvatarSelf::attachObject(', '        gInventory.wearAttachmentsOnAvatarCheckRemove('))
+    print('} return attachment; }', file=out)  # through registerAttachment
+    # Unused callback argument in process_name_value, S32 vs size_type in the planner.
+    print('#ifdef _MSC_VER\n#pragma warning(push)\n#pragma warning(disable: 4018 4100)\n'
+          '#else\n#pragma GCC diagnostic push\n#pragma GCC diagnostic ignored "-Wsign-compare"\n'
+          '#pragma GCC diagnostic ignored "-Wunused-parameter"\n#endif', file=out)
+    sections('llviewermessage.cpp', ('void process_name_value(', 'void process_remove_name_value('))
+    sections('llagentwearables.cpp',
+             ('void LLAgentWearables::findAttachmentsAddRemoveInfo(', 'std::vector<LLViewerObject*> LLAgentWearables::getTempAttachments()'))
+    print('#ifdef _MSC_VER\n#pragma warning(pop)\n#else\n#pragma GCC diagnostic pop\n#endif', file=out)
+    sections('llagentwearables.cpp',
+             ('void LLAgentWearables::userRemoveMultipleAttachments(', '// Returns false if the given wearable'))
+    print('void LLAppearanceMgr::plan(LLInventoryModel::item_array_t obj_items) {', file=out)
+    sections('llappearancemgr.cpp',
+             ('    // Update attachments to match those requested.', '    if(!wear_items.size())'))
+    print('}', file=out)
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--registration-csv', type=Path, help='save one row per registration replay')
+    args = parser.parse_args()
     scratch = REPO / '.fixture-tmp'
     scratch.mkdir(exist_ok=True)
     env = dict(os.environ, TEMP=str(scratch), TMP=str(scratch), TMPDIR=str(scratch))
@@ -64,6 +113,8 @@ def main():
             flags = ['-std=c++20', '-O2', '-Wall', '-Wextra', '-Werror', '-I', name, '-o', exe]
         subprocess.run([cc, *flags, HERE / 'outfit_delivery.cpp'], check=True, cwd=work, env=env)
         subprocess.run([exe], check=True, cwd=work, env=env, timeout=30)
+        if args.registration_csv:
+            shutil.copyfile(work / 'registration.csv', args.registration_csv)
 
 
 if __name__ == '__main__':
