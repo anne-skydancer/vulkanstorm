@@ -552,6 +552,24 @@ void RlvAttachmentLockWatchdog::onAttach(const LLViewerObject* pAttachObj, const
     if ( (!idxAttachPt) || (idAttachItem.isNull()) )
         return;
 
+    // An attachment already present when another wear started may only
+    // now have its item ID. Resolve it by root and point, never by order.
+    const auto rememberItem = [&]()
+    {
+        for (auto& pending : m_PendingWear)
+        {
+            auto& wear = pending.second;
+            auto& roots = wear.unresolvedRoots;
+            if (roots.empty()) continue;
+            const auto root = std::find(roots.begin(), roots.end(), std::make_pair(idxAttachPt, pAttachObj->getID()));
+            if (root == roots.end()) continue;
+            auto& saved = wear.attachPts.at(idxAttachPt);
+            if (std::find(saved.begin(), saved.end(), idAttachItem) == saved.end())
+                saved.push_back(idAttachItem);
+            roots.erase(root);
+        }
+    };
+
     // Check if the attachment point has a pending "reattach"
     rlv_attach_map_t::iterator itAttach = m_PendingAttach.lower_bound(idxAttachPt), itAttachEnd = m_PendingAttach.upper_bound(idxAttachPt);
     if (itAttach != itAttachEnd)
@@ -562,6 +580,7 @@ void RlvAttachmentLockWatchdog::onAttach(const LLViewerObject* pAttachObj, const
             if (idAttachItem == itAttach->second.idItem)
             {
                 fPendingReattach = true;
+                rememberItem();
                 RlvBehaviourNotifyHandler::onReattach(pAttachPt, true);
                 m_PendingAttach.erase(itAttach);
                 break;
@@ -582,37 +601,40 @@ void RlvAttachmentLockWatchdog::onAttach(const LLViewerObject* pAttachObj, const
         // We'll need to return the attachment point to its previous state if it was non-attachable
         if (itWear->second.isAddLockedAttachPt(idxAttachPt))
         {
-            // Get the saved state of the attachment point (but do nothing if the item itself was already worn then)
-            std::map<S32, uuid_vec_t>::iterator itAttachPrev = itWear->second.attachPts.find(idxAttachPt);
-            RLV_ASSERT(itAttachPrev != itWear->second.attachPts.end());
-            if (std::find(itAttachPrev->second.begin(), itAttachPrev->second.end(), idAttachItem) == itAttachPrev->second.end())
+            // A root already bound when requested counts as worn, even if
+            // its inventory identity arrived after the snapshot.
+            auto& saved = itWear->second.attachPts.at(idxAttachPt);
+            const auto& roots = itWear->second.unresolvedRoots;
+            if (std::find(saved.begin(), saved.end(), idAttachItem) == saved.end() &&
+                std::find(roots.begin(), roots.end(), std::make_pair(idxAttachPt, pAttachObj->getID())) == roots.end())
             {
-                // If it was empty we need to detach everything on the attachment point; if it wasn't we need to restore it to what it was
-                if (itAttachPrev->second.empty())
+                // Roll back only identified items. An unresolved sibling is
+                // neither evidence of a new item nor a reattachment target.
+                if (saved.empty())
                 {
-                    detach(idxAttachPt);
+                    uuid_vec_t unresolved;
+                    for (const LLViewerObject* current : pAttachPt->mAttachedObjects)
+                    {
+                        if (current->getAttachmentItemID().isNull()) unresolved.push_back(current->getID());
+                    }
+                    detach(idxAttachPt, unresolved);
                 }
                 else
                 {
-                    // Iterate over all the current attachments and force detach any that shouldn't be there
-                    for (LLViewerJointAttachment::attachedobjs_vec_t::const_iterator itAttachObj = pAttachPt->mAttachedObjects.begin();
-                            itAttachObj != pAttachPt->mAttachedObjects.end(); ++itAttachObj)
+                    for (const LLViewerObject* current : pAttachPt->mAttachedObjects)
                     {
-                        const LLViewerObject* pAttachObj = *itAttachObj;
-
-                        uuid_vec_t::iterator itAttach =
-                            std::find(itAttachPrev->second.begin(), itAttachPrev->second.end(), pAttachObj->getAttachmentItemID());
-                        if (itAttach == itAttachPrev->second.end())
-                            detach(pAttachObj);
+                        const LLUUID& item = current->getAttachmentItemID();
+                        if (item.isNull()) continue;
+                        const auto found = std::find(saved.begin(), saved.end(), item);
+                        if (found == saved.end())
+                            detach(current);
                         else
-                            itAttachPrev->second.erase(itAttach);
+                            saved.erase(found);
                     }
 
-                    // Whatever is left is something that needs to be reattached
-                    for (uuid_vec_t::const_iterator itAttach = itAttachPrev->second.begin();
-                            itAttach != itAttachPrev->second.end(); ++itAttach)
+                    for (const LLUUID& missing : saved)
                     {
-                        m_PendingAttach.insert(std::pair<S32, RlvReattachInfo>(idxAttachPt, RlvReattachInfo(*itAttach)));
+                        m_PendingAttach.emplace(idxAttachPt, RlvReattachInfo(missing));
                     }
                 }
                 fAttachAllowed = false;
@@ -647,6 +669,7 @@ void RlvAttachmentLockWatchdog::onAttach(const LLViewerObject* pAttachObj, const
         }
         m_PendingWear.erase(itWear); // No need to start the timer since it should be running already if '!m_PendingWear.empty()'
     }
+    if (fAttachAllowed) rememberItem();
     RlvBehaviourNotifyHandler::onAttach(pAttachPt, fAttachAllowed);
 }
 
@@ -795,6 +818,11 @@ void RlvAttachmentLockWatchdog::onWearAttachment(const LLUUID& idItem, ERlvWearM
                     itAttachObj != pAttachPt->mAttachedObjects.end(); ++itAttachObj)
             {
                 const LLViewerObject* pAttachObj = *itAttachObj;
+                if (pAttachObj->getAttachmentItemID().isNull())
+                {
+                    infoWear.unresolvedRoots.emplace_back(itAttachPt->first, pAttachObj->getID());
+                    continue;
+                }
                 if (std::find(m_PendingDetach.begin(), m_PendingDetach.end(), pAttachObj->getAttachmentItemID()) != m_PendingDetach.end())
                     continue;   // Exclude attachments that are pending a force-detach
                 attachObjs.push_back(pAttachObj->getAttachmentItemID());

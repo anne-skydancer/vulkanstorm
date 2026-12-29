@@ -454,6 +454,87 @@ void event_boundaries()
 
 void negative_controls()
 {
+    // A name rejected while bound must not come back as a new claim
+    // when the same object changes parent twice without fresh metadata.
+    for (auto event : {Event::Full, Event::Pair})
+    for (bool withdrawn : {true, false})
+    {
+        Scene s(2, 0);
+        auto& joint = s.joints[1];
+        joint.mAttachedObjects.clear();
+        bind_identified(s, 2);
+        auto& owner = s.objects.back();
+        auto& pending = root_for(s, 1);
+        pending.mDrawable = true;
+        avatar.addChild(&pending);
+        if (withdrawn) s.mgr.replaceOutfit({2});
+        metadata_event(pending, withdrawn ? 1 : 2, event);
+        assert(pending.getAttachmentItemID().isNull());
+        const auto signals = gInventory.signals;
+        avatar.addChild(&pending);
+        assert(!owner.isDead() && pending.getAttachmentItemID().isNull() && gInventory.signals == signals);
+        s.mgr.endBoundIdentity(pending);
+        joint.removeObject(&pending);
+        pending.parent = nullptr;
+        avatar.addChild(&pending);
+        assert(!owner.isDead() && avatar.getWornAttachment(2) == &owner);
+        assert(pending.getAttachmentItemID().isNull() && gInventory.signals == signals);
+        assert(wire.objectDetaches.empty() && gInventory.unlinkRequests.empty());
+        assert(s.mgr.addAttachmentRequest(1, 0, true));
+        metadata_event(pending, 1, Event::Pair);
+        assert(s.mgr.isReallyWorn(1) && s.mgr.isReallyWorn(2));
+    }
+    // The old owner leaves after, rather than before, the new item's ID.
+    // Only the still-current, uniquely identified replacement may succeed.
+    for (auto event : {Event::Full, Event::Pair})
+    for (int action = 0; action < 7; ++action)
+    {
+        Scene s(1, 0);
+        s.joints[1].mAttachedObjects.clear();
+        bind_identified(s, 1);
+        auto& owner = s.objects.back();
+        auto& replacement = root_for(s, 2);
+        replacement.mDrawable = true;
+        avatar.addChild(&replacement);
+        metadata_event(replacement, 1, event);
+        gObjectList.current = &replacement;
+        assert(!owner.isDead() && replacement.getAttachmentItemID().isNull());
+        assert(s.mgr.mHeldIdentities.size() == 1);
+        switch (action)
+        {
+        case 1: s.mgr.removeFromOutfit(1); break;
+        case 2: replacement.mLastUpdateHost = 1; break;
+        case 3: replacement.markDead(); break;
+        case 4:
+            ++wire.packet;
+            LLViewerObject::applyAttachmentPair(&wire, replacement.getID(), &replacement, "AttachItemID", true);
+            break;
+        case 5:
+            gAgent.visit = 1.;
+            replacement.mLastUpdateTime = 2.; // new visit, earlier identity
+            break;
+        case 6:
+        {
+            auto& second = root_for(s, 3);
+            second.mDrawable = true;
+            avatar.addChild(&second);
+            metadata_event(second, 1, event);
+            gObjectList.current = &replacement;
+            gObjectList.other = &second;
+            break;
+        }
+        }
+        owner.markDead();
+        assert(s.mgr.isReallyWorn(1) == (action == 0));
+        if (!action)
+        {
+            assert(gInventory.cof.contains(1) && gInventory.unlinkRequests.empty());
+            assert(s.mgr.mHeldIdentities.empty() && avatar.getWornAttachment(1) == &replacement);
+        }
+        if (gObjectList.other) gObjectList.other->markDead();
+        if (!replacement.isDead()) replacement.markDead();
+        assert(s.mgr.mHeldIdentities.empty() && wire.objectDetaches.empty());
+    }
     enum class Block { Withdrawn, Reparented, OldHost, WrongSource, Removed, Occupied };
     for (auto block : {Block::Withdrawn, Block::Reparented, Block::OldHost, Block::WrongSource,
                        Block::Removed, Block::Occupied})

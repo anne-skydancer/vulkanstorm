@@ -8711,7 +8711,10 @@ bool LLVOAvatar::setParent(LLViewerObject* parent)
 
 void LLVOAvatar::addChild(LLViewerObject *childp)
 {
-    childp->extractAttachmentItemID(); // find the inventory item this object is associated with.
+    // Reconnecting a self drawable must not turn a held name/value into
+    // a registered ID. Initial joint admission resolves it after parenting.
+    if (!isSelf() || childp->getParent() != this)
+        childp->extractAttachmentItemID();
     if (isSelf())
     {
         const LLUUID& item_id = childp->getAttachmentItemID();

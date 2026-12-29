@@ -150,7 +150,6 @@ protected:
 protected:
     // NOTE: detach does *not* respect attachment locks so use with care
     void detach(const LLViewerObject* pAttachObj);
-    void detach(S32 idxAttachPt) { uuid_vec_t idsAttachObjExcept; detach(idxAttachPt, idsAttachObjExcept); }
     void detach(S32 idxAttachPt, const uuid_vec_t& idsAttachObjExcept);
 
     void startTimer() { if (!m_pTimer) m_pTimer = new RlvAttachmentLockWatchdogTimer(this); }
@@ -200,6 +199,9 @@ protected:
         ERlvWearMask eWearAction;
         F64          tsWear;
         std::map<S32, uuid_vec_t> attachPts;
+        // A physically bound root can precede its inventory item. The
+        // snapshot owns no object references and expires with this wear.
+        std::vector<std::pair<S32, LLUUID>> unresolvedRoots;
     protected:
         RlvWearInfo();
     };

@@ -800,6 +800,10 @@ void LLAttachmentsMgr::onAttachmentArrived(const LLUUID& inv_item_id, bool late)
 void LLAttachmentsMgr::removeFromOutfit(const LLUUID& item_id)
 {
     if (item_id.isNull()) return;
+    // A later explicit Add needs its own fresh evidence, even if the old
+    // root has not yet left the scene.
+    for (auto& entry : mHeldIdentities)
+        if (entry.second.item == item_id) entry.second.visit = -1.;
     LLSelfAttachmentTrace::record(LLSelfAttachmentTrace::Event::Withdraw, item_id);
     // An unsent request can be cancelled outright. Sent objects and sent link
     // creations complete independently and may arrive in either order.
@@ -927,9 +931,49 @@ void LLAttachmentsMgr::onDetachRequested(const LLUUID& inv_item_id)
     mDetachRequests.addTime(inv_item_id);
 }
 
+void LLAttachmentsMgr::holdBoundIdentity(const LLViewerObject& object, const LLUUID& item_id)
+{
+    mHeldIdentities.insert_or_assign(object.getID(), BoundIdentity{
+        item_id, object.getAttachmentMetadataPacket(), gAgent.getRegionChangeStartTime()});
+}
+
+void LLAttachmentsMgr::endBoundIdentity(LLViewerObject& object)
+{
+    auto held = mHeldIdentities.extract(object.getID());
+    if (held.empty() || object.getAttachmentItemID().notNull()) return;
+    // A new parent update can carry fresh names before removing the old
+    // parent. Discard only the field that belonged to the old binding.
+    const auto& claim = held.mapped();
+    if (object.getAttachmentMetadataPacket() == claim.packet &&
+        object.getAttachmentItemIDFromNV() == claim.item)
+        object.removeNVPair("AttachItemID");
+}
+
+void LLAttachmentsMgr::reconsiderBoundIdentity(const LLUUID& item_id)
+{
+    if (mHeldIdentities.empty() || mReplacing == item_id || LLApp::isExiting() ||
+        !isAgentAvatarValid() || !acceptsLateAttachment(item_id)) return;
+
+    LLViewerObject* candidate = nullptr;
+    for (const auto& [root, claim] : mHeldIdentities)
+    {
+        if (claim.item != item_id || claim.visit != gAgent.getRegionChangeStartTime()) continue;
+        auto* object = gObjectList.findObject(root);
+        if (!object || object->isDead() || object->getParent() != gAgentAvatarp.get() ||
+            object->getAttachmentItemID().notNull() || !isAnnouncedByCurrentRegion(object) ||
+            object->getAttachmentMetadataPacket() != claim.packet ||
+            object->getAttachmentItemIDFromNV() != item_id) continue;
+        if (candidate) return; // ambiguous, wait for fresh evidence
+        candidate = object;
+    }
+    // The usual resolver rechecks the joint, wearer and any other owner.
+    if (candidate) gAgentAvatarp->resolveAttachmentIdentity(candidate);
+}
+
 void LLAttachmentsMgr::onDetachCompleted(const LLUUID& inv_item_id)
 {
     if (inv_item_id.isNull()) return;
+    reconsiderBoundIdentity(inv_item_id);
     if (auto it = mAwaitingArrival.find(inv_item_id);
         it != mAwaitingArrival.end() && mReplacing != inv_item_id &&
         (it->second == ArrivalIntent::OBSOLETE || it->second == ArrivalIntent::SATISFIED) &&
@@ -937,7 +981,8 @@ void LLAttachmentsMgr::onDetachCompleted(const LLUUID& inv_item_id)
     {
         mAwaitingArrival.erase(it);
     }
-    if (mReplacing != inv_item_id) clearPendingAttachmentLink(inv_item_id);
+    if (mReplacing != inv_item_id && (!isAgentAvatarValid() || !gAgentAvatarp->isWearingAttachment(inv_item_id)))
+        clearPendingAttachmentLink(inv_item_id);
 
     LLTimer timer;
     LLInventoryItem *item = gInventory.getItem(inv_item_id);

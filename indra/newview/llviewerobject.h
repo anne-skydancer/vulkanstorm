@@ -1095,6 +1095,7 @@ private:
 public:
     const LLUUID &getAttachmentItemID() const;
     LLUUID getAttachmentItemIDFromNV() const;
+    U32 getAttachmentMetadataPacket() const { return mAttachmentMetadataPacket; }
     void setAttachmentItemID(const LLUUID &id);
     const LLUUID &extractAttachmentItemID(); // find&set the inventory item ID of the attached object
     EObjectUpdateType getLastUpdateType() const;

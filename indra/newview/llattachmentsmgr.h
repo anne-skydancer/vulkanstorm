@@ -117,6 +117,8 @@ public:
     void onAttachmentArrived(const LLUUID& inv_item_id, bool late = false);
     bool acceptsLateAttachment(const LLUUID& item_id) const;
     bool isWithdrawn(const LLUUID& item_id) const;
+    void holdBoundIdentity(const LLViewerObject& object, const LLUUID& item_id);
+    void endBoundIdentity(LLViewerObject& object);
 
     // During synchronous replacement the retiring root has left the joint
     // but its successor has not yet been published. Preserve only this link.
@@ -214,6 +216,16 @@ private:
     // Attachments that we are planning to rez but haven't requested from the server yet.
     attachments_vec_t mPendingAttachments;
     LLUUID mReplacing;
+    // At most one claim per still-bound, unidentified self root. No scene
+    // pointer crosses a callback or survives the binding.
+    struct BoundIdentity
+    {
+        LLUUID item;
+        U32 packet;
+        F64 visit;
+    };
+    std::map<LLUUID, BoundIdentity> mHeldIdentities;
+    void reconsiderBoundIdentity(const LLUUID& item_id);
 
     // Attachments that have been requested from server but have not arrived yet.
     LLItemRequestTimes mAttachmentRequests;

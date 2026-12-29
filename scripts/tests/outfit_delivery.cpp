@@ -289,6 +289,7 @@ public:
     void markDead();
     U32 mLatestRecvPacketID = LLAttachmentIdentity::NONE;
     U32 mAttachmentMetadataPacket = LLAttachmentIdentity::NONE;
+    U32 getAttachmentMetadataPacket() const { return mAttachmentMetadataPacket; }
     bool readFull(LLMessageSystem*);
     bool permYouOwner() const { return true; }
     void addChild(LLViewerObject* obj) { obj->parent = this; }
@@ -305,8 +306,10 @@ public:
 struct ObjectLookup
 {
     LLViewerObject* current = nullptr; // single root addressed by the fixture event
+    LLViewerObject* other = nullptr;
     LLViewerObject* findObject(LLUUID id) const
     {
+        if (other && !other->isDead() && other->getID() == id) return other;
         return current && !current->isDead() && current->getID() == id ? current : nullptr;
     }
 } gObjectList;
@@ -381,7 +384,8 @@ struct LLAgent
     int getRegionHost() const { return 2; }
     int getHost() const { return getRegionHost(); }
     const auto* getRegion() const { return this; }
-    double getRegionChangeStartTime() const { return 0; }
+    double visit = 0;
+    double getRegionChangeStartTime() const { return visit; }
 } gAgent;
 const LLAgent* LLViewerObject::getRegion() const { return gAgent.getRegion(); }
 constexpr const char* FS_BRIDGE_ATTACHMENT_POINT_NAME = "bridge";
@@ -522,6 +526,7 @@ void LLViewerObject::markDead()
         if (joint->isObjectAttached(this))
         {
             LLUUID id = getAttachmentItemID();
+            if (id.isNull()) LLAttachmentsMgr::instance().endBoundIdentity(*this);
             joint->removeObject(this);
             setAttachmentItemID({});
             if (id.notNull()) LLAppearanceMgr::instance().unregisterAttachment(id);

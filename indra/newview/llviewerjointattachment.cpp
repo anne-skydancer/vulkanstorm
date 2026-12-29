@@ -187,7 +187,7 @@ bool LLViewerJointAttachment::addObject(LLViewerObject* object)
         // re-connect object to the joint correctly
     }
 
-    if (previous.notNull()) object->setAttachmentItemID(previous);
+    if (own_root && reconnecting) object->setAttachmentItemID(previous);
     else object->extractAttachmentItemID();
     if (own_root)
     {

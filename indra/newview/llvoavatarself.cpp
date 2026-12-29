@@ -1735,10 +1735,19 @@ void LLVOAvatarSelf::resolveAttachmentIdentity(LLViewerObject* object)
     const LLViewerJointAttachment* attachment = getTargetAttachmentPoint(object);
     if (!attachment || !attachment->isObjectAttached(object)) return;
 
-    const auto& manager = LLAttachmentsMgr::instance();
+    auto& manager = LLAttachmentsMgr::instance();
     if (item == object->getID() ? manager.isWithdrawn(item) : !manager.acceptsLateAttachment(item))
+    {
+        // A later parent-only update must not turn a declined field into
+        // a fresh inventory selection.
+        object->removeNVPair("AttachItemID");
         return;
-    if (manager.isReallyWorn(item)) return; // conflicting live owner
+    }
+    if (manager.isReallyWorn(item))
+    {
+        manager.holdBoundIdentity(*object, item);
+        return;
+    }
 
     object->setAttachmentItemID(item);
     registerBoundAttachment(object, attachment, true);
@@ -1748,6 +1757,7 @@ void LLVOAvatarSelf::registerBoundAttachment(LLViewerObject* viewer_object,
                                              const LLViewerJointAttachment* attachment, bool late)
 {
     const LLUUID attachment_id = viewer_object->getAttachmentItemID();
+    LLAttachmentsMgr::instance().endBoundIdentity(*viewer_object);
     LLSelfAttachmentTrace::record(LLSelfAttachmentTrace::Event::Register, attachment_id, viewer_object->getID());
     LLAppearanceMgr::instance().registerAttachment(attachment_id, late);
 
@@ -1807,6 +1817,7 @@ bool LLVOAvatarSelf::detachObject(LLViewerObject *viewer_object)
         if (pAttachPt->isObjectAttached(viewer_object))
         {
             was_registered = attachment_id.notNull();
+            if (!was_registered) LLAttachmentsMgr::instance().endBoundIdentity(*viewer_object);
             if (rlv_handler_t::isEnabled())
             {
     // </FS:TT>
