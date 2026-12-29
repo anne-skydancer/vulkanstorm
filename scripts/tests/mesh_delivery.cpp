@@ -15,6 +15,7 @@
 #include <atomic>
 #include <cassert>
 #include <cstdio>
+#include <cstdlib>
 #include <deque>
 #include <functional>
 #include <memory>
@@ -36,6 +37,7 @@
 #define LL_PROFILE_ZONE_SCOPED_CATEGORY_AVATAR
 #define LL_WARNS(tag) Sink{}
 #define LL_INFOS(tag) Sink{}
+#define LL_DEBUGS(tag) Sink{}
 #define llassert_msg(what, message)
 #define LL_ERRS() Sink{}
 #define llassert(what)
@@ -138,7 +140,7 @@ struct LLVolume
     using face_list_t = std::vector<LLVolumeFace>;
     struct Face { int mNumVertices, mNumIndices; };
     LLVolumeParams params;
-    int detail = 3, publications = 0, vertices = 3;
+    int detail = 3, publications = 0, vertices = 3, indices = 3;
     bool mIsMeshAssetLoaded = false, missing = false, unique = true;
     face_list_t mVolumeFaces{1};
     std::shared_ptr<face_list_t> mMeshFaces{};
@@ -150,7 +152,7 @@ struct LLVolume
     bool isUnique() const { return unique; }
     int getNumVolumeFaces() const { return static_cast<int>(getVolumeFaces().size()); }
     U32 getNumTriangles() const { return mIsMeshAssetLoaded ? 1u : 0u; }
-    Face getVolumeFace(int) const { return {vertices, 3}; }
+    Face getVolumeFace(int) const { return {vertices, indices}; }
     void setMeshAssetLoaded(bool on) { mIsMeshAssetLoaded = on; if (on) missing = false; }
     void setMeshAssetUnavaliable(bool on) { if (!mIsMeshAssetLoaded) missing = on; }
     bool isMeshAssetUnavaliable() const { return missing; }
@@ -291,6 +293,7 @@ struct LLMeshRepository
     S32 loadMesh(LLVOVolume*, const LLVolumeParams&, S32, S32 = -1);
     const LLMeshSkinInfo* getSkinInfo(const LLUUID&, LLVOVolume*);
     void dispatch(S32 active_count, S32 request_high_water);
+    S32 activeCount() const;
     void finishWorker();
     void notifyMeshLoaded(const LLVolumeParams&, LLVolume*, int);
     void notifyMeshUnavailable(const LLVolumeParams&, int, int, MeshDemand,
@@ -331,6 +334,31 @@ struct LLMeshRepository
         return it == loads.end() ? 0 : it->second.mDemand;
     }
 } gMeshRepo;
+
+// Hold the actual cache-hit closures until the test schedules each worker.
+// The cache read and decode are stand-ins. Allocation, post, fallback,
+// cancellation, generation checks and handoff use the viewer code.
+struct CachedJobs
+{
+    std::deque<std::function<void()>> jobs;
+    std::unordered_map<LLUUID, LLVolume*> decoded;
+    bool accept = true, valid = true;
+    std::size_t decodes = 0, bytes = 0;
+    CachedJobs& getQueue() { return *this; }
+    bool post(std::function<void()> job)
+    {
+        if (accept) jobs.push_back(std::move(job));
+        return accept;
+    }
+    void run()
+    {
+        assert(!jobs.empty());
+        auto job = std::move(jobs.front());
+        jobs.pop_front();
+        job();
+    }
+};
+
 struct LLMeshRepoThread
 {
 #include "results.inc"
@@ -350,6 +378,10 @@ struct LLMeshRepoThread
     void loadMeshLOD(const LLUUID&, const LLVolumeParams&, S32, MeshDemand);
     bool isShuttingDown() const { return mWake.stopped(); }
     inline static int headers = 0, levels = 0, skins = 0;
+    inline static int& sActiveHeaderRequests = headers;
+    inline static int& sActiveLODRequests = levels;
+    inline static int& sActiveSkinRequests = skins;
+    int mWaitingLODs = 0, mWaitingHeaders = 0, mWaitingSkins = 0;
     static void decActiveHeaderRequests() { --headers; }
     static void decActiveLODRequests() { --levels; }
     static void decActiveSkinRequests() { --skins; }
@@ -381,6 +413,39 @@ struct LLMeshRepoThread
     {
         requestedParams = params;
         asked.emplace_back(lod, demand);
+        if (mMeshThreadPool) loadMeshLOD(params.getSculptID(), params, lod, demand);
+    }
+    CachedJobs* mMeshThreadPool = nullptr;
+    bool readMeshPart(LLUUID, S32, S32, S32 size, U8* buffer, U32&)
+    {
+        assert(size > 0);
+        buffer[0] = buffer[size - 1] = 42;
+        mMeshThreadPool->bytes += size;
+        return true;
+    }
+    int lodReceived(const LLVolumeParams& params, S32 lod, U8* buffer, S32 size, MeshDemand token)
+    {
+        auto& pool = *mMeshThreadPool;
+        assert(buffer[0] == 42 && buffer[size - 1] == 42 && pool.bytes >= static_cast<std::size_t>(size));
+        pool.bytes -= size;
+        ++pool.decodes;
+        if (!pool.valid) return 1;
+        mLoadedQ.emplace_back(pool.decoded.at(params.id), params, lod, token);
+        return 0;
+    }
+    bool cachedLOD(const LODRequest& stats, S32 size)
+    {
+        struct LLAppViewer
+        {
+            static LLAppViewer* instance() { std::abort(); }
+            void outOfMemorySoftQuit() {}
+        };
+        const auto& mesh_params = stats.mMeshParams;
+        const auto mesh_id = mesh_params.getSculptID();
+        const S32 lod = stats.mLOD, offset = 0, MESH_OK = 0;
+        const bool in_cache = true;
+#include "cache_hit.inc"
+        return false;
     }
     std::deque<UUIDBasedRequest> mSkinRequests;
     void loadMeshSkinInfo(const LLUUID& id, MeshDemand demand)
@@ -476,6 +541,11 @@ F32 calculate_score(LLVOVolume* object) { return object->urgency; }
 void LLMeshRepository::dispatch(S32 active_count, S32 request_high_water)
 {
 #include "dispatch.inc"
+}
+S32 LLMeshRepository::activeCount() const
+{
+#include "admission.inc"
+    return active_count;
 }
 void LLMeshRepository::finishWorker()
 {
@@ -1672,6 +1742,129 @@ static void leaving()
     assert(told == 2 && LLVOVolume::alive == alive);
 }
 
+// Characterize admission when the repository thread can post cache hits
+// faster than the decode pool can run them. The burst size is an observation,
+// not a required lower bound. Keep ownership and progress checks independent.
+static void cachedAdmission()
+{
+    auto& repo = gMeshRepo;
+    CachedJobs pool;
+    LLMeshRepoThread worker;
+    repo.mThread = &worker;
+    worker.mMeshThreadPool = &pool;
+    constexpr int limit = 80, ticks = 12, count = limit * ticks, compressed = 4096;
+    std::vector<LLVolume> results(count);
+    std::vector<LLVOVolume> owners(count), replacements(count);
+    for (int i = 0; i < count; ++i)
+    {
+        const int id = 910000 + i;
+        auto* target = groupFor(id, 0, 3);
+        results[i].params = target->params;
+        results[i].vertices = 16383; // just under 1 MiB of estimated work
+        owners[i].mVolumep = target;
+        replacements[i].mVolumep = target;
+        pool.decoded.emplace(id, &results[i]);
+        assert(repo.add(owners[i]));
+    }
+
+    // At the same limit, outstanding HTTP operations withhold every slot.
+    worker.levels = limit;
+    repo.dispatch(repo.activeCount(), limit);
+    assert(worker.asked.empty());
+    worker.levels = 0;
+    auto admit = [&]
+    {
+        repo.dispatch(repo.activeCount(), limit);
+        assert(worker.mLODReqQ.size() <= limit);
+        while (!worker.mLODReqQ.empty())
+        {
+            auto req = worker.mLODReqQ.front();
+            worker.mLODReqQ.pop();
+            --repo.sLODProcessing;
+            if (worker.retainLOD(req)) assert(worker.cachedLOD(req, compressed));
+        }
+    };
+    for (int tick = 0; tick < ticks; ++tick)
+    {
+        worker.notifyLoadedMeshes();
+        admit();
+    }
+    const auto held = pool.jobs.size();
+    assert(held && pool.bytes == held * compressed && held + repo.mPendingRequests.size() == count);
+    const auto visible = repo.activeCount();
+
+    // One third departed, another third acquired a new subscriber after
+    // dispatch. A late successful decode still serves that replacement.
+    for (int i = 0; i < count; ++i)
+    {
+        if (i % 3 != 0) repo.remove(owners[i]);
+        if (i % 3 == 2) assert(repo.add(replacements[i]));
+    }
+    int passes = 0;
+    while (!repo.mLoadingMeshes[3].empty() || !repo.mPendingRequests.empty())
+    {
+        assert(++passes <= count);
+        while (!pool.jobs.empty()) pool.run();
+        assert(!pool.bytes);
+        worker.notifyLoadedMeshes();
+        admit();
+    }
+    for (int i = 0; i < count; ++i)
+    {
+        assert(owners[i].loaded == (i % 3 == 0) && !owners[i].missing);
+        assert(replacements[i].loaded == (i % 3 == 2) && !replacements[i].missing);
+    }
+    assert(worker.mLoadedQ.empty() && !worker.mStream.size() && pool.jobs.empty() && !pool.bytes);
+    assert(!repo.sLODProcessing && !repo.sLODPending && !repo.activeCount());
+    std::printf("cache admission limit=%d ticks=%d held=%zu counted=%d input_bytes=%zu decodes=%zu "
+                "delivered=%d replaced=%d withdrawn=%d drain_passes=%d\n",
+                limit, ticks, held, visible, held * compressed, pool.decodes,
+                2 * count / 3, count / 3, count / 3, passes);
+
+    // A bad cached payload returns its original request for fallback.
+    // A rejected post must decode inline without a second subscriber.
+    pool.valid = false;
+    assert(repo.add(owners[0]));
+    const auto demand = repo.demand(910000);
+    admit();
+    pool.run();
+    assert(!pool.bytes && worker.withdrawn.size() == 1 && worker.mLODReqQ.size() == 1);
+    assert(worker.mLODReqQ.front().mDemand == demand && !worker.mLODReqQ.front().getRetries());
+    pool.valid = true;
+    pool.accept = false;
+    admit();
+    assert(!pool.bytes && pool.jobs.empty() && worker.mLoadedQ.size() == 1);
+    worker.notifyLoadedMeshes();
+    assert(owners[0].loaded == 2 && !repo.isAskedFor(owners[0]) && !repo.activeCount());
+
+    // Unlike a successful decode, an obsolete failure cannot be inherited
+    // by the new owner. Its original token must be retired on dequeue.
+    pool.accept = true;
+    pool.valid = false;
+    assert(repo.add(owners[0]));
+    admit();
+    const auto obsolete = repo.demand(910000);
+    repo.remove(owners[0]);
+    assert(repo.add(replacements[0]));
+    const auto current = repo.demand(910000);
+    assert(current != obsolete);
+    pool.run();
+    assert(worker.mLODReqQ.size() == 1 && worker.mLODReqQ.front().mDemand == obsolete);
+    admit();
+    assert(pool.jobs.empty() && worker.mUnavailableQ.size() == 1);
+    worker.notifyLoadedMeshes();
+    assert(repo.sLODPending == 1 && repo.demand(910000) == current);
+    pool.valid = true;
+    admit();
+    assert(worker.asked.back().second == current && pool.jobs.size() == 1);
+    pool.run();
+    worker.notifyLoadedMeshes();
+    assert(!replacements[0].missing && replacements[0].loaded == 1 && owners[0].loaded == 2);
+    assert(!pool.bytes && repo.mLoadingMeshes[3].empty() && !repo.activeCount());
+    repo.mThread = nullptr;
+    repo.mDeliveryLog = {};
+}
+
 // The most urgent of the whole queue go first, wherever they stand in it.
 static void dispatch()
 {
@@ -2132,6 +2325,7 @@ static void deliveryLog()
 
 int main()
 {
+    cachedAdmission();
     for (int groups : {1, 2, 4})
         for (bool reverse : {false, true})
             for (bool failed : {false, true})

@@ -105,6 +105,14 @@ def extract(work):
     (work / 'dispatch.inc').write_text(license_text + section(
         source, '        if (active_count < request_high_water)\n', '        //send decomposition requests'
     ), encoding='utf-8')
+    (work / 'admission.inc').write_text(license_text + section(
+        source, '        S32 active_count = LLMeshRepoThread::sActiveHeaderRequests',
+        '        const S32 request_high_water = LLMeshRepoThread::sRequestHighWater'
+    ), encoding='utf-8')
+    (work / 'cache_hit.inc').write_text(license_text + section(
+        source[source.index('bool LLMeshRepoThread::fetchMeshLOD('):],
+        '            if (in_cache)\n', '            //reading from cache failed'
+    ), encoding='utf-8')
     (work / 'stop.inc').write_text(license_text + section(
         source[source.index('void LLMeshRepository::shutdown()'):],
         '    delete mThread;', '    for (U32 i = 0; i < mUploads.size();'
