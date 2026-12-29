@@ -25,6 +25,10 @@ def main():
                     print('' if line.startswith(('#include "', '#pragma once')) else line, file=inc)
         # Exercise the actual early decoder hooks as well as the tracker.
         listing = (VIEWER / 'llviewerobjectlist.cpp').read_text(encoding='utf-8-sig')
+        first = listing.index('bool LLViewerObjectList::matchesAttachmentSlot(')
+        end = listing.index('void LLViewerObjectList::getUUIDFromLocal(', first)
+        (work / 'slot.inc').write_text(listing[:listing.index('*/') + 2] + '\n' +
+                                       listing[first:end], encoding='utf-8')
 
         def extract(filename, begin, end):
             first = listing.index(begin, listing.index('void LLViewerObjectList::processObjectUpdate('))

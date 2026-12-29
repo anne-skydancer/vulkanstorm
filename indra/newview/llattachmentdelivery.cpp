@@ -12,7 +12,9 @@
 #include "llviewercamera.h"
 #include "llviewerjointattachment.h"
 #include "llviewerobjectlist.h"
+#include "llviewerregion.h"
 #include "llvoavatar.h"
+#include "llvocache.h"
 #include "llvovolume.h"
 #include "message.h"
 
@@ -191,6 +193,11 @@ struct Object
     S32 lod = -1;
     U8 routes = 0;
     bool waiting = false;
+    // The accepted wire parent is distinct from a later orphan wait or a
+    // local adoption. A request belongs to this particular slot occupant.
+    U32 acceptedParent = 0;
+    bool requested = false;
+    bool claimed = false;
 };
 
 struct Root
@@ -203,6 +210,7 @@ struct Root
 struct Wearer
 {
     const LLVOAvatar* instance = nullptr; // compare only, resolve live objects through gObjectList
+    LLViewerRegion* outfitRegion = nullptr;
     U32 alias = 0, revision = 0, lastSample = 0;
     U64 announced = 0;
     F64 entered = 0, next = 0;
@@ -253,10 +261,39 @@ struct Session
     }
 
     History history;
-    std::list<Object> objects;
+    // One slot and one lookup per object. Move the node, without copying
+    // it, out of the discardable pre-appearance FIFO while a list needs it.
+    std::list<Object> objects, claimed;
     std::unordered_map<LLUUID, std::list<Object>::iterator> byID;
     std::unordered_map<LLViewerRegion*, std::unordered_map<U32, LLUUID>> slots;
     std::map<LLUUID, Wearer> people;
+    // Reverse index into current accepted outfits. A task UUID can be named
+    // by different appearances during a handoff. Never guess which one owns it.
+    std::unordered_multimap<LLUUID, LLUUID> wearersByTask;
+    struct Pending
+    {
+        // FIFO order decides service only. The simulator's address is
+        // resolved independently of position, immediately before sending.
+        std::list<LLUUID> tasks;
+        std::unordered_map<LLUUID, std::list<LLUUID>::iterator> queued;
+
+        void push(const LLUUID& id)
+        {
+            if (queued.contains(id)) return;
+            tasks.push_back(id);
+            queued.emplace(id, std::prev(tasks.end()));
+        }
+
+        void cancel(const LLUUID& id)
+        {
+            auto it = queued.find(id);
+            if (it == queued.end()) return;
+            tasks.erase(it->second);
+            queued.erase(it);
+        }
+    };
+    std::unordered_map<LLViewerRegion*, Pending> ready;
+    U64 addressed = 0;
     LLUUID cursor;
     U32 entered = 0, departed = 0, aliases = 0, evictions = 0;
     U64 transitions = 0;
@@ -269,18 +306,70 @@ struct Session
         return it == byID.end() ? nullptr : &*it->second;
     }
 
+    void wake(const Object& obj)
+    {
+        if (obj.acceptedParent && !obj.requested && wearersByTask.contains(obj.id))
+            ready[obj.region].push(obj.id);
+    }
+
+    void wakeOutfit(const Wearer& person)
+    {
+        for (const auto& [id, point] : person.outfit.tasks)
+        {
+            if (!point) continue;
+            if (auto* obj = find(id)) wake(*obj);
+        }
+    }
+
+    void trimUnclaimed()
+    {
+        if (objects.size() > MAX_RECEIPTS)
+        {
+            erase(objects.front().id);
+            ++evictions;
+        }
+    }
+
+    void unsubscribe(const LLUUID& wearer, const Outfit& outfit)
+    {
+        for (const auto& [id, point] : outfit.tasks)
+        {
+            if (!point) continue;
+            auto [it, end] = wearersByTask.equal_range(id);
+            while (it != end)
+            {
+                if (it->second == wearer) it = wearersByTask.erase(it);
+                else ++it;
+            }
+            if (!wearersByTask.contains(id))
+            {
+                if (auto* obj = find(id))
+                {
+                    if (auto r = ready.find(obj->region); r != ready.end()) r->second.cancel(id);
+                    if (obj->claimed)
+                    {
+                        objects.splice(objects.end(), claimed, byID.at(id));
+                        obj->claimed = false;
+                        trimUnclaimed();
+                    }
+                }
+            }
+        }
+    }
+
     void erase(const LLUUID& id)
     {
         auto it = byID.find(id);
         if (it == byID.end()) return;
         const auto obj = it->second;
+        if (auto r = ready.find(obj->region); r != ready.end()) r->second.cancel(id);
         auto region = slots.find(obj->region);
         if (region != slots.end())
         {
             region->second.erase(obj->local);
             if (region->second.empty()) slots.erase(region);
         }
-        objects.erase(obj);
+        (obj->claimed ? claimed : objects).erase(obj);
         byID.erase(it);
     }
 
@@ -302,17 +391,16 @@ struct Session
                 erase(slot->second);
             }
         }
-        if (objects.size() == MAX_RECEIPTS)
-        {
-            erase(objects.front().id);
-            ++evictions;
-        }
-        Object& obj = objects.emplace_back();
+        const bool current = wearersByTask.contains(id);
+        auto& list = current ? claimed : objects;
+        Object& obj = list.emplace_back();
+        obj.claimed = current;
         obj.id = id;
         obj.region = region;
         obj.local = local;
-        byID.emplace(id, std::prev(objects.end()));
+        byID.emplace(id, std::prev(list.end()));
         slots[region][local] = id;
+        trimUnclaimed();
         return obj;
     }
 
@@ -476,6 +564,122 @@ Wearer* lookup(LLVOAvatar& avatar)
     auto it = session->people.find(avatar.getID());
     return it != session->people.end() && it->second.instance == &avatar ? &it->second : nullptr;
 }
+
+bool matchesCache(LLVOCacheEntry& entry, const Object& obj)
+{
+    // The shared data packer's cursor can be in use by deferred creation.
+    // Decode the UUID and little-endian local ID from a private prefix.
+    auto* data = entry.getDP();
+    U8 prefix[sizeof(LLUUID::mData) + sizeof(U32)];
+    if (!data || !data->getBuffer() || data->getBufferSize() < static_cast<S32>(sizeof(prefix)))
+        return false;
+    std::memcpy(prefix, data->getBuffer(), sizeof(prefix));
+    LLDataPackerBinaryBuffer cursor(prefix, static_cast<S32>(sizeof(prefix)));
+    LLUUID id;
+    U32 local = 0;
+    return cursor.unpackUUID(id, "ID") && cursor.unpackU32(local, "LocalID") &&
+           id == obj.id && local == obj.local && entry.getLocalID() == local;
+}
+
+bool needsDelivery(LLViewerRegion& region, const Object& obj, const LLUUID& wearer)
+{
+    const auto owner = session->people.find(wearer);
+    if (owner == session->people.end()) return false;
+    const auto& person = owner->second;
+    if (person.outfitRegion != &region) return false;
+    const auto task = person.outfit.tasks.find(obj.id);
+    if (task == person.outfit.tasks.end() || !task->second) return false;
+    auto* live = gObjectList.findObject(wearer);
+    if (!live || live != person.instance || live->isDead() || live->getRegion() != &region ||
+        live->getLocalID() != obj.acceptedParent || obj.parent != obj.acceptedParent ||
+        obj.local == obj.acceptedParent) return false;
+    auto* av = live->asAvatar();
+    const auto point = av->mAttachmentPoints.find(task->second);
+    if (point == av->mAttachmentPoints.end() || !point->second || point->second->getIsHUDAttachment())
+        return false;
+
+    auto* root = gObjectList.findObject(obj.id);
+    if (root && (root->isDead() || root->getRegion() != &region || root->getLocalID() != obj.local ||
+                 (root->getParent() && root->getParent() != av) ||
+                 (root->getParent() == av && point->second->isObjectAttached(root)))) return false;
+    auto* cache = region.getCacheEntry(obj.local);
+    if (!root && (!cache || cache->getParentID() != obj.acceptedParent)) return false;
+    if (cache && (!matchesCache(*cache, obj) ||
+                  (cache->getParentID() && cache->getParentID() != obj.acceptedParent))) return false;
+
+    return gObjectList.matchesAttachmentSlot(region, obj.acceptedParent, wearer, false, true) &&
+           gObjectList.matchesAttachmentSlot(region, obj.local, obj.id, !root, false);
+}
+}
+
+Requests takeRequests(LLViewerRegion& region)
+{
+    Requests out;
+    if (!session || session->ready.empty() || !region.isAlive()) return out;
+    auto pending = session->ready.find(&region);
+    if (pending == session->ready.end()) return out;
+    auto& tasks = pending->second.tasks;
+    // Bound a busy arrival without sampling the whole population. The
+    // remaining task identities stay queued for the next ordinary flush.
+    for (U32 checked = 0; checked < 64 && out.count < out.ids.size() && !tasks.empty(); ++checked)
+    {
+        const auto id = tasks.front();
+        pending->second.cancel(id);
+        auto* obj = session->find(id);
+        if (!obj || obj->region != &region || !obj->acceptedParent || obj->requested) continue;
+        auto [it, end] = session->wearersByTask.equal_range(id);
+        for (; it != end; ++it)
+        {
+            if (!needsDelivery(region, *obj, it->second)) continue;
+            out.ids[out.count++] = obj->local;
+            ++session->addressed;
+            break;
+        }
+    }
+    if (tasks.empty()) session->ready.erase(pending);
+    return out;
+}
+
+void requested(LLViewerRegion* region, const U32* locals, U32 count)
+{
+    if (!on_main_thread() || !session) return;
+    auto slots = session->slots.find(region);
+    if (slots == session->slots.end()) return;
+    for (U32 i = 0; i < count; ++i)
+    {
+        auto slot = slots->second.find(locals[i]);
+        if (slot == slots->second.end()) continue;
+        // A reliable packet owns retries even if the first socket send fails.
+        if (auto* obj = session->find(slot->second); obj && obj->acceptedParent)
+            obj->requested = true;
+    }
+}
+
+void mapped(const LLUUID& id)
+{
+    if (!on_main_thread() || !session || session->wearersByTask.empty()) return;
+    if (const auto* obj = session->find(id)) session->wake(*obj);
+    auto it = session->people.find(id);
+    if (it != session->people.end()) session->wakeOutfit(it->second);
+}
+
+void checkCacheSlot(LLViewerRegion* region, U32 local, U32 packet, const LLDataPackerBinaryBuffer* incoming)
+{
+    if (!on_main_thread() || !session) return;
+    auto slots = session->slots.find(region);
+    if (slots == session->slots.end()) return;
+    auto occupant = slots->second.find(local);
+    if (occupant == slots->second.end()) return;
+    auto* obj = session->find(occupant->second);
+    if (!obj || !obj->acceptedParent) return;
+    const U32 behind = (obj->packet - packet) & 0x00ffffffu;
+    if (behind && behind < 65536u) return;
+    // A changed CRC does not identify the new occupant. Equal CRCs alone
+    // are not enough either. Only a fresh accepted receipt can bind it.
+    if (!incoming || !incoming->getBuffer() ||
+        incoming->getBufferSize() < static_cast<S32>(sizeof(obj->id.mData)) ||
+        std::memcmp(incoming->getBuffer(), obj->id.mData, sizeof(obj->id.mData)) != 0)
+        obj->acceptedParent = 0;
 }
 
 void unkeyed(Unkeyed reason, U32 count)
@@ -509,6 +713,19 @@ void packed(LLViewerRegion* region, U32 local, const LLDataPackerBinaryBuffer* d
     std::memcpy(id.mData, dp->getBuffer(), sizeof(id.mData));
     if (step == Step::CacheHit) LLAttachmentTraffic::cached(region, local, &id);
     note(region, local, id, step);
+    // CacheHit precedes ordering. Only the two post-acceptance paths can
+    // make an existing entry addressable without a fresh object update.
+    if ((step == Step::ActiveCache || step == Step::ValidCache) && on_main_thread() &&
+        session && region && session->wearersByTask.contains(id))
+    {
+        auto* entry = region->getCacheEntry(local);
+        auto* obj = session->find(id);
+        if (entry && entry->getParentID() && (!obj || (obj->region == region && obj->local == local &&
+            !(obj->routes & (1u << static_cast<U8>(Route::Filtered))))))
+        {
+            receipt(region, local, id, entry->getParentID(), gMessageSystem->getCurrentRecvPacketID(), Route::Cached);
+        }
+    }
 }
 
 void start()
@@ -550,6 +767,7 @@ void arrive(LLVOAvatar& avatar)
     if (!inserted)
     {
         // A replacement may register before its predecessor's markDead.
+        session->unsubscribe(avatar.getID(), person.outfit);
         ++session->departed;
         person = Wearer{};
     }
@@ -567,10 +785,30 @@ void appearance(LLVOAvatar& avatar, Outfit&& outfit)
     auto* person = lookup(avatar);
     if (!person) return;
     std::sort(outfit.unnamed.begin(), outfit.unnamed.end());
-    if (person->revision && person->outfit == outfit) return;
+    if (person->revision && person->outfitRegion == avatar.getRegion() && person->outfit == outfit)
+    {
+        session->wakeOutfit(*person);
+        return;
+    }
+    session->unsubscribe(avatar.getID(), person->outfit);
+    person->outfitRegion = avatar.getRegion();
     ++person->revision;
     person->announced = session->history.serial;
     person->outfit = std::move(outfit);
+    for (const auto& [id, point] : person->outfit.tasks)
+    {
+        if (!point || id.isNull()) continue;
+        session->wearersByTask.emplace(id, avatar.getID());
+        if (auto* obj = session->find(id))
+        {
+            if (!obj->claimed)
+            {
+                session->claimed.splice(session->claimed.end(), session->objects, session->byID.at(id));
+                obj->claimed = true;
+            }
+            session->wake(*obj);
+        }
+    }
     person->roots.clear();
     session->observe(avatar, *person, "appearance");
 }
@@ -583,11 +821,26 @@ void checkpoint(LLVOAvatar& avatar, const char* reason)
 
 void depart(LLVOAvatar& avatar)
 {
-    if (!on_main_thread() || !session || !lookup(avatar)) return;
+    if (!on_main_thread() || !session) return;
+    auto* person = lookup(avatar);
+    if (!person) return;
     checkpoint(avatar, "departure");
+    session->unsubscribe(avatar.getID(), person->outfit);
     if (session->started) LLAttachmentPresentation::forget(avatar);
     session->people.erase(avatar.getID());
     ++session->departed;
+}
+
+void crossing(LLVOAvatar& avatar)
+{
+    if (!on_main_thread() || !session) return;
+    if (auto* person = lookup(avatar); person && person->outfitRegion)
+    {
+        // The same C++ avatar can visit the same region twice. Only an
+        // accepted appearance in the new visit can authorize requests.
+        session->unsubscribe(avatar.getID(), person->outfit);
+        person->outfitRegion = nullptr;
+    }
 }
 
 void retire(LLViewerRegion* region, U32 local, const LLUUID& id, Step reason)
@@ -608,6 +861,13 @@ void leaveRegion(LLViewerRegion* region)
 {
     if (!on_main_thread() || !session || !region) return;
     session->history.forget(region);
+    for (auto& [id, person] : session->people)
+    {
+        if (person.outfitRegion != region) continue;
+        session->unsubscribe(id, person.outfit);
+        person.outfitRegion = nullptr;
+    }
+    session->ready.erase(region);
     auto reg = session->slots.find(region);
     if (reg == session->slots.end()) return;
     auto retired = std::move(reg->second);
@@ -626,12 +886,15 @@ void receipt(LLViewerRegion* region, U32 local, const LLUUID& id, U32 parent, U3
         return;
     }
     Object& obj = session->track(region, local, id);
+    if (obj.acceptedParent != parent) obj.requested = false;
+    obj.acceptedParent = route == Route::Filtered ? 0 : parent;
     if (obj.parent != parent) obj.waiting = false;
     obj.parent = parent;
     obj.packet = packet;
     if (route != Route::Filtered)
         obj.routes &= static_cast<U8>(~(1u << static_cast<U8>(Route::Filtered)));
     obj.routes |= static_cast<U8>(1u << static_cast<U8>(route));
+    session->wake(obj);
 }
 
 void wait(LLViewerObject* child, U32 parent)
@@ -640,6 +903,7 @@ void wait(LLViewerObject* child, U32 parent)
     auto& obj = session->track(child->getRegion(), child->getLocalID(), child->getID());
     obj.parent = parent;
     obj.waiting = true;
+    session->wake(obj);
 }
 
 void resolved(LLViewerObject* child, LLViewerObject* parent)
@@ -649,6 +913,7 @@ void resolved(LLViewerObject* child, LLViewerObject* parent)
     if (!obj || obj->region != child->getRegion() || obj->local != child->getLocalID()) return;
     obj->parent = parent ? parent->getLocalID() : 0;
     obj->waiting = false;
+    session->wake(*obj);
 }
 
 void request(LLViewerObject& object, const LLUUID& asset, S32 lod)
@@ -722,6 +987,7 @@ void finish()
     }
     LL_INFOS("AttachmentDelivery") << "entered=" << session->entered << " departed=" << session->departed
         << " remaining=" << session->people.size() << " transitions=" << end
+        << " addressed=" << session->addressed
         << " overwritten=" << begin << " evictions=" << session->evictions << LL_ENDL;
     const auto& h = session->history;
     LL_INFOS("AttachmentDelivery") << "history_events=" << h.serial << " history_evictions=" << h.evictions

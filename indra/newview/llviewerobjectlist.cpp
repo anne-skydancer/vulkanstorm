@@ -144,6 +144,21 @@ void LLViewerObjectList::destroy()
 }
 
 
+// Do not allocate a host index while testing a proposed request. A cached
+// child can precede its live mapping, but cannot contradict a current one.
+bool LLViewerObjectList::matchesAttachmentSlot(const LLViewerRegion& region, U32 local,
+                                               const LLUUID& id, bool cache_only, bool wearer) const
+{
+    if (!local || id.isNull() || mDerendered.contains(id)) return false;
+    const auto& host = region.getHost();
+    const auto index = mIPAndPortToIndex.find((U64(host.getAddress()) << 32) | host.getPort());
+    if (index == mIPAndPortToIndex.end() || !index->second) return false;
+    const auto entry = mIndexAndLocalIDToUUID.find((U64(index->second) << 32) | local);
+    if (entry == mIndexAndLocalIDToUUID.end() ? !cache_only : entry->second != id) return false;
+    return !FSAssetBlacklist::getInstance()->isBlacklisted(
+        id, wearer ? LLAssetType::AT_PERSON : LLAssetType::AT_OBJECT);
+}
+
 void LLViewerObjectList::getUUIDFromLocal(LLUUID &id,
                                           const U32 local_id,
                                           const U32 ip,
@@ -230,6 +245,7 @@ void LLViewerObjectList::setUUIDAndLocal(const LLUUID &id,
     U64 indexid = (((U64)index) << 32) | (U64)local_id;
 
     mIndexAndLocalIDToUUID[indexid] = id;
+    LLAttachmentDelivery::mapped(id);
 
     //LL_INFOS() << "Adding object to table, full ID " << id
     //  << ", local ID " << local_id << ", ip " << ip << ":" << port << LL_ENDL;

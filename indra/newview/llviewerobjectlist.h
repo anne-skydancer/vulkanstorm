@@ -188,6 +188,8 @@ public:
     // used to discount stats from this frame
     bool mWasPaused;
 
+    bool matchesAttachmentSlot(const LLViewerRegion& region, U32 local, const LLUUID& id,
+                               bool cache_only, bool wearer) const;
     void getUUIDFromLocal(LLUUID &id,
                                 const U32 local_id,
                                 const U32 ip,

@@ -2,6 +2,7 @@
 #pragma once
 
 #include "lluuid.h"
+#include <array>
 #include <map>
 #include <vector>
 
@@ -23,9 +24,19 @@ struct Outfit
     bool operator==(const Outfit&) const = default;
 };
 
-// Viewer thread only. No observation here can trigger a request, move a scene
-// object, or affect the existing presentation deadline.
+// Viewer thread only. An accepted appearance owns demand. Only the regional
+// UDP flush can consume it. Timing and presentation probes are read-only.
 enum class Route : U8 { Ordinary, Compressed, Cached, Filtered };
+
+struct Requests
+{
+    std::array<U32, 16> ids{};
+    U32 count = 0;
+};
+Requests takeRequests(LLViewerRegion& region);
+void requested(LLViewerRegion* region, const U32* locals, U32 count);
+void mapped(const LLUUID& id);
+void checkCacheSlot(LLViewerRegion* region, U32 local, U32 packet, const LLDataPackerBinaryBuffer* incoming);
 
 // These observations never claim a scene slot. A rejected packet can describe
 // a different occupant of a live local ID. Keep the two lifetimes separate.
@@ -51,6 +62,7 @@ void arrive(LLVOAvatar& avatar);
 void appearance(LLVOAvatar& avatar, Outfit&& outfit);
 void checkpoint(LLVOAvatar& avatar, const char* reason);
 void depart(LLVOAvatar& avatar);
+void crossing(LLVOAvatar& avatar);
 void receipt(LLViewerRegion* region, U32 local_id, const LLUUID& object_id,
              U32 parent_id, U32 packet_id, Route route);
 void wait(LLViewerObject* child, U32 parent_id);

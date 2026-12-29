@@ -7431,6 +7431,7 @@ void LLViewerObject::setRegion(LLViewerRegion *regionp)
     {
         if(mRegionp)
         {
+            if (auto* avatar = asAvatar()) LLAttachmentDelivery::crossing(*avatar);
             mRegionp->removeFromCreatedList(getLocalID());
         }
         if(regionp)
@@ -8345,7 +8346,11 @@ void LLViewerObject::requestObjectUpdate()
         msg->nextBlockFast(_PREHASH_ObjectData);
         msg->addU8Fast(_PREHASH_CacheMissType, 0);
         msg->addU32Fast(_PREHASH_ID, getLocalID());
+        const U32 requested = getLocalID();
+        const U32 packets = msg->mPacketsOut;
         msg->sendReliable(regionp->getHost());
+        if (msg->mPacketsOut != packets)
+            LLAttachmentDelivery::requested(regionp, &requested, 1);
 
         removeObjectFromPendingUpdate(this);
     }

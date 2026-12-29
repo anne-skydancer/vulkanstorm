@@ -2,8 +2,10 @@
 // Include the production tracker with a small scene and a deterministic clock.
 #include <cassert>
 #include <cstdint>
+#include <cstring>
 #include <iostream>
 #include <sstream>
+#include <set>
 #include <vector>
 #include <map>
 #include <unordered_map>
@@ -31,8 +33,18 @@ class LLDataPackerBinaryBuffer
 {
 public:
     LLUUID id;
+    U32 local = 0;
     S32 size = 21;
-    const U8* getBuffer() const { return reinterpret_cast<const U8*>(id.mData); }
+    LLDataPackerBinaryBuffer(U32 uuid = 0) : id(uuid) {}
+    LLDataPackerBinaryBuffer(U8* bytes, S32 length)
+    {
+        assert(length == 20);
+        std::memcpy(&id, bytes, 16);
+        std::memcpy(&local, bytes+16, 4);
+    }
+    bool unpackUUID(LLUUID& v, const char*) const { v = id; return true; }
+    bool unpackU32(U32& v, const char*) const { v = local; return true; }
+    const U8* getBuffer() const { return reinterpret_cast<const U8*>(this); }
     S32 getBufferSize() const { return size; }
 };
 static std::ostringstream loglines;
@@ -92,9 +104,25 @@ struct Drawable
     bool isNull() const { return !part; }
     bool notNull() const { return part != nullptr; }
 };
+struct LLVOCacheEntry
+{
+    LLDataPackerBinaryBuffer packed;
+    U32 local = 0, parent = 0;
+    U32 getLocalID() const { return local; }
+    U32 getParentID() const { return parent; }
+    LLDataPackerBinaryBuffer* getDP() { return &packed; }
+};
 class LLViewerRegion
 {
 public:
+    std::map<U32, LLVOCacheEntry> cache;
+    U32 address = 1;
+    bool alive = true;
+    bool isAlive() const { return alive; }
+    LLVOCacheEntry* getCacheEntry(U32 id) { return cache.contains(id) ? &cache.at(id) : nullptr; }
+    const auto& getHost() const { return *this; }
+    U32 getAddress() const { return address; }
+    U32 getPort() const { return 7; }
     bool updateCacheEntry(U32 local, const void*, const LLUUID&) { return local != 21; }
 };
 class LLVOAvatar;
@@ -122,6 +150,8 @@ public:
 struct Joint
 {
     LLViewerObject* root;
+    bool hud = false;
+    bool getIsHUDAttachment() const { return hud; }
     bool isObjectAttached(LLViewerObject* obj) const { return root == obj; }
 };
 class LLVOAvatar : public LLViewerObject
@@ -138,8 +168,19 @@ public:
     size_t getAttachmentCount() const { return mAttachmentPoints.size(); }
 };
 LLVOAvatar* LLViewerObject::asAvatar() { return static_cast<LLVOAvatar*>(this); }
-struct ObjectList
+namespace LLAssetType { enum EType { AT_PERSON, AT_OBJECT }; }
+struct FSAssetBlacklist
 {
+    static FSAssetBlacklist* getInstance() { static FSAssetBlacklist instance; return &instance; }
+    LLUUID blocked;
+    bool isBlacklisted(const LLUUID& id, LLAssetType::EType) const { return blocked == id; }
+};
+struct LLViewerObjectList
+{
+    std::map<LLUUID, bool> mDerendered;
+    std::map<U64, U32> mIPAndPortToIndex;
+    std::unordered_map<U64, LLUUID> mIndexAndLocalIDToUUID;
+    bool matchesAttachmentSlot(const LLViewerRegion&, U32, const LLUUID&, bool, bool) const;
     std::unordered_map<LLUUID, LLViewerObject*> scene;
     LLViewerObject* findObject(LLUUID id) const
     {
@@ -147,9 +188,11 @@ struct ObjectList
         return it == scene.end() ? nullptr : it->second;
     }
 } gObjectList;
+#include "slot.inc"
 
 struct TestMessages
 {
+    U32 getCurrentRecvPacketID() const { return 100; }
     U32 starts = 0;
     std::vector<std::pair<U32, bool>> reports;
     void startAttachmentIntake() { ++starts; }
@@ -160,7 +203,7 @@ namespace LLAttachmentTraffic
 {
     U32 starts = 0, hits = 0, incomplete = 0;
     std::vector<std::pair<U32, bool>> reports;
-    void start() { ++starts; }
+    void start() { ++starts; hits = incomplete = 0; }
     void report(U32 second, bool finish) { reports.emplace_back(second, finish); }
     U32 regionAlias(LLViewerRegion* region) { return region ? 7 : 0; }
     void cached(LLViewerRegion*, U32, const LLUUID* id) { id ? ++hits : ++incomplete; }
@@ -396,8 +439,239 @@ static void testDecodeHistory()
     loglines.str("");
 }
 
+static void testInitialDelivery()
+{
+    using namespace LLAttachmentDelivery;
+    start();
+    LLViewerRegion region, neighbor;
+    neighbor.address = 2;
+    LLVOAvatar av(&region, 90, 8);
+    Joint joint{nullptr};
+    av.mAttachmentPoints[5] = &joint;
+    const U64 host = U64{1} << 32;
+    auto& local = gObjectList.mIndexAndLocalIDToUUID;
+    gObjectList.mIPAndPortToIndex[host | 7] = 1;
+    local[host | 8] = 90;
+    gObjectList.scene[av.id] = &av;
+    LLViewerObject root(&region, 100, 11);
+    auto list = [&] { appearance(av, {{{100, U8{5}}}, {}}); };
+    auto inbound = [&] { receipt(&region, 11, 100, 8, 24, Route::Ordinary); };
+    auto none = [&] { assert(takeRequests(region).count == 0); };
+    auto one = [&] {
+        const auto batch = takeRequests(region);
+        assert(batch.count == 1 && batch.ids[0] == 11);
+        requested(&region, batch.ids.data(), batch.count);
+    };
+
+    // Both arrival orders, without advancing the clock or ticking a frame.
+    // Neither a UUID alone nor a mapping rejected before admission is enough.
+    list();
+    none();
+    gObjectList.scene[root.id] = &root;
+    local[host | 11] = 100;
+    note(&region, 11, 100, Step::LiveOrder);
+    none();
+    inbound();
+    assert(!takeRequests(neighbor).count);
+    one();
+    inbound();
+    list();
+    none();
+    retire(&region, 11, 100);
+    appearance(av, {});
+    inbound();
+    none();
+    list();
+    one();
+
+    auto fresh = [&] {
+        retire(&region, 11, 100);
+        inbound();
+    };
+    fresh();
+    const U32 prior = 11;
+    requested(&region, &prior, 1); // existing direct selection request
+    none();
+    fresh();
+    joint.root = &root;
+    root.parent = &av;
+    none();
+    joint.root = nullptr;
+    root.parent = nullptr;
+    fresh();
+    joint.hud = true;
+    none();
+    joint.hud = false;
+    fresh();
+    gObjectList.mDerendered[root.id] = true;
+    none();
+    gObjectList.mDerendered.clear();
+    fresh();
+    FSAssetBlacklist::getInstance()->blocked = av.id;
+    none();
+    FSAssetBlacklist::getInstance()->blocked = {};
+    fresh();
+    receipt(&region, 11, 100, 0, 0, Route::Filtered);
+    none();
+    fresh();
+    receipt(&region, 11, 100, 9, 25, Route::Ordinary);
+    none();
+    fresh();
+    receipt(&region, 11, 101, 8, 25, Route::Ordinary);
+    none();
+    fresh();
+    local[host | 11] = 101;
+    none();
+    local[host | 11] = 100;
+    mapped(100); // no new packet or appearance needed
+    one();
+    fresh();
+    local[host | 8] = 91;
+    none();
+    local[host | 8] = 90;
+    mapped(90);
+    one();
+    fresh();
+    checkCacheSlot(&region, 11, 23, nullptr); // old mismatch cannot cancel this assignment
+    one();
+    fresh();
+    checkCacheSlot(&region, 11, 25, nullptr);
+    none();
+    fresh();
+    LLDataPackerBinaryBuffer other{101};
+    checkCacheSlot(&region, 11, 25, &other);
+    none();
+    fresh();
+    root.region = &neighbor;
+    none();
+    root.region = &region;
+    fresh();
+    crossing(av);
+    av.region = &neighbor;
+    none();
+    av.region = &region;
+    mapped(90);
+    none();
+    list();
+    one();
+    fresh();
+    appearance(av, {{{102, U8{5}}}, {}});
+    none();
+    list();
+    retire(&region, 11, 100);
+    none();
+    fresh();
+    depart(av);
+    none();
+    assert(session->wearersByTask.empty());
+
+    // A validated, still-current cached root need not have a live object.
+    gObjectList.scene.erase(root.id);
+    local.erase(host | 11);
+    auto& cache = region.cache[11];
+    cache.packed.id = 100;
+    cache.local = cache.packed.local = 11;
+    cache.parent = 8;
+    list();
+    auto cached = [&] { receipt(&region, 11, 100, 8, 25, Route::Cached); };
+    cached();
+    cache.packed.id = 101;
+    none();
+    cache.packed.id = 100;
+    cached();
+    cache.packed.local = 12;
+    none();
+    cache.packed.local = 11;
+    cached();
+    cache.packed.size = 19;
+    none();
+    cache.packed.size = 21;
+    cached();
+    cache.parent = 9;
+    none();
+    cache.parent = 8;
+    cached();
+    local[host | 11] = 101;
+    none();
+    local.erase(host | 11);
+    cached();
+    region.alive = false;
+    none();
+    region.alive = true;
+    one();
+    retire(&region, 11, 100);
+    packed(&region, 11, &cache.packed, Step::CacheHit);
+    none(); // this hook runs before ordering
+    packed(&region, 11, &cache.packed, Step::ValidCache);
+    one();
+    // Pressure on the pre-appearance FIFO cannot revoke an active demand
+    // or make a successful request eligible a second time.
+    for (U32 i = 0; i <= MAX_RECEIPTS; ++i)
+        receipt(&region, 10000+i, 10000+i, 7, 40+i, Route::Ordinary);
+    assert(session->evictions > 0 && session->find(100) && session->find(100)->requested);
+    cached();
+    none();
+    fresh();
+    leaveRegion(&region);
+    none();
+    cached(); // reused region address, old outfit no longer owns the request
+    none();
+    list();
+    one();
+
+    // A, B and C announced in that order. C then B arrive, and A has no
+    // usable address. FIFO preserves eligibility order without inventing IDs.
+    appearance(av, {{{110, U8{5}}, {111, U8{5}}, {112, U8{5}}}, {}});
+    for (U32 id : {112u, 111u})
+    {
+        const U32 slot = id == 112 ? 7842u : 300u;
+        auto& e = region.cache[slot];
+        e.packed.id = id;
+        e.local = e.packed.local = slot;
+        e.parent = 8;
+        receipt(&region, slot, id, 8, 41, Route::Compressed);
+        receipt(&region, slot, id, 8, 42, Route::Compressed);
+    }
+    const auto fifo = takeRequests(region);
+    assert(fifo.count == 2 && fifo.ids[0] == 7842 && fifo.ids[1] == 300);
+    requested(&region, fifo.ids.data(), fifo.count);
+    none();
+
+    // Keep every named demand through a burst. Join each independently as
+    // its local identity becomes usable. No extrapolation to UUID-only slots.
+    Outfit burst;
+    for (U32 i = 0; i < 435; ++i) burst.tasks[1000+i] = 5;
+    appearance(av, std::move(burst));
+    none();
+    for (U32 i = 0; i < 435; ++i)
+    {
+        auto& e = region.cache[2000+i];
+        e.packed.id = 1000+i;
+        e.local = e.packed.local = 2000+i;
+        e.parent = 8;
+        receipt(&region, e.local, e.packed.id, 8, i+30, Route::Compressed);
+    }
+    std::set<U32> selected;
+    for (unsigned flush = 0; flush < 28; ++flush)
+    {
+        const auto batch = takeRequests(region);
+        assert(batch.count > 0 && batch.count <= 16);
+        for (U32 i = 0; i < batch.count; ++i)
+            assert(selected.insert(batch.ids[i]).second && region.cache.contains(batch.ids[i]));
+        requested(&region, batch.ids.data(), batch.count);
+    }
+    assert(selected.size() == 435);
+    none();
+    depart(av);
+    assert(session->wearersByTask.empty());
+    finish();
+    gObjectList = {};
+    std::cout << "Initial UDP delivery: ordering, identity, cancellation, coalescing and 435 named roots passed\n";
+}
+
 int main()
 {
+    testInitialDelivery();
     testStartup();
     testEarlyBlocks();
     testDecodeHistory();

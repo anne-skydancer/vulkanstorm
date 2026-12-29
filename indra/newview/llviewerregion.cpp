@@ -3094,6 +3094,7 @@ LLViewerRegion::eCacheUpdateResult LLViewerRegion::cacheFullUpdate(LLDataPackerB
                 recordCacheReceipt(this, entry, packet_id, LLAttachmentDelivery::Route::Compressed);
                 decodeBoundingInfo(entry);
             }
+            LLAttachmentDelivery::checkCacheSlot(this, local_id, packet_id, &dp);
             entry->recordDupe();
             result = CACHE_UPDATE_DUPE;
         }
@@ -3295,6 +3296,7 @@ bool LLViewerRegion::probeCache(U32 local_id, U32 crc, U32 flags, U8 &cache_miss
             // LL_INFOS() << "CRC miss for " << local_id << LL_ENDL;
 
             addCacheMiss(local_id, CACHE_MISS_TYPE_CRC);
+            LLAttachmentDelivery::checkCacheSlot(this, local_id, gMessageSystem->getCurrentRecvPacketID(), nullptr);
             LLAttachmentTraffic::miss(this, local_id, LLAttachmentTraffic::Miss::CRC);
             LLAttachmentDelivery::unkeyed(LLAttachmentDelivery::Unkeyed::CrcMiss);
             cache_miss_type = CACHE_MISS_TYPE_CRC;
@@ -3320,6 +3322,17 @@ void LLViewerRegion::addCacheMissFull(const U32 local_id)
 
 void LLViewerRegion::requestCacheMisses()
 {
+    // Join the existing reliable request before packet construction. A CRC
+    // miss, forced update or ordinary miss for this slot already requests it.
+    const auto roots = LLAttachmentDelivery::takeRequests(*this);
+    for (U32 i = 0; i < roots.count; ++i)
+    {
+        const auto local = roots.ids[i];
+        if (std::none_of(mCacheMissList.begin(), mCacheMissList.end(),
+                         [local](const auto& item) { return item.mID == local; }))
+            addCacheMissFull(local);
+    }
+
     if (!mCacheMissList.size())
     {
         return;
@@ -3335,6 +3348,8 @@ void LLViewerRegion::requestCacheMisses()
         const U32 packets = msg->mPacketsOut;
         const S32 failures = msg->mSendPacketFailureCount;
         sendReliableMessage();
+        if (msg->mPacketsOut != packets)
+            LLAttachmentDelivery::requested(this, requested, static_cast<U32>(blocks));
         LLAttachmentTraffic::sent(this, requested, static_cast<U32>(blocks),
             LLAttachmentTraffic::dispatchResult(msg->mPacketsOut != packets, msg->mSendPacketFailureCount != failures));
     };

@@ -41,6 +41,7 @@ void miss(LLViewerRegion* region, U32 local, Miss) { assert(region && local); }
 }
 namespace LLAttachmentDelivery
 {
+void checkCacheSlot(LLViewerRegion*, U32, U32, const LLDataPackerBinaryBuffer*) {}
 enum class Step { CacheRemoved, CacheHit, ActiveCache, ValidCache, CacheOrder, Duplicate };
 enum class Unkeyed { CrcMiss, CacheMiss };
 unsigned rejected = 0, cache_hits = 0, misses = 0;
