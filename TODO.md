@@ -6,6 +6,10 @@ Started 2026-12-22, the day of the cutoff. Both mesh store attempts (Codex's #71
 
 This file is the plan. Work branches are cut from the tip of `vkstorm-devel`.
 
+## Priority follow-up for avatar attachments
+
+- [ ] **Make attachments reliable at login and after outfit changes.** In 82926 the mesh eyes repeatedly timed out at Isle of Repose. Detaching and reattaching the entire outfit restored them. Trace the first missed registration separately from the reproduced recovery failure. A Current Outfit Folder link can survive without a local object, leaving Detach All with nothing to remove while Add skips the linked item. Verify that Add restores just the missing item, deliberate detaches survive late arrivals, and distinct items sharing a point stay attached. Repeat login and outfit changes without a full outfit reset.
+
 ## Priority: repository streamlining
 
 These come before the main path.
