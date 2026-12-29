@@ -29,6 +29,13 @@ struct Wearer
     Outfit outfit;
 };
 
+const LLViewerObject* attachmentWearer(const LLViewerObject& root)
+{
+    if (root.isDead() || !root.isAttachment()) return nullptr;
+    const auto* parent = static_cast<const LLViewerObject*>(root.getParent());
+    return parent && parent->isAvatar() ? parent : nullptr;
+}
+
 struct Session
 {
     // LLFrameTimer is advanced by the viewer, so measure stalls with a
@@ -37,6 +44,54 @@ struct Session
     LLViewerRegion* interestRegion = nullptr; // current visit only, cleared on departure
     Clock::time_point nextInterestCheck{};
     std::map<LLUUID, Wearer> people;
+
+    struct ChildMiss
+    {
+        LLUUID root;
+        Clock::time_point expires;
+        bool sent = false;
+    };
+    LLViewerRegion* childRegion = nullptr;
+    Clock::time_point nextChildBatch{};
+    std::map<U32, ChildMiss> childMisses;
+
+    void clearChildRequests()
+    {
+        childRegion = nullptr;
+        childMisses.clear();
+        nextChildBatch = {};
+    }
+
+    void checkChildren(Clock::time_point now)
+    {
+        if (childRegion != gAgent.getRegion())
+        {
+            clearChildRequests();
+            return;
+        }
+        if (childMisses.empty() || now < nextChildBatch || !childRegion || !childRegion->isAlive()) return;
+        nextChildBatch = now + std::chrono::seconds(1);
+        std::erase_if(childMisses, [&](const auto& entry) { return entry.second.expires <= now; });
+        unsigned remaining = 4;
+        for (auto& [id, miss] : childMisses)
+        {
+            if (miss.sent) continue;
+            miss.sent = true;
+            const auto* root = gObjectList.findObject(miss.root);
+            if (!root || root->getRegion() != childRegion) continue;
+            const auto* wearer = attachmentWearer(*root);
+            if (!wearer || wearer->isDead() || gObjectList.isAttachmentBlocked(wearer->getID(), true) ||
+                gObjectList.isAttachmentBlocked(root->getID(), false)) continue;
+
+            const auto& host = childRegion->getHost();
+            LLUUID child;
+            gObjectList.getUUIDFromLocal(child, id, host.getAddress(), host.getPort());
+            if (child.notNull() && (gObjectList.findObject(child) || gObjectList.isAttachmentBlocked(child, false)))
+                continue;
+            childRegion->addCacheMissFull(id);
+            if (--remaining == 0) break;
+        }
+    }
 
     // Check delivery against the live scene. Decloud can time out with a
     // bare avatar, and local baking can continue after every root arrived.
@@ -198,10 +253,27 @@ void crossing(LLVOAvatar& avatar)
     }
 }
 
+void recoverCachedChild(const LLViewerObject& root, U32 child_id)
+{
+    auto* region = root.getRegion();
+    if (!session || !region || region != gAgent.getRegion() || !child_id || child_id == root.getLocalID() ||
+        !attachmentWearer(root)) return;
+    if (session->childRegion != region)
+    {
+        session->clearChildRequests();
+        session->childRegion = region;
+    }
+    constexpr size_t max_pending = 64;
+    if (session->childMisses.size() >= max_pending) return;
+    session->childMisses.try_emplace(child_id,
+        Session::ChildMiss{ root.getID(), Session::Clock::now() + std::chrono::seconds(30) });
+}
+
 void leaveRegion(LLViewerRegion* region)
 {
     if (!on_main_thread() || !session || !region) return;
     if (session->interestRegion == region) session->interestRegion = nullptr;
+    if (session->childRegion == region) session->clearChildRequests();
     for (auto& [id, person] : session->people)
     {
         if (person.outfitRegion != region) continue;
@@ -215,11 +287,21 @@ void restartInterestClock()
     if (session) session->interestRegion = nullptr;
 }
 
+void changeRegion()
+{
+    restartInterestClock();
+    if (session) session->clearChildRequests();
+}
+
 void tick(bool in_world)
 {
     if (!session) return;
     const auto at = Session::Clock::now();
-    if (in_world) session->checkInterest(at);
+    if (in_world)
+    {
+        session->checkInterest(at);
+        session->checkChildren(at);
+    }
 }
 
 void finish()

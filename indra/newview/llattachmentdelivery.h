@@ -5,6 +5,7 @@
 #include <map>
 #include <vector>
 
+class LLViewerObject;
 class LLViewerRegion;
 class LLVOAvatar;
 
@@ -23,6 +24,7 @@ struct Outfit
 
 void start();
 void restartInterestClock();
+void changeRegion();
 void tick(bool in_world);
 void finish();
 void arrive(LLVOAvatar& avatar);
@@ -30,4 +32,6 @@ void appearance(LLVOAvatar& avatar, Outfit&& outfit);
 void depart(LLVOAvatar& avatar);
 void crossing(LLVOAvatar& avatar);
 void leaveRegion(LLViewerRegion* region);
+// This local ID came from the occupied region's cache for this parent.
+void recoverCachedChild(const LLViewerObject& root, U32 child_id);
 }

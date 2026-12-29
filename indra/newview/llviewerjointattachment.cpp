@@ -48,6 +48,8 @@
 
 #include "llglheaders.h"
 
+#include <utility>
+
 extern LLPipeline gPipeline;
 // <FS:Ansariel> Moved to header file
 //constexpr F32 MAX_ATTACHMENT_DIST = 3.5f; // meters
@@ -481,6 +483,8 @@ bool LLViewerJointAttachment::isObjectAttached(const LLViewerObject *viewer_obje
 
 const LLViewerObject *LLViewerJointAttachment::getAttachedObject(const LLUUID &object_id) const
 {
+    // Missing metadata is not an inventory identity.
+    if (object_id.isNull()) return nullptr;
     for (attachedobjs_vec_t::const_iterator iter = mAttachedObjects.begin();
          iter != mAttachedObjects.end();
          ++iter)
@@ -499,15 +503,5 @@ const LLViewerObject *LLViewerJointAttachment::getAttachedObject(const LLUUID &o
 
 LLViewerObject *LLViewerJointAttachment::getAttachedObject(const LLUUID &object_id)
 {
-    for (attachedobjs_vec_t::iterator iter = mAttachedObjects.begin();
-         iter != mAttachedObjects.end();
-         ++iter)
-    {
-        LLViewerObject* attached_object = iter->get();
-        if (attached_object->getAttachmentItemID() == object_id)
-        {
-            return attached_object;
-        }
-    }
-    return nullptr;
+    return const_cast<LLViewerObject*>(std::as_const(*this).getAttachedObject(object_id));
 }

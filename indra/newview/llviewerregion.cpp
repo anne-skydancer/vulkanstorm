@@ -2770,20 +2770,23 @@ void LLViewerRegion::setSimulatorFeatures(const LLSD& sim_features)
 
 //this is called when the parent is not cacheable.
 //move all orphan children out of cache and insert to rendering octree.
-void LLViewerRegion::findOrphans(U32 parent_id)
+void LLViewerRegion::findOrphans(const LLViewerObject& parent)
 {
-    orphan_list_t::iterator iter = mOrphanMap.find(parent_id);
-    if(iter != mOrphanMap.end())
+    auto it = mOrphanMap.find(parent.getLocalID());
+    if (it == mOrphanMap.end()) return;
+    for (U32 child_id : it->second)
     {
-        std::vector<U32>* children = &mOrphanMap[parent_id];
-        for(S32 i = 0; i < children->size(); i++)
+        if (auto* child = getCacheEntry(child_id); child && child->getEntry())
         {
-            //parent is visible, so is the child.
-            addVisibleChildCacheEntry(NULL, getCacheEntry((*children)[i]));
+            // The parent is visible, so its cached child is visible too.
+            addVisibleChildCacheEntry(nullptr, child);
         }
-        children->clear();
-        mOrphanMap.erase(parent_id);
+        else
+        {
+            LLAttachmentDelivery::recoverCachedChild(parent, child_id);
+        }
     }
+    mOrphanMap.erase(it);
 }
 
 void LLViewerRegion::decodeBoundingInfo(LLVOCacheEntry* entry)
