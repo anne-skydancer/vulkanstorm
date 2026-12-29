@@ -2416,6 +2416,16 @@ void LLAppearanceMgr::updateCOF(LLInventoryModel::item_array_t& body_items_new,
     {
         dump_sequential_xml(gAgentAvatarp->getDebugName() + "_slam_request", contents);
     }
+    if (!append)
+    {
+        // The new selection takes effect before the asynchronous COF update.
+        std::set<LLUUID> wanted;
+        for (const auto& item : obj_items)
+        {
+            wanted.insert(item->getLinkedUUID());
+        }
+        LLAttachmentsMgr::instance().replaceOutfit(wanted);
+    }
     slam_inventory_folder(getCOF(), contents, link_waiter);
 
     LL_DEBUGS("Avatar") << self_av_string() << "waiting for LLUpdateAppearanceOnDestroy" << LL_ENDL;
@@ -4649,6 +4659,7 @@ void LLAppearanceMgr::removeItemsFromAvatar(const uuid_vec_t& ids_to_remove, nul
         if (item && item->getType() == LLAssetType::AT_OBJECT)
         {
             LL_DEBUGS("Avatar") << "ATT removing attachment " << item->getName() << " id " << item->getUUID() << LL_ENDL;
+            LLAttachmentsMgr::instance().removeFromOutfit(linked_item_id);
         }
         if (item && item->getType() == LLAssetType::AT_BODYPART)
         {
@@ -4914,10 +4925,9 @@ void LLAppearanceMgr::unregisterAttachment(const LLUUID& item_id)
     gInventory.addChangedMask(LLInventoryObserver::LABEL, item_id);
 
     LLAttachmentsMgr::instance().onDetachCompleted(item_id);
-    // The COF link stays when the outfit check takes the item off to wear it again, and when another object
-    // of the same item is still worn (a phantom replaced by the real one): the item is part of the outfit.
-    const bool keep_link = LLOutfitCheck::keepCofLink(LLAttachmentsMgr::instance().isOutfitRewear(item_id),
-                                                      isAgentAvatarValid() && gAgentAvatarp->isWearingAttachment(item_id));
+    // A late detach of the old object must not remove the replacement's link.
+    // Compare the inventory item, since several objects can share the joint.
+    const bool keep_link = LLAttachmentsMgr::instance().keepAttachmentLink(item_id);
     if (mAttachmentInvLinkEnabled && !keep_link && isLinkedInCOF(item_id))
     {
         LL_DEBUGS("Avatar") << "ATT removing COF link for attachment "

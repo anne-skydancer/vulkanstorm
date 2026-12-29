@@ -75,9 +75,7 @@ class LLViewerObject;
 // Hotfix 2026-11-28, all on the main thread:
 //  - no attachment request goes out while a teleport is under way, and a
 //    request is aged from when it is sent (so it reaches the destination);
-//  - after every arrival checkOutfit() compares the COF with the attachments
-//    the region really announced (see lloutfitcheck.h) and asks again in
-//    rounds, then refuses the item with one notice;
+//  - after a server teleport during loading, warn once about missing items.
 //  - a teleport the viewer starts is held (gate) until the outfit is attached.
 //--------------------------------------------------------------------------------
 class LLAttachmentsMgr: public LLSingleton<LLAttachmentsMgr>
@@ -113,6 +111,11 @@ public:
     void onDetachRequested(const LLUUID& inv_item_id);
     void onDetachCompleted(const LLUUID& inv_item_id);
 
+    // Called after restrictions have been applied and before the inventory change.
+    void removeFromOutfit(const LLUUID& item_id);
+    void replaceOutfit(const std::set<LLUUID>& wanted);
+    bool keepAttachmentLink(const LLUUID& item_id) const;
+
     void clearPendingAttachmentLink(const LLUUID& idItem);
     bool getPendingAttachments(std::set<LLUUID>& ids) const;
     bool isAttachmentStateComplete() const;
@@ -121,17 +124,13 @@ public:
     void refreshAttachments();
 
     //----------------------------------------------------------------
-    // Outfit check (parts A, C and D of the hotfix)
+    // Attachment identity and teleport readiness
     //----------------------------------------------------------------
     // The item is worn and the current region announced the object after the last region change began
     bool isReallyWorn(const LLUUID& inv_item_id) const;
     // Same test for one object (used when a second object of one item arrives)
     static bool isAnnouncedByCurrentRegion(const LLViewerObject* objectp);
-    // The outfit check takes this item off to wear it again: keep its COF link
-    bool isOutfitRewear(const LLUUID& inv_item_id) const;
-
-    // Called by LLAgent when a teleport (or the login) finished.  region_changed: the agent really moved
-    // into another region, which arms the outfit check; a local teleport leaves everything as it is.
+    // A real region change can complete a pending server-teleport warning.
     void onTeleportFinished(bool region_changed);
     // Called by LLAgent when a teleport failed or was cancelled
     void onTeleportFailed();
@@ -198,30 +197,28 @@ private:
     LLTimer mCOFLinkBatchTimer;
     // Attachments that have pending COF link creation
     std::set<LLUUID> mPendingAttachLinks;
-    std::map<LLUUID, F64> mPendingLinkTimes;        // item -> when its COF link was requested
-
-    // ---- Outfit check ----
-    struct OutfitScan
+    // Inventory can observe a link before its create callback. Only pending
+    // links hold the gate, but every outstanding callback needs its disposition.
+    enum class LinkIntent { CHECK_WORN, KEEP, REMOVE };
+    struct LinkRequest
     {
-        std::vector<LLUUID> mMissing;   // COF object items that are not really worn
-        S32 mCofCount = 0;
-        S32 mWorn = 0;                  // really worn
-        S32 mPhantom = 0;               // held locally, not announced by the current region
+        F64 sent;
+        LinkIntent intent;
     };
-    struct OutfitRefusal
-    {
-        LLUUID mItemID;
-        bool mRlv = false;
-    };
+    std::map<LLUUID, LinkRequest> mLinkCallbacks;
+    // The timer limits waiting, not how late an object can arrive. CANCELLED
+    // still expects a reply, even after an older object leaves. OBSOLETE
+    // protects against repeated registration until the late object leaves.
+    enum class ArrivalIntent { ADD, RESTORE, CANCELLED, OBSOLETE };
+    std::map<LLUUID, ArrivalIntent> mAwaitingArrival;
+    void selectAttachment(const LLUUID& item_id);
+    bool isWithdrawn(const LLUUID& item_id) const;
 
     static bool isTeleportUnderWay();
     bool isRequestPendingToSend(const LLUUID& inv_item_id) const;
-    bool scanOutfit(OutfitScan& scan) const;        // false: cannot judge now (no avatar, COF not loaded)
+    bool countMissingAttachments(S32& missing) const;
     bool canJudgeOutfit() const;
-    void armOutfitCheck(bool new_arrival, bool settled);
-    void checkOutfit();
-    void refuseOutfitItem(const LLUUID& item_id, bool rlv);
-    void showRefusedNotice();
+    void notifyOnArrival();
     bool isOutfitTrafficBusy() const;
     S32 countOutfitNotReady(bool& cannot_judge);
     bool isOutfitReadyForTeleport();
@@ -229,16 +226,12 @@ private:
     void endGate();
     void onGateNotice(const LLSD& notification, const LLSD& response);
 
-    bool mOutfitArmed = false;
-    F64 mOutfitArmTime = 0.0;
+    // No attachment requests are issued by the arrival notice or the gate.
+    bool mTeleportedWhileLoading = false;
+    bool mArrivalNoticePending = false;
+    F64 mArrivalTime = 0.0;
     F64 mLastArrivalTime = 0.0;
-    F64 mNextOutfitScan = 0.0;
-    F64 mRegionCrossTime = -1000.0;                 // when the agent last crossed into a neighbour region
-    S32 mLoggedCof = -1, mLoggedWorn = -1, mLoggedPhantom = -1, mLoggedMissing = -1;
-    std::map<LLUUID, LLOutfitCheck::RetryState> mOutfitStates;
-    std::map<LLUUID, F64> mOutfitRewear;            // item -> when it was taken off for the re-wear
-    std::vector<OutfitRefusal> mOutfitRefused;      // refused in this arrival
-    bool mTeleportedWhileLoading = false;           // the server teleported us while the outfit was loading
+    F64 mRegionCrossTime = -1000.0;
 
     // ---- Teleport gate ----
     bool mGateHolding = false;

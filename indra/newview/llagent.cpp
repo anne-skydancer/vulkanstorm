@@ -5285,7 +5285,7 @@ void LLAgent::teleportCancel()
 
 // A teleport ended (setTeleportState moved to NONE from another state, by failure, cancel, timeout or the end of the
 // arrival): a first parcel update that was skipped while it was in flight (see handleTeleportFinished) is not
-// replayed, so the outfit check is armed here.  The state is NONE now.
+// replayed, so deliver that arrival here. The state is NONE now.
 void LLAgent::armSkippedArrival()
 {
     if (mArrival.onTeleportEnd(teleportPhase(mTeleportState)))

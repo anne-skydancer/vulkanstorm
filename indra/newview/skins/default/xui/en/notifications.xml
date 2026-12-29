@@ -15624,42 +15624,9 @@ Your outfit is still loading or changing. Teleporting now may leave your avatar 
 
   <notification
    icon="alertmodal.tga"
-   name="OutfitItemsRefused"
-   type="alert">
-These outfit items could not be attached; the region did not attach them after [ATTEMPTS] attempts: [ITEMS]
-    <tag>fail</tag>
-    <usetemplate
-     name="okbutton"
-     yestext="OK"/>
-  </notification>
-
-  <notification
-   icon="alertmodal.tga"
-   name="OutfitItemsBlocked"
-   type="alert">
-These outfit items could not be attached; restrictions (RLV) block them: [ITEMS]
-    <tag>fail</tag>
-    <usetemplate
-     name="okbutton"
-     yestext="OK"/>
-  </notification>
-
-  <notification
-   icon="alertmodal.tga"
-   name="OutfitItemsRefusedMixed"
-   type="alert">
-These outfit items could not be attached; the region did not attach them after [ATTEMPTS] attempts, or restrictions (RLV) block them: [ITEMS]
-    <tag>fail</tag>
-    <usetemplate
-     name="okbutton"
-     yestext="OK"/>
-  </notification>
-
-  <notification
-   icon="alertmodal.tga"
    name="OutfitTeleportedWhileLoading"
    type="alert">
-You were teleported while your outfit was still loading; re-attaching [COUNT] item(s).
+You were teleported while your outfit was still loading. [COUNT] item(s) have not yet been confirmed in this region.
     <tag>confirm</tag>
     <usetemplate
      name="okbutton"

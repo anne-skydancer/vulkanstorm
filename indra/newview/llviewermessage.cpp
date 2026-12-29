@@ -3509,7 +3509,7 @@ void process_teleport_start(LLMessageSystem *msg, void**)
 
     if( gAgent.getTeleportState() == LLAgent::TELEPORT_NONE )
     {
-        // The server teleports us and the viewer cannot hold it: the outfit check restores the outfit
+        // A server teleport cannot be held. Warn after arrival if the outfit is incomplete.
         LLAttachmentsMgr::instance().onServerTeleportStart();
         gTeleportDisplay = true;
         gAgent.setTeleportState( LLAgent::TELEPORT_START );

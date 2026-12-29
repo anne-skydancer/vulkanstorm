@@ -4,9 +4,8 @@
 // Standalone checks of lloutfitcheck.h (no viewer libraries):
 //   g++ -std=c++20 -Wall -Wextra -Werror -I indra/newview indra/newview/tests/lloutfitcheck_test.cpp
 // Part A: the phantom test (host and start-time combinations, including A to B to A).
-// Part C: the quiet window, and the round limits and the refusal, with a fake clock.
-// Also: when the start of a region change is committed, which teleport finish arms, what keeps a COF link when an
-// object goes, and when a phantom is dropped locally.
+// Also cover server-teleport warnings, crossing times and deliberate phantom removal.
+// The attachment manager and actual COF callbacks run in scripts/tests/outfit_delivery.py.
 
 #include "lloutfitcheck.h"
 
@@ -54,33 +53,6 @@ namespace
         check(quietWindowOpen(7.5, 0.0, 5.0), "5 s after the arrival and 2 s of quiet");
         check(!quietWindowOpen(14.0, 0.0, 13.5), "busy but not yet at the latest time");
         check(quietWindowOpen(15.0, 0.0, 14.9), "never later than 15 s after the arrival");
-    }
-
-    void rounds_and_refusal()
-    {
-        RetryState s;
-        double now = 1000.0;
-        check(nextAction(s, now) == Action::Add, "round 1 is ADD");
-        apply(s, Action::Add, now);
-        check(s.rounds == 1, "one round counted");
-        check(nextAction(s, now + 9.9) == Action::Wait, "rounds are 10 s apart");
-        now += 10.0;
-        check(nextAction(s, now) == Action::Rewear, "round 2 takes off and wears again");
-        apply(s, Action::Rewear, now);
-        now += 10.0;
-        check(nextAction(s, now) == Action::Rewear, "round 3 takes off and wears again");
-        apply(s, Action::Rewear, now);
-        check(s.rounds == MAX_ROUNDS, "three rounds");
-        check(nextAction(s, now + 5.0) == Action::Wait, "wait after the last round");
-        now += 10.0;
-        check(nextAction(s, now) == Action::Refuse, "still missing after 3 rounds: refused");
-        apply(s, Action::Refuse, now);
-        check(s.refused && s.rounds == MAX_ROUNDS, "refused, no 4th round");
-        check(nextAction(s, now + 1000.0) == Action::Wait, "no retry until the next arrival");
-
-        // a counter reset per arrival is a fresh state
-        RetryState fresh;
-        check(nextAction(fresh, now) == Action::Add, "a new arrival starts again at round 1");
     }
 
     // A fake LLAgent: the teleport start time and the committed region change time, driven like LLAgent does
@@ -149,20 +121,6 @@ namespace
         d.phase = TpPhase::Moving;
         d.setRegionFromOldRegion();
         check(d.committed == 600.0, "an older start never lowers the committed time");
-    }
-
-    void round_plan()
-    {
-        // round 1 asks again and takes nothing off
-        check(planRound(Action::Add, true).add && !planRound(Action::Add, true).detach, "round 1: ADD only");
-        // round 2 or 3 with a local object: ADD and take it off by item
-        check(planRound(Action::Rewear, true).add && planRound(Action::Rewear, true).detach,
-              "round 2: ADD and detach by item when a local object exists");
-        // round 2 or 3 without a local object: another ADD, nothing taken off
-        check(planRound(Action::Rewear, false).add && !planRound(Action::Rewear, false).detach,
-              "round 2 without a local object: ADD only");
-        check(!planRound(Action::Wait, true).add && !planRound(Action::Refuse, true).detach, "wait and refuse do nothing");
-        check(MAX_ROUNDS == 3 && GATE_LIMIT_USER < GATE_LIMIT, "limits");
     }
 
     void arrival_finish()
@@ -286,19 +244,6 @@ namespace
         check(g.arms == 0, "a region crossing arms nothing");
     }
 
-    void cof_link_rules()
-    {
-        // a rewear detach (mark live): the link stays
-        check(keepCofLink(rewearMarkLive(110.0, 100.0), false), "rewear detach keeps the COF link");
-        // the user takes the item off: the mark was cleared (no mark at all), the link goes
-        check(!keepCofLink(false, false), "user detach removes the COF link");
-        // a mark older than its lifetime no longer protects the link
-        check(!rewearMarkLive(100.0 + REWEAR_MARK_LIFETIME, 100.0), "a stale rewear mark expires");
-        check(rewearMarkLive(100.0 + REWEAR_MARK_LIFETIME - 0.5, 100.0), "a fresh rewear mark holds");
-        // another object of the item is worn (a phantom replaced by the real one): the link stays
-        check(keepCofLink(false, true), "another worn object keeps the COF link");
-    }
-
     void phantom_drop()
     {
         check(dropPhantomLocally(false, false, true, true), "a phantom whose detach was sent is dropped");
@@ -313,12 +258,9 @@ int main()
 {
     phantom_rules();
     quiet_window();
-    rounds_and_refusal();
     region_change_commit();
-    round_plan();
     arrival_finish();
     arming_sequences();
-    cof_link_rules();
     phantom_drop();
     if (failures == 0)
     {
