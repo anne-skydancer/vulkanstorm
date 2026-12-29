@@ -149,13 +149,18 @@ void LLViewerObjectList::destroy()
 bool LLViewerObjectList::matchesAttachmentSlot(const LLViewerRegion& region, U32 local,
                                                const LLUUID& id, bool cache_only, bool wearer) const
 {
-    if (!local || id.isNull() || mDerendered.contains(id)) return false;
+    if (!local || id.isNull()) return false;
     const auto& host = region.getHost();
     const auto index = mIPAndPortToIndex.find((U64(host.getAddress()) << 32) | host.getPort());
     if (index == mIPAndPortToIndex.end() || !index->second) return false;
     const auto entry = mIndexAndLocalIDToUUID.find((U64(index->second) << 32) | local);
     if (entry == mIndexAndLocalIDToUUID.end() ? !cache_only : entry->second != id) return false;
-    return !FSAssetBlacklist::getInstance()->isBlacklisted(
+    return !isAttachmentBlocked(id, wearer);
+}
+
+bool LLViewerObjectList::isAttachmentBlocked(const LLUUID& id, bool wearer) const
+{
+    return mDerendered.contains(id) || FSAssetBlacklist::getInstance()->isBlacklisted(
         id, wearer ? LLAssetType::AT_PERSON : LLAssetType::AT_OBJECT);
 }
 

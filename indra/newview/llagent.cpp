@@ -38,6 +38,7 @@
 #include "llagentwearables.h"
 #include "llagentui.h"
 #include "llappearancemgr.h"
+#include "llattachmentdelivery.h"
 #include "llattachmentsmgr.h"
 #include "lloutfitcheck.h"
 #include "llanimationstates.h"
@@ -1188,6 +1189,7 @@ void LLAgent::setRegion(LLViewerRegion *regionp)
     llassert(regionp);
     if (mRegionp != regionp)
     {
+        LLAttachmentDelivery::agentRegionChanged();
 
         LL_INFOS("AgentLocation","Teleport") << "Moving agent into region: handle " << regionp->getHandle()
                                              << " id " << regionp->getRegionID()

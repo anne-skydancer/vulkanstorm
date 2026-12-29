@@ -301,6 +301,8 @@ struct Session
     // monotonic clock that also advances during display and socket waits.
     using Clock = StartupClock;
     LoginView login;
+    LLViewerRegion* interestRegion = nullptr; // current visit only, cleared on departure
+    Clock::time_point nextInterestCheck{};
     Clock::time_point startup{}, previousTick{}, displayStart{};
     bool started = false, measuring = false, profiling = false;
     LLAttachmentTiming::Window timing;
@@ -542,6 +544,96 @@ struct Session
             if (face.mNumVertices >= 3 && face.mNumIndices >= 3) return Stage::Usable;
         }
         return Stage::Placeholder;
+    }
+
+    // Check delivery against the live scene. Decloud can time out with a
+    // bare avatar, and local baking can continue after every root arrived.
+    // Never walk linked children or depend on the profiling window here.
+    static bool missingRoots(LLVOAvatar& av, const Outfit& outfit)
+    {
+        const auto& points = av.mAttachmentPoints;
+        // Remote avatars omit HUD joints. Only real, non-HUD slots are
+        // deliverable. Zero means the simulator has yet to name the point.
+        std::array<S32, 256> required{};
+        auto visible = [&](const auto& joint)
+        {
+            return joint != points.end() && joint->first > 0 && static_cast<size_t>(joint->first) < required.size() &&
+                   joint->second && !joint->second->getIsHUDAttachment();
+        };
+        S32 total = 0;
+        for (const auto& [id, point] : outfit.tasks)
+        {
+            auto joint = points.find(point);
+            if (point && !visible(joint)) continue;
+            auto* root = gObjectList.findObject(id);
+            const bool live = root && !root->isDead() && root->getRegion() == av.getRegion() &&
+                              root->getParent() == &av;
+            if (live && !point)
+            {
+                for (joint = points.begin(); joint != points.end(); ++joint)
+                    if (visible(joint) && joint->second->isObjectAttached(root)) break;
+            }
+            if (!live || joint == points.end() || (point && !joint->second->isObjectAttached(root)))
+            {
+                if (gObjectList.isAttachmentBlocked(id, false)) continue;
+                return true;
+            }
+            if (!outfit.unnamed.empty())
+            {
+                ++required[joint->first];
+                ++total;
+            }
+        }
+        // Unnamed slots consume distinct attachments at their stated point.
+        // Use the total only for slots with neither a point nor a UUID.
+        bool unknown = false;
+        for (U8 point : outfit.unnamed)
+        {
+            if (point)
+            {
+                const auto joint = points.find(point);
+                if (!visible(joint)) continue;
+                if (++required[point] > joint->second->getNumObjects()) return true;
+            }
+            else unknown = true;
+            ++total;
+        }
+        return unknown && av.getAttachmentCount() < total;
+    }
+
+    void checkInterest(Clock::time_point now)
+    {
+        constexpr auto interval = std::chrono::seconds(120);
+        auto* region = gAgent.getRegion();
+        if (!region || !region->isAlive() || !region->capabilitiesReceived())
+        {
+            interestRegion = nullptr;
+            return;
+        }
+        if (interestRegion != region)
+        {
+            interestRegion = region;
+            nextInterestCheck = now + interval;
+            return;
+        }
+        if (now < nextInterestCheck) return;
+        // One opportunity per interval, even after a stall or failed submit.
+        nextInterestCheck = now + interval;
+        if (!region->isCapabilityAvailable("InterestList")) return;
+        for (const auto& [id, person] : people)
+        {
+            auto* live = gObjectList.findObject(id);
+            if (!live || live != person.instance || live->isDead() || live->getRegion() != region) continue;
+            auto* av = live->asAvatar();
+            const bool pending = person.outfitRegion == region
+                ? missingRoots(*av, person.outfit)
+                : !av->isFullyLoaded();
+            if (!pending || gObjectList.isAttachmentBlocked(id, true)) continue;
+            LL_INFOS("AttachmentDelivery") << "Automatic interest reset trigger_alias=" << person.alias
+                                            << " outfit_revision=" << person.revision << LL_ENDL;
+            region->resetInterestList();
+            return;
+        }
     }
 
     Stage inspect(LLVOAvatar& av, const LLUUID& id, U8 point, const Object* seen,
@@ -1167,6 +1259,7 @@ void retire(LLViewerRegion* region, U32 local, const LLUUID& id, Step reason)
 void leaveRegion(LLViewerRegion* region)
 {
     if (!on_main_thread() || !session || !region) return;
+    if (session->interestRegion == region) session->interestRegion = nullptr;
     session->history.forget(region);
     if (session->login.region == region) session->login.region = nullptr;
     for (auto& [id, person] : session->people)
@@ -1235,12 +1328,19 @@ void request(LLViewerObject& object, const LLUUID& asset, S32 lod)
     obj.lod = lod;
 }
 
-void tick()
+void agentRegionChanged()
+{
+    // A round trip between frames can reuse the same still-connected region.
+    if (session) session->interestRegion = nullptr;
+}
+
+void tick(bool in_world)
 {
     if (!session) return;
+    const auto at = Session::Clock::now();
+    if (in_world) session->checkInterest(at);
     if (session->started)
     {
-        const auto at = Session::Clock::now();
         const U64 us = std::chrono::duration_cast<std::chrono::microseconds>(at - session->previousTick).count();
         session->previousTick = at;
         session->maxTickUs = std::max(session->maxTickUs, us);

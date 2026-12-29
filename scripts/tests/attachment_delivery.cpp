@@ -170,6 +170,20 @@ public:
     U32 address = 1;
     bool alive = true;
     bool isAlive() const { return alive; }
+    bool ready = true, interest = true, refuse = false;
+    U32 attempts = 0, resets = 0;
+    bool capabilitiesReceived() const { return ready; }
+    bool isCapabilityAvailable(std::string_view capability) const
+    {
+        assert(ready && capability == "InterestList");
+        return interest;
+    }
+    void resetInterestList()
+    {
+        assert(this == gAgent.getRegion() && alive && ready && interest);
+        ++attempts;
+        if (!refuse) ++resets;
+    }
     LLVOCacheEntry* getCacheEntry(U32 id)
     {
         return entries.contains(id) && entries.at(id).isValid() ? &entries.at(id) : nullptr;
@@ -209,6 +223,7 @@ struct Joint
     bool hud = false;
     bool getIsHUDAttachment() const { return hud; }
     bool isObjectAttached(LLViewerObject* obj) const { return root == obj; }
+    S32 getNumObjects() const { return root ? 1 : 0; }
 };
 class LLVOAvatar : public LLViewerObject
 {
@@ -221,7 +236,13 @@ public:
     bool isSelf() const { return self; }
     bool isUIAvatar() const { return false; }
     bool isControlAvatar() const { return false; }
-    size_t getAttachmentCount() const { return mAttachmentPoints.size(); }
+    S32 getAttachmentCount() const
+    {
+        S32 count = 0;
+        for (const auto& joint : mAttachmentPoints)
+            if (joint.second && joint.second->root) ++count;
+        return count;
+    }
 };
 LLVOAvatar* LLViewerObject::asAvatar() { return static_cast<LLVOAvatar*>(this); }
 namespace LLAssetType { enum EType { AT_PERSON, AT_OBJECT }; }
@@ -237,9 +258,12 @@ struct LLViewerObjectList
     std::map<U64, U32> mIPAndPortToIndex;
     std::unordered_map<U64, LLUUID> mIndexAndLocalIDToUUID;
     bool matchesAttachmentSlot(const LLViewerRegion&, U32, const LLUUID&, bool, bool) const;
+    bool isAttachmentBlocked(const LLUUID&, bool) const;
     std::unordered_map<LLUUID, LLViewerObject*> scene;
+    mutable U32 lookups = 0;
     LLViewerObject* findObject(LLUUID id) const
     {
+        ++lookups;
         auto it = scene.find(id);
         return it == scene.end() ? nullptr : it->second;
     }
@@ -284,7 +308,7 @@ static void testStartup()
 {
     using namespace LLAttachmentDelivery;
     start();
-    tick(); // login screen
+    tick(false); // login screen
     assert(!session->started && messages.reports.empty() && !timingWindow());
     beginStartup();
     beginStartup();
@@ -991,8 +1015,246 @@ static void testDeliveryProfile()
     std::cout << "Profile: delivery selection, identity, matching, children, removal and revisit passed\n";
 }
 
+static void testInterestSchedule()
+{
+    using namespace LLAttachmentDelivery;
+    using namespace std::chrono_literals;
+    LLViewerRegion here, neighbor;
+    LLVOAvatar av(&here, 1, 21), other(&neighbor, 2, 22);
+    gAgent.region = &here;
+    gObjectList.scene = {{av.id, &av}, {other.id, &other}};
+    start();
+    Joint joint{nullptr}, second{nullptr}, adjacent{nullptr};
+    av.mAttachmentPoints = {{5, &joint}, {6, &second}};
+    other.mAttachmentPoints[5] = &adjacent;
+    appearance(other, {{{4, U8{5}}}, {}});
+    av.mLastRezzedStatus = 3; // declouded, but still bare
+    appearance(av, {{{3, U8{5}}}, {}});
+    const auto t = Session::Clock::now();
+    auto check = [&](auto offset) { session->checkInterest(t + offset); };
+    tick(false);
+    assert(!session->interestRegion);
+    here.ready = false;
+    check(0s);
+    here.ready = true;
+    check(200s);
+    const auto before = gObjectList.lookups;
+    for (int i = 0; i < 120000; ++i) check(200s + std::chrono::milliseconds(i));
+    assert(!here.attempts && gObjectList.lookups == before);
+    check(320s);
+    check(320s);
+    check(439999ms);
+    assert(here.resets == 1);
+    here.refuse = true;
+    check(440s);
+    here.refuse = false;
+    check(441s);
+    assert(here.attempts == 2 && here.resets == 1);
+    check(560s);
+    assert(here.resets == 2);
+
+    // The last root arrives just before the check, after the last sample.
+    LLViewerObject root(&here, 3, 23), extra(&here, 7, 27);
+    root.parent = extra.parent = &av;
+    gObjectList.scene[root.id] = &root;
+    joint.root = &root;
+    av.mLastRezzedStatus = 1; // local work alone does not require more objects
+    check(680s);
+    check(800s);
+    assert(here.resets == 2 && !neighbor.attempts);
+    joint.root = &extra; // same count, wrong UUID
+    check(920s);
+    assert(here.resets == 3);
+    joint.root = &root;
+    appearance(av, {{{3, U8{5}}}, {6}});
+    check(1040s);
+    assert(here.resets == 4);
+    second.root = &extra;
+    check(1160s);
+    assert(here.resets == 4);
+    root.dead = true;
+    check(3600s); // missed frames, beyond the profiling window
+    check(3601s);
+    check(3719999ms);
+    assert(here.resets == 5);
+    here.interest = false;
+    check(3720s);
+    assert(here.resets == 5);
+    here.interest = true;
+    here.alive = false;
+    check(3840s);
+    here.alive = true;
+    check(3959s);
+    check(4078s);
+    assert(here.resets == 5);
+    check(4079s);
+    assert(here.resets == 6);
+
+    // Re-entering the same connected region between frames restarts the visit.
+    agentRegionChanged();
+    check(4199s);
+    assert(here.resets == 6);
+    gAgent.region = &neighbor;
+    check(4319s);
+    check(4438999ms);
+    assert(here.resets == 6 && !neighbor.attempts);
+    check(4439s);
+    assert(neighbor.resets == 1);
+    leaveRegion(&neighbor);
+    appearance(other, {{{4, U8{5}}}, {}});
+    check(4559s); // reused region address
+    assert(neighbor.resets == 1);
+    session->nextInterestCheck = t;
+    tick(false); // suppressed while logging out or teleporting
+    assert(neighbor.resets == 1);
+    tick(true);
+    assert(neighbor.resets == 2);
+    depart(other);
+    check(5000s);
+    assert(neighbor.resets == 2 && here.resets == 6);
+    finish();
+    gAgent = {};
+    gObjectList = {};
+    loglines.str("");
+    std::cout << "Interest schedule: readiness, deadlines, refusal, completion, stalls and visits passed\n";
+}
+
+static void testInterestScope()
+{
+    using namespace LLAttachmentDelivery;
+    using namespace std::chrono_literals;
+    start();
+    LLViewerRegion region;
+    gAgent.region = &region;
+    LLVOAvatar av(&region, 1, 21), replacement(&region, 1, 31);
+    gObjectList.scene[av.id] = &av;
+    auto now = Session::Clock::now();
+    session->checkInterest(now);
+    auto due = [&](U32 count)
+    {
+        session->checkInterest(now += 120s);
+        assert(region.attempts == count);
+    };
+    due(0); // empty region
+    arrive(av);
+    due(1); // still awaiting appearance
+    appearance(av, {});
+    due(1); // a legitimate system avatar
+    appearance(av, {{{2, U8{5}}}, {}});
+    Joint joint{nullptr, true};
+    av.mAttachmentPoints[5] = &joint;
+    due(1); // HUD
+    joint.hud = false;
+    appearance(av, {{{2, U8{31}}}, {32}});
+    due(1); // remote avatar has no joints for HUD points
+    appearance(av, {{{2, U8{5}}}, {}});
+    gObjectList.mDerendered[2] = true;
+    due(1);
+    gObjectList.mDerendered.clear();
+    FSAssetBlacklist::getInstance()->blocked = 2;
+    due(1);
+    FSAssetBlacklist::getInstance()->blocked = av.id;
+    due(1);
+    FSAssetBlacklist::getInstance()->blocked = {};
+    av.dead = true;
+    due(1);
+    av.dead = false;
+    gObjectList.scene[av.id] = &replacement;
+    due(1);
+    gObjectList.scene[av.id] = &av;
+    due(2);
+    crossing(av);
+    av.mLastRezzedStatus = 3;
+    due(2); // do not reuse the previous visit's outfit
+    appearance(av, {{{2, U8{5}}}, {}});
+    LLViewerObject root(&region, 2, 22);
+    gObjectList.scene[root.id] = &root;
+    joint.root = &root;
+    root.parent = &replacement;
+    due(3);
+    root.parent = &av;
+    due(3);
+    appearance(av, {{{2, U8{0}}}, {}});
+    joint.root = nullptr;
+    due(4); // parented, still waiting for a joint
+    joint.root = &root;
+    due(4);
+    LLViewerObject extra(&region, 3, 23);
+    extra.parent = &av;
+    Joint second{&extra};
+    av.mAttachmentPoints[6] = &second;
+    appearance(av, {{{2, U8{0}}}, {5}});
+    due(5); // same total, but point 5 has only the named root
+    appearance(av, {{{2, U8{0}}}, {6}});
+    due(5);
+    appearance(av, {{{2, U8{5}}}, {0}});
+    due(5);
+    second.root = nullptr;
+    due(6);
+    finish();
+    gAgent = {};
+    gObjectList = {};
+    loglines.str("");
+    std::cout << "Interest scope: empty, provisional, blocked, stale and reparented avatars passed\n";
+}
+
+static void testInterestCrowd()
+{
+    using namespace LLAttachmentDelivery;
+    using namespace std::chrono;
+    LLViewerRegion region;
+    gAgent.region = &region;
+    start();
+    constexpr U32 people = 72, slots = 20;
+    std::vector<LLVOAvatar> avatars;
+    std::vector<LLViewerObject> roots;
+    std::vector<Joint> joints;
+    avatars.reserve(people);
+    roots.reserve(people * slots);
+    joints.reserve(people * slots);
+    for (U32 i = 1; i <= people; ++i)
+    {
+        auto& av = avatars.emplace_back(&region, i, i);
+        gObjectList.scene[av.id] = &av;
+        Outfit outfit;
+        for (U8 point = 1; point <= slots; ++point)
+        {
+            const U32 id = people + (i - 1) * slots + point;
+            auto& root = roots.emplace_back(&region, id, id);
+            gObjectList.scene[root.id] = &root;
+            root.parent = &av;
+            av.mAttachmentPoints[point] = &joints.emplace_back(&root);
+            outfit.tasks[root.id] = point;
+        }
+        appearance(av, std::move(outfit));
+    }
+    auto now = Session::Clock::now();
+    session->checkInterest(now);
+    constexpr U32 samples = 1000;
+    const auto startTime = Session::Clock::now();
+    for (U32 i = 0; i < samples; ++i) session->checkInterest(now += seconds(120));
+    const auto elapsed = Session::Clock::now() - startTime;
+    assert(!region.attempts);
+    // One regional request for a partial wearer and two bare wearers.
+    for (U32 i = 0; i < 2 * slots + 1; ++i) roots[i].dead = true;
+    session->checkInterest(now += seconds(120));
+    assert(region.attempts == 1);
+    for (auto& root : roots) root.dead = false;
+    session->checkInterest(now += seconds(120));
+    assert(region.attempts == 1);
+    finish();
+    gAgent = {};
+    gObjectList = {};
+    loglines.str("");
+    std::cout << "Interest crowd: 72 wearers, 1440 attached roots, mean complete check "
+              << duration<double, std::micro>(elapsed).count() / samples << " us\n";
+}
+
 int main()
 {
+    testInterestSchedule();
+    testInterestScope();
+    testInterestCrowd();
     testExistingPairs();
     testInitialDelivery();
     testStartup();
@@ -1089,7 +1351,7 @@ int main()
     root.mesh = false;
     const auto changes = session->transitions;
     LLFrameTimer::now += 3;
-    tick();
+    tick(true);
     assert(session->transitions == changes + 1);
     expect(Stage::Usable);
     assert(session->transitions == changes + 1);
@@ -1127,7 +1389,7 @@ int main()
         receipt(&a, 500 + i, 500 + i, 21 + i, 4, Route::Cached);
     }
     LLFrameTimer::now += 5;
-    for (int i = 0; i < 84; ++i) tick();
+    for (int i = 0; i < 84; ++i) tick(true);
     for (auto& person : crowd)
     {
         assert(lookup(person)->roots.begin()->second.stage == Stage::Received);

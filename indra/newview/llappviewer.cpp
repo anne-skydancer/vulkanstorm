@@ -1820,7 +1820,9 @@ bool LLAppViewer::doFrame()
                 LLStartUp::getStartupState() >= STATE_SEED_CAP_GRANTED)
             {
                 gMeshRepo.notifyLoadedMeshes();
-                LLAttachmentDelivery::tick();
+                LLAttachmentDelivery::tick(LLStartUp::getStartupState() == STATE_STARTED &&
+                                           !mQuitRequested && !logoutRequestSent() &&
+                                           gAgent.getTeleportState() == LLAgent::TELEPORT_NONE);
             }
 
             // Render scene.
