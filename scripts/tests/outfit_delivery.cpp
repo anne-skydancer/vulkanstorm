@@ -369,24 +369,62 @@ struct AvatarPtr
     bool notNull() const { return true; }
 } gAgentAvatarp;
 bool isAgentAvatarValid() { return true; }
+bool gTeleportDisplay;
+LLTimer gTeleportDisplayTimer;
+struct LLVoiceClient
+{
+    static bool instanceExists() { return false; }
+    static LLVoiceClient* getInstance() { static LLVoiceClient v; return &v; }
+    void setHidden(bool) {}
+};
+struct LLUIUsage
+{
+    static LLUIUsage& instance() { static LLUIUsage u; return u; }
+    void logCommand(const char*) {}
+};
+struct LLTeleportRequest
+{
+    enum Status { kPending, kRestartPending, kStarted } status = kPending;
+    bool local = false;
+    int sent = 0;
+    Status getStatus() const { return status; }
+    void setStatus(Status s) { status = s; }
+    bool isWithinRegion(const LLAgent*) const { return local; }
+    void startTeleport();
+    void restartTeleport() { startTeleport(); }
+};
 struct LLAgent
 {
-    enum { NONE, TELEPORT_START, TELEPORT_REQUESTED, TELEPORT_MOVING, TELEPORT_START_ARRIVAL, TELEPORT_ARRIVING };
-    int state = NONE;
-    bool held = false;
-    int resumed = 0;
-    bool hasHeldTeleport() const { return held; }
-    void resumeHeldTeleport() { held = false; ++resumed; }
-    void teleportCancel() { held = false; }
+    enum { TELEPORT_NONE, TELEPORT_START, TELEPORT_REQUESTED, TELEPORT_MOVING,
+           TELEPORT_START_ARRIVAL, TELEPORT_ARRIVING, TELEPORT_PENDING };
+    int mTeleportState = TELEPORT_NONE;
+    bool synced = true;
+    LLTeleportRequest* mTeleportRequest = nullptr;
+    const LLAgent* mRegionp = nullptr;
+    LLTimer mTeleportCanceled;
+    static inline std::map<std::string, std::string> sTeleportProgressMessages;
+    bool isMaturityPreferenceSyncedWithServer() const { return synced; }
+    bool hasPendingTeleportRequest();
+    bool hasHeldTeleport();
+    void startTeleportRequest();
+    void resumeHeldTeleport();
+    void teleportCancel() { mTeleportRequest = nullptr; setTeleportState(TELEPORT_NONE); }
+    void setTeleportState(int state) { mTeleportState = state; }
+    void setTeleportMessage(const std::string&) {}
     LLUUID getID() const { return 100; }
     LLUUID getSessionID() const { return 101; }
-    int getTeleportState() const { return state; }
+    int getTeleportState() const { return mTeleportState; }
     int getRegionHost() const { return 2; }
     int getHost() const { return getRegionHost(); }
     const auto* getRegion() const { return this; }
     double visit = 0;
     double getRegionChangeStartTime() const { return visit; }
 } gAgent;
+void LLTeleportRequest::startTeleport()
+{
+    ++sent;
+    gAgent.setTeleportState(LLAgent::TELEPORT_START);
+}
 const LLAgent* LLViewerObject::getRegion() const { return gAgent.getRegion(); }
 constexpr const char* FS_BRIDGE_ATTACHMENT_POINT_NAME = "bridge";
 struct FSLSLBridge
@@ -920,12 +958,12 @@ void reselect(bool add)
 void held_requests()
 {
     Scene s(2, 0);
-    gAgent.state = LLAgent::TELEPORT_MOVING;
+    gAgent.setTeleportState(LLAgent::TELEPORT_MOVING);
     assert(s.mgr.addAttachmentRequest(1, 0, true));
     assert(s.mgr.addAttachmentRequest(2, 0, true));
     s.quiet(1, 40);
     assert(!s.mgr.isAttachmentStateComplete());
-    gAgent.state = LLAgent::NONE;
+    gAgent.setTeleportState(LLAgent::TELEPORT_NONE);
     s.mgr.onTeleportFinished(true);
     s.idle(41);
     assert(wire.adds == uuid_vec_t{1});
@@ -972,18 +1010,66 @@ void server_teleport()
 
 void user_teleport()
 {
-    Scene s;
-    gAgent.held = s.mgr.holdTeleport();
-    assert(gAgent.held);
+    Scene s(16, 1);
+    LLTeleportRequest request;
+    gAgent.mTeleportRequest = &request;
+    gTeleportDisplayTimer.start = -1065.36; // 82936 returning home after a long visit
+    gAgent.startTeleportRequest();
+    assert(gAgent.hasHeldTeleport());
+    display_teleport(16);
+    assert(gAgent.hasHeldTeleport() && request.sent == 0);
     s.quiet(1, 9);
     assert(LLNotificationsUtil::notices.empty());
     s.quiet(10, 40);
     const auto& notices = LLNotificationsUtil::notices;
     assert(notices.size() == 1 && notices.front() == LLNotificationsUtil::Notice("OutfitTeleportWait", 1));
-    assert(gAgent.held);
+    assert(gAgent.hasHeldTeleport() && request.sent == 0);
     s.objects.front().mLastUpdateHost = 2; // region finally confirms the local object
     s.quiet(41, 45);
-    assert(!gAgent.held && gAgent.resumed == 1);
+    assert(!gAgent.hasHeldTeleport() && request.sent == 1);
+    display_teleport(16);
+    assert(gAgent.getTeleportState() == LLAgent::TELEPORT_REQUESTED);
+    assert(gTeleportDisplayTimer.getElapsedTimeF32() == 0);
+    LLTimer::now += 62;
+    display_teleport(16);
+    assert(gAgent.getTeleportState() == LLAgent::TELEPORT_REQUESTED);
+    LLTimer::now += 2;
+    display_teleport(16);
+    assert(gAgent.getTeleportState() == LLAgent::TELEPORT_NONE);
+}
+
+void maturity_and_local_teleport()
+{
+    for (bool local : {false, true})
+    {
+        Scene s;
+        LLTeleportRequest request;
+        request.local = local;
+        gAgent.mTeleportRequest = &request;
+        gAgent.synced = false;
+        gTeleportDisplayTimer.start = -1185.32;
+        gAgent.startTeleportRequest();
+        display_teleport(2);
+        assert(gAgent.hasHeldTeleport() && !s.mgr.isGateHolding());
+        LLTimer::now += 90; // no intervening display ticks
+        display_teleport(2);
+        assert(gAgent.hasHeldTeleport() && request.sent == 0);
+        gAgent.synced = true;
+        gAgent.startTeleportRequest();
+        assert(s.mgr.isGateHolding() == !local);
+        if (!local)
+        {
+            assert(gAgent.hasHeldTeleport() && request.sent == 0);
+            s.objects.front().mLastUpdateHost = 2;
+            s.idle(91);
+        }
+        assert(request.sent == 1 && !gAgent.hasHeldTeleport());
+        display_teleport(2);
+        gAgent.setTeleportState(LLAgent::TELEPORT_MOVING);
+        LLTimer::now += 22;
+        display_teleport(2);
+        assert(gAgent.getTeleportState() == LLAgent::TELEPORT_NONE);
+    }
 }
 
 void gate_choices()
@@ -991,32 +1077,42 @@ void gate_choices()
     for (int choice : {0, 1, 2})
     {
         Scene s;
-        gAgent.held = s.mgr.holdTeleport();
+        LLTeleportRequest request;
+        request.status = LLTeleportRequest::kRestartPending;
+        gAgent.mTeleportRequest = &request;
+        gTeleportDisplayTimer.start = -1185.32;
+        gAgent.startTeleportRequest();
+        display_teleport(2);
         s.quiet(1, 10);
         assert(LLNotificationsUtil::notices.size() == 1);
         s.mgr.onGateNotice({}, {choice});
         if (choice == 0)
         {
             s.quiet(11, 19);
-            assert(gAgent.held && LLNotificationsUtil::notices.size() == 1);
+            assert(gAgent.hasHeldTeleport() && LLNotificationsUtil::notices.size() == 1);
             s.idle(20);
             assert(LLNotificationsUtil::notices.size() == 2);
         }
         else
         {
-            assert(!gAgent.held && gAgent.resumed == (choice == 1 ? 1 : 0));
-            if (choice == 1) assert(!s.mgr.holdTeleport());
+            assert(!gAgent.hasHeldTeleport() && !s.mgr.isGateHolding());
+            assert(request.sent == (choice == 1 ? 1 : 0));
+            if (choice == 2) assert(gAgent.getTeleportState() == LLAgent::TELEPORT_NONE);
         }
         assert(wire.adds.empty() && wire.detaches.empty());
         assert(gInventory.cof == std::set<LLUUID>({1, 2}));
     }
     Scene s;
-    gAgent.held = s.mgr.holdTeleport();
+    LLTeleportRequest request;
+    gAgent.mTeleportRequest = &request;
+    gTeleportDisplayTimer.start = -1065.36;
+    gAgent.startTeleportRequest();
+    display_teleport(2);
     s.mgr.mGateForced = true;
     s.quiet(1, 29);
-    assert(gAgent.held && LLNotificationsUtil::notices.empty());
+    assert(gAgent.hasHeldTeleport() && LLNotificationsUtil::notices.empty());
     s.quiet(30, 30);
-    assert(!gAgent.held && gAgent.resumed == 1 && FSCommon::warnings == 1);
+    assert(!gAgent.hasHeldTeleport() && request.sent == 1 && FSCommon::warnings == 1);
     assert(gInventory.cof == std::set<LLUUID>({1, 2}));
 }
 }
@@ -1049,6 +1145,7 @@ int main()
     held_requests();
     server_teleport();
     user_teleport();
+    maturity_and_local_teleport();
     gate_choices();
     std::cout << "Outfit delivery checks passed\n";
 }

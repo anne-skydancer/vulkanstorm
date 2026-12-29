@@ -97,6 +97,22 @@ def extract(out):
              ('    // Update attachments to match those requested.', '    if(!wear_items.size())'))
     print('}', file=out)
 
+    # Drive the actual request and display timeout together. Omit the progress
+    # panel and camera, but keep the timer resets on both state transitions.
+    sections('llagent.cpp',
+             ('bool LLAgent::hasPendingTeleportRequest()', 'void LLAgent::handleTeleportFinished()'),
+             ('bool LLAgent::hasHeldTeleport()', 'void LLAgent::setTeleportState('))
+    sections('llviewerdisplay.cpp', ('constexpr F32 TELEPORT_EXPIRY =', 'U32 gRecentFrameCount'))
+    print('void display_teleport(S32 attach_count) {', file=out)
+    sections('llviewerdisplay.cpp',
+             ('    F32 teleport_save_time =', '    // Make sure the TP progress panel'),
+             ('    switch (gAgent.getTeleportState())', '            std::string msg;'))
+    print('break; } case LLAgent::TELEPORT_START: {', file=out)
+    sections('llviewerdisplay.cpp',
+             ('            gTeleportDisplayTimer.reset();\n            const std::string& msg',
+              '            FSData::instance().selectNextMOTD();'))
+    print('break; } default: break; } }', file=out)
+
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
