@@ -28,6 +28,7 @@
 #define _LLCORE_HTTP_RETRY_QUEUE_H_
 
 
+#include <algorithm>
 #include <queue>
 
 #include "_httpoprequest.h"
@@ -49,9 +50,10 @@ namespace LLCore
 
 struct HttpOpRetryCompare
 {
-    bool operator()(const HttpOpRequest::ptr_t &lhs, const HttpOpRequest::ptr_t &rhs)
+    bool operator()(const HttpOpRequest::ptr_t &lhs, const HttpOpRequest::ptr_t &rhs) const
         {
-            return lhs->mPolicyRetryAt < rhs->mPolicyRetryAt;
+            // processReadyQueue stops at the first deadline that is not due.
+            return lhs->mPolicyRetryAt > rhs->mPolicyRetryAt;
         }
 };
 
@@ -75,15 +77,18 @@ protected:
     void operator=(const HttpRetryQueue &);     // Not defined
 
 public:
-    const container_type & get_container() const
+    HttpOpRequest::ptr_t remove(HttpHandle handle)
+    {
+        const auto it = std::find_if(c.begin(), c.end(), [handle](const auto& op)
         {
-            return c;
-        }
-
-    container_type & get_container()
-        {
-            return c;
-        }
+            return op->getHandle() == handle;
+        });
+        if (it == c.end()) return {};
+        auto op = *it;
+        c.erase(it);
+        std::make_heap(c.begin(), c.end(), comp);
+        return op;
+    }
 
 }; // end class HttpRetryQueue
 
