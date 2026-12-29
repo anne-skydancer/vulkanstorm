@@ -428,9 +428,9 @@ U32 LLMeshRepository::sLODPending = 0;
 
 U32 LLMeshRepository::sCacheBytesRead = 0;
 std::atomic<U32> LLMeshRepository::sCacheBytesWritten = 0;
-U32 LLMeshRepository::sCacheBytesHeaders = 0;
+std::atomic<U64> LLMeshRepository::sCacheBytesHeaders{0};
 U32 LLMeshRepository::sCacheBytesSkins = 0;
-U32 LLMeshRepository::sCacheBytesDecomps = 0;
+U64 LLMeshRepository::sCacheBytesDecomps = 0;
 U32 LLMeshRepository::sCacheReads = 0;
 std::atomic<U32> LLMeshRepository::sCacheWrites = 0;
 U32 LLMeshRepository::sMaxLockHoldoffs = 0;
@@ -1196,7 +1196,7 @@ void LLMeshRepoThread::run()
                         incomplete.emplace_back(req);
                         ++waiting;
                     }
-                    else if (!hasHeader(req.mId) && headerPending(req.mId))
+                    else if (!hasHeader(req.mId) && (headerPending(req.mId) || requestPhysicsHeader(req.mId)))
                     {
                         // The skin can only be read through the header, which is still on its way (or in its own
                         // back-off): wait for it without using up the retries.
@@ -2562,8 +2562,8 @@ EMeshProcessingResult LLMeshRepoThread::headerReceived(const LLVolumeParams& mes
 
         {
             LLMutexLock lock(mHeaderMutex);
-            mMeshHeader[mesh_id] = header;
-            LLMeshRepository::sCacheBytesHeaders += (U32)header_size;
+            mMeshHeader.tryEmplace(mesh_id, header)->second = header;
+            LLMeshRepository::sCacheBytesHeaders.store(mMeshHeader.size() * sizeof(LLMeshHeader), std::memory_order_relaxed);
         }
 
         // immediately request SkinInfo since we'll need it before we can render any LoD if it is present
@@ -4631,6 +4631,10 @@ void LLMeshRepository::shutdown()
     delete mMeshMutex;
     mMeshMutex = NULL;
 
+    mDecompositionMap.clear();
+    sCacheBytesDecomps = 0;
+    sCacheBytesHeaders = 0;
+
     LL_INFOS(LOG_MESH) << "Shutting down decomposition system." << LL_ENDL;
 
     if (mDecompThread)
@@ -5052,6 +5056,37 @@ void LLMeshRepository::notifyLoadedMeshes()
     // Before the locks below: they may be busy, and the objects told of their meshes may ask for others.
     mThread->notifyLoadedMeshes();
 
+    if (mMetadataTrimFrame != gFrameCount)
+    {
+        mMetadataTrimFrame = gFrameCount;
+        constexpr size_t HEADER_BUDGET = 2 * 1024 * 1024;
+        constexpr U64 DECOMPOSITION_BUDGET = 32 * 1024 * 1024;
+        {
+            LLMutexTrylock mesh_lock(mMeshMutex);
+            LLMutexTrylock header_lock(mThread->mHeaderMutex);
+            if (mesh_lock.isLocked() && header_lock.isLocked())
+            {
+                auto& headers = mThread->mMeshHeader;
+                headers.trim(64, [&] { return headers.size() > HEADER_BUDGET / sizeof(LLMeshHeader); },
+                    [&](const LLUUID& id, const LLMeshHeader&)
+                    {
+                        return mHeaderUsers.contains(id) || mLoadingSkins.contains(id) ||
+                               mLoadingDecompositions.contains(id) || mLoadingPhysicsShapes.contains(id) ||
+                               std::any_of(std::begin(mLoadingMeshes), std::end(mLoadingMeshes),
+                                           [&](const auto& loads) { return loads.contains(id); });
+                    },
+                    [](const LLMeshHeader&) {});
+                sCacheBytesHeaders.store(headers.size() * sizeof(LLMeshHeader), std::memory_order_relaxed);
+            }
+        }
+        mDecompositionMap.trim(64, [] { return sCacheBytesDecomps > DECOMPOSITION_BUDGET; },
+            [&](const LLUUID& id, const DecompositionPtr& decomp)
+            {
+                return mHeaderUsers.contains(id) || decomp.use_count() > 1;
+            },
+            [](const DecompositionPtr& decomp) { sCacheBytesDecomps -= decomp->sizeBytes(); });
+    }
+
     // For major operations, attempt to get the required locks
     // without blocking and punt if they're not available.  The
     // longest run of holdoffs is kept in sMaxLockHoldoffs just
@@ -5285,19 +5320,19 @@ void LLMeshRepository::notifySkinInfoUnavailable(const LLUUID& mesh_id, MeshDema
 
 void LLMeshRepository::notifyDecompositionReceived(LLModel::Decomposition* decomp, bool physics_mesh)
 {
-    LLUUID decomp_id = decomp->mMeshID; // Copy to avoid invalidation in below deletion
-    decomposition_map::iterator iter = mDecompositionMap.find(decomp_id);
-    if (iter == mDecompositionMap.end())
-    { //just insert decomp into map
-        mDecompositionMap[decomp_id] = decomp;
-        sCacheBytesDecomps += decomp->sizeBytes();
+    DecompositionPtr incoming(decomp);
+    const LLUUID decomp_id = incoming->mMeshID;
+    auto it = mDecompositionMap.find(decomp_id);
+    if (it == mDecompositionMap.end())
+    {
+        sCacheBytesDecomps += incoming->sizeBytes();
+        mDecompositionMap.tryEmplace(decomp_id, std::move(incoming));
     }
     else
-    { //merge decomp with existing entry
-        sCacheBytesDecomps -= iter->second->sizeBytes();
-        iter->second->merge(decomp);
-        sCacheBytesDecomps += iter->second->sizeBytes();
-        delete decomp;
+    {
+        sCacheBytesDecomps -= it->second->sizeBytes();
+        it->second->merge(incoming.get());
+        sCacheBytesDecomps += it->second->sizeBytes();
     }
 
     if (physics_mesh)
@@ -5409,6 +5444,26 @@ S32 LLMeshRepository::getActualMeshLOD(const LLVolumeParams& mesh_params, S32 lo
     return mThread->getActualMeshLOD(mesh_params, lod);
 }
 
+void LLMeshRepository::updateHeaderUse(const LLUUID& previous, const LLUUID& next, bool resident)
+{
+    if (previous == next) return;
+    if (previous.notNull())
+    {
+        auto it = mHeaderUsers.find(previous);
+        if (it != mHeaderUsers.end() && --it->second == 0) mHeaderUsers.erase(it);
+    }
+    if (next.notNull())
+    {
+        ++mHeaderUsers[next];
+        // A resident LOD does not normally submit a mesh request. Restore its
+        // metadata if only the header was evicted since this asset was last used.
+        if (resident && mThread && !mThread->hasHeader(next) && !mThread->headerPending(next))
+        {
+            mThread->requestPhysicsHeader(next);
+        }
+    }
+}
+
 const LLMeshSkinInfo* LLMeshRepository::getSkinInfo(const LLUUID& mesh_id, LLVOVolume* requesting_obj)
 {
     LL_PROFILE_ZONE_SCOPED_CATEGORY_AVATAR;
@@ -5451,7 +5506,7 @@ void LLMeshRepository::fetchPhysicsShape(const LLUUID& mesh_id)
 
     if (mesh_id.notNull())
     {
-        LLModel::Decomposition* decomp = NULL;
+        DecompositionPtr decomp;
         decomposition_map::iterator iter = mDecompositionMap.find(mesh_id);
         if (iter != mDecompositionMap.end())
         {
@@ -5473,11 +5528,11 @@ void LLMeshRepository::fetchPhysicsShape(const LLUUID& mesh_id)
     }
 }
 
-LLModel::Decomposition* LLMeshRepository::getDecomposition(const LLUUID& mesh_id)
+LLMeshRepository::DecompositionPtr LLMeshRepository::getDecomposition(const LLUUID& mesh_id)
 {
     LL_PROFILE_ZONE_SCOPED_CATEGORY_NETWORK; //LL_RECORD_BLOCK_TIME(FTM_MESH_FETCH);
 
-    LLModel::Decomposition* ret = NULL;
+    DecompositionPtr ret;
 
     if (mesh_id.notNull())
     {
@@ -5532,7 +5587,7 @@ bool LLMeshRepository::hasPhysicsShape(const LLUUID& mesh_id)
         return true;
     }
 
-    LLModel::Decomposition* decomp = getDecomposition(mesh_id);
+    auto decomp = getDecomposition(mesh_id);
     if (decomp && !decomp->mHull.empty())
     {
         return true;
@@ -5656,7 +5711,8 @@ void LLMeshRepoThread::headerFailed(const LLVolumeParams& mesh_params, bool perm
         LLMeshHeader stub;
         stub.m404 = true;
         LLMutexLock lock(mHeaderMutex);
-        mMeshHeader.try_emplace(mesh_id, stub);
+        mMeshHeader.tryEmplace(mesh_id, stub);
+        LLMeshRepository::sCacheBytesHeaders.store(mMeshHeader.size() * sizeof(LLMeshHeader), std::memory_order_relaxed);
     }
     else if (hasHeader(mesh_id))
     {
@@ -6847,6 +6903,10 @@ void LLPhysicsDecomp::Request::setStatusMessage(const std::string& msg)
 
 void LLMeshRepository::buildPhysicsMesh(LLModel::Decomposition& decomp)
 {
+    const auto it = mDecompositionMap.find(decomp.mMeshID);
+    const bool cached = it != mDecompositionMap.end() && it->second.get() == &decomp;
+    if (cached) sCacheBytesDecomps -= decomp.sizeBytes();
+
     decomp.mMesh.resize(decomp.mHull.size());
 
     for (size_t i = 0; i < decomp.mHull.size(); ++i)
@@ -6886,6 +6946,8 @@ void LLMeshRepository::buildPhysicsMesh(LLModel::Decomposition& decomp)
             get_vertex_buffer_from_mesh(mesh, decomp.mBaseHullMesh);
         }
     }
+
+    if (cached) sCacheBytesDecomps += decomp.sizeBytes();
 }
 
 

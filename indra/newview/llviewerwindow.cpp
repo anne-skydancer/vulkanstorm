@@ -773,7 +773,7 @@ public:
                 addText(xpos, ypos, llformat("%.3f/%.3f MB Mesh Skins/Decompositions Memory", LLMeshRepository::sCacheBytesSkins / (1024.f*1024.f), LLMeshRepository::sCacheBytesDecomps / (1024.f*1024.f)));
                 ypos += y_inc;
 
-                addText(xpos, ypos, llformat("%.3f MB Mesh Headers Memory", LLMeshRepository::sCacheBytesHeaders / (1024.f*1024.f)));
+                addText(xpos, ypos, llformat("%.3f MB Mesh Headers Memory", LLMeshRepository::sCacheBytesHeaders.load(std::memory_order_relaxed) / (1024.f*1024.f)));
 
                 ypos += y_inc;
             }
@@ -4840,7 +4840,7 @@ void renderOnePhysicsShape(LLViewerObject* objectp)
     // Set physics_spec to cache the info about the physics shape of our volume.
     LLPhysicsShapeBuilderUtil::PhysicsShapeSpecification physics_spec;
     LLUUID mesh_id;
-    LLModel::Decomposition* decomp = nullptr;
+    LLMeshRepository::DecompositionPtr decomp;
     bool hasConvexDecomp = false;
 
     // If we are a mesh and the mesh has a hul decomp (is analysed) then set hasDecomp to true
@@ -4934,7 +4934,7 @@ void renderOnePhysicsShape(LLViewerObject* objectp)
             else if (!decomp->mPhysicsShapeMesh.empty())
             {
                 // This model has triangular mesh (non-analysed)
-                renderMeshPhysicsTriangles(color, line_color, volume, decomp);
+                renderMeshPhysicsTriangles(color, line_color, volume, decomp.get());
             }
             else
             {

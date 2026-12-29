@@ -276,6 +276,7 @@ LLVOVolume::~LLVOVolume()
     delete mVolumeImpl;
     mVolumeImpl = NULL;
 
+    gMeshRepo.updateHeaderUse(mMeshHeaderInUse, LLUUID::null, false);
     unregisterOldMeshAndSkin();
 
     if(!mMediaImplList.empty())
@@ -1352,6 +1353,12 @@ bool LLVOVolume::setVolume(const LLVolumeParams &params_in, const S32 detail, bo
 
     if ((LLPrimitive::setVolume(volume_params, lod, (mVolumeImpl && mVolumeImpl->isVolumeUnique()))) || mSculptChanged)
     {
+        const LLUUID& used_header = volume_params.isMeshSculpt() ? volume_params.getSculptID() : LLUUID::null;
+        if (mMeshHeaderInUse != used_header)
+        {
+            gMeshRepo.updateHeaderUse(mMeshHeaderInUse, used_header, getVolume()->isMeshAssetLoaded());
+            mMeshHeaderInUse = used_header;
+        }
         mFaceMappingChanged = true;
 
         if (mVolumeImpl)
