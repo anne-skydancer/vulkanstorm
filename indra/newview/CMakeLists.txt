@@ -243,6 +243,8 @@ set(viewer_SOURCE_FILES
     llappviewerlistener.cpp
     llatmosphereluts.cpp
     llattachmentdelivery.cpp
+    llattachmentpresentation.cpp
+    llattachmenttraffic.cpp
     llattachmentsmgr.cpp
     llaudiosourcevo.cpp
     llautoreplace.cpp
@@ -1130,6 +1132,9 @@ set(viewer_HEADER_FILES
     llatmosphereluts.h
     llatmosphericlight.h
     llattachmentdelivery.h
+    llattachmentpresentation.h
+    llattachmentpresentationstats.h
+    llattachmenttraffic.h
     llattachmentsmgr.h
     llaudiosourcevo.h
     llautoreplace.h

@@ -42,6 +42,9 @@ enum class Unkeyed : U8 { UnknownRegion, Incomplete, CacheMiss, CrcMiss, Count }
 void unkeyed(Unkeyed reason, U32 count = 1);
 
 void start();
+void beginStartup();
+void beginDisplay();
+void endDisplay();
 void tick();
 void finish();
 void arrive(LLVOAvatar& avatar);

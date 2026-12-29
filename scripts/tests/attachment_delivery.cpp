@@ -52,8 +52,24 @@ struct MeshRepo
     bool hasSkinInfo(LLUUID) const { return skin; }
 } gMeshRepo;
 
+struct TestVector
+{
+    double x = 0;
+    double length() const { return x < 0 ? -x : x; }
+    double operator*(TestVector b) const { return x * b.x; }
+    TestVector operator-(TestVector b) const { return {x - b.x}; }
+};
+struct LLViewerCamera
+{
+    static LLViewerCamera* getInstance() { static LLViewerCamera camera; return &camera; }
+    TestVector getOrigin() const { return {}; }
+    TestVector getAtAxis() const { return {1}; }
+};
+
 struct Part
 {
+    TestVector position;
+    TestVector getWorldPosition() const { return position; }
     bool loaded = false, missing = false, mesh = true, terminal = true;
     S32 mNumVertices = 3, mNumIndices = 3;
     LLUUID asset = 333, mMeshID;
@@ -74,6 +90,7 @@ struct Drawable
     Part* part = nullptr;
     Part* operator->() const { return part; }
     bool isNull() const { return !part; }
+    bool notNull() const { return part != nullptr; }
 };
 class LLViewerRegion
 {
@@ -112,6 +129,8 @@ class LLVOAvatar : public LLViewerObject
 public:
     using LLViewerObject::LLViewerObject;
     bool mIsDummy = false, self = false;
+    S32 mLastRezzedStatus = -1;
+    bool isFullyLoaded() const { return mLastRezzedStatus >= 3; }
     std::map<int, Joint*> mAttachmentPoints;
     bool isSelf() const { return self; }
     bool isUIAvatar() const { return false; }
@@ -129,7 +148,103 @@ struct ObjectList
     }
 } gObjectList;
 
+struct TestMessages
+{
+    U32 starts = 0;
+    std::vector<std::pair<U32, bool>> reports;
+    void startAttachmentIntake() { ++starts; }
+    void reportAttachmentIntake(U32 second, bool finish) { reports.emplace_back(second, finish); }
+} messages;
+TestMessages* gMessageSystem = &messages;
+namespace LLAttachmentTraffic
+{
+    U32 starts = 0, hits = 0, incomplete = 0;
+    std::vector<std::pair<U32, bool>> reports;
+    void start() { ++starts; }
+    void report(U32 second, bool finish) { reports.emplace_back(second, finish); }
+    U32 regionAlias(LLViewerRegion* region) { return region ? 7 : 0; }
+    void cached(LLViewerRegion*, U32, const LLUUID* id) { id ? ++hits : ++incomplete; }
+    [[maybe_unused]] void full(LLViewerRegion*, U32, const LLUUID*, bool) {}
+}
+namespace LLAttachmentPresentation
+{
+    U32 starts = 0, stops = 0, arrivals = 0, departures = 0;
+    void start() { ++starts; }
+    void stop() { ++stops; }
+    void arrive(LLVOAvatar&) { ++arrivals; }
+    void forget(LLVOAvatar&) { ++departures; }
+    void append(std::ostream& out, LLVOAvatar&) { out << " draw_fixture=1"; }
+}
+
 #include "delivery.inc"
+
+static void testStartup()
+{
+    using namespace LLAttachmentDelivery;
+    start();
+    tick(); // login screen
+    assert(!session->started && messages.reports.empty());
+    beginStartup();
+    beginStartup();
+    assert(messages.starts == 1 && LLAttachmentTraffic::starts == 1 && LLAttachmentPresentation::starts == 1);
+    beginDisplay();
+    endDisplay();
+    assert(session->displays == 1);
+    const auto at = session->startup;
+    using namespace std::chrono;
+    session->report(at + milliseconds(999), false);
+    assert(messages.reports.empty());
+    session->report(at + seconds(1), false);
+    session->report(at + seconds(1), false);
+    assert(messages.reports.size() == 1 && session->displays == 0);
+
+    LLViewerRegion region;
+    LLVOAvatar av(&region, 800, 81);
+    gObjectList.scene[av.id] = &av;
+    Part body;
+    body.position.x = -20;
+    av.mDrawable.part = &body;
+    LLViewerObject root(&region, 900, 91), child(&region, 901, 92);
+    gObjectList.scene[root.id] = &root;
+    root.parent = &av;
+    root.children.push_back(&child);
+    child.parent = &root;
+    Joint joint{&root};
+    av.mAttachmentPoints[5] = &joint;
+    appearance(av, {{{900, U8{5}}, {902, U8{6}}}, {}});
+    assert(LLAttachmentPresentation::arrivals == 1);
+    session->report(at + seconds(10), false);
+    av.mLastRezzedStatus = 3;
+    loglines.str("");
+    session->observe(av, *lookup(av), nullptr);
+    const auto line = loglines.str();
+    assert(line.find("gap_absent=1") != std::string::npos);
+    assert(line.find("region=7 rez=3 loaded=1 matched=1 parts=2 range_band=3 ahead=0 draw_fixture=1") != std::string::npos);
+    session->observe(av, *lookup(av), nullptr);
+    assert(loglines.str() == line);
+    LLDataPackerBinaryBuffer block;
+    block.id = 900;
+    packed(&region, 91, &block, Step::CacheHit);
+    packed(&region, 92, nullptr, Step::CacheHit);
+    assert(LLAttachmentTraffic::hits == 1 && LLAttachmentTraffic::incomplete == 1);
+    session->report(at + seconds(93), false); // a slow frame crossed 90
+    assert(!session->measuring && LLAttachmentPresentation::stops == 1);
+    beginDisplay();
+    endDisplay();
+    session->report(at + seconds(102), false);
+    assert(!session->displays && messages.reports.size() == 3);
+    session->report(at + seconds(103), false);
+    assert(messages.reports.size() == 4);
+    depart(av);
+    assert(LLAttachmentPresentation::departures == 1);
+    session->startup -= seconds(104);
+    finish();
+    finish();
+    assert(LLAttachmentPresentation::stops == 1 && messages.reports.size() == 5);
+    assert(messages.reports.back().second && messages.reports == LLAttachmentTraffic::reports);
+    gObjectList.scene.clear();
+    loglines.str("");
+}
 
 static void testEarlyBlocks()
 {
@@ -283,6 +398,7 @@ static void testDecodeHistory()
 
 int main()
 {
+    testStartup();
     testEarlyBlocks();
     testDecodeHistory();
     using namespace LLAttachmentDelivery;

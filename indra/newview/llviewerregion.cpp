@@ -28,6 +28,7 @@
 
 #include "llviewerregion.h"
 #include "llattachmentdelivery.h"
+#include "llattachmenttraffic.h"
 
 // linden libraries
 #include "indra_constants.h"
@@ -786,6 +787,7 @@ LLViewerRegion::~LLViewerRegion()
         gObjectList.killObjects(this);
     }
     LLAttachmentDelivery::leaveRegion(this);
+    LLAttachmentTraffic::leave(this);
 
     delete mImpl->mCompositionp;
     delete mParcelOverlay;
@@ -3287,6 +3289,7 @@ bool LLViewerRegion::probeCache(U32 local_id, U32 crc, U32 flags, U8 &cache_miss
             // LL_INFOS() << "CRC miss for " << local_id << LL_ENDL;
 
             addCacheMiss(local_id, CACHE_MISS_TYPE_CRC);
+            LLAttachmentTraffic::miss(this, local_id, LLAttachmentTraffic::Miss::CRC);
             LLAttachmentDelivery::unkeyed(LLAttachmentDelivery::Unkeyed::CrcMiss);
             cache_miss_type = CACHE_MISS_TYPE_CRC;
         }
@@ -3295,6 +3298,7 @@ bool LLViewerRegion::probeCache(U32 local_id, U32 crc, U32 flags, U8 &cache_miss
     {   // Total miss, don't have the object in cache
         // LL_INFOS() << "Cache miss for " << local_id << LL_ENDL;
         addCacheMiss(local_id, CACHE_MISS_TYPE_TOTAL);
+        LLAttachmentTraffic::miss(this, local_id, LLAttachmentTraffic::Miss::Missing);
         LLAttachmentDelivery::unkeyed(LLAttachmentDelivery::Unkeyed::CacheMiss);
         cache_miss_type = CACHE_MISS_TYPE_TOTAL;
     }
@@ -3305,6 +3309,7 @@ bool LLViewerRegion::probeCache(U32 local_id, U32 crc, U32 flags, U8 &cache_miss
 void LLViewerRegion::addCacheMissFull(const U32 local_id)
 {
     addCacheMiss(local_id, CACHE_MISS_TYPE_TOTAL);
+    LLAttachmentTraffic::miss(this, local_id, LLAttachmentTraffic::Miss::Forced);
 }
 
 void LLViewerRegion::requestCacheMisses()
@@ -3317,6 +3322,16 @@ void LLViewerRegion::requestCacheMisses()
     LLMessageSystem* msg = gMessageSystem;
     bool start_new_message = true;
     S32 blocks = 0;
+
+    U32 requested[255];
+    auto send_batch = [&]()
+    {
+        const U32 packets = msg->mPacketsOut;
+        const S32 failures = msg->mSendPacketFailureCount;
+        sendReliableMessage();
+        LLAttachmentTraffic::sent(this, requested, static_cast<U32>(blocks),
+            LLAttachmentTraffic::dispatchResult(msg->mPacketsOut != packets, msg->mSendPacketFailureCount != failures));
+    };
 
     //send requests for all cache-missed objects
     for (CacheMissItem::cache_miss_list_t::iterator iter = mCacheMissList.begin(); iter != mCacheMissList.end(); ++iter)
@@ -3336,11 +3351,12 @@ void LLViewerRegion::requestCacheMisses()
 
         LL_DEBUGS("AnimatedObjects") << "Requesting cache missed object " << (*iter).mID << LL_ENDL;
 
+        requested[blocks] = (*iter).mID;
         blocks++;
 
         if (blocks >= 255)
         {
-            sendReliableMessage();
+            send_batch();
             start_new_message = true;
             blocks = 0;
         }
@@ -3349,7 +3365,7 @@ void LLViewerRegion::requestCacheMisses()
     // finish any pending message
     if (!start_new_message)
     {
-        sendReliableMessage();
+        send_batch();
     }
 
     mCacheDirty = true ;

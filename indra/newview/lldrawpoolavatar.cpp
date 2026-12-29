@@ -25,6 +25,7 @@
  */
 
 #include "llviewerprecompiledheaders.h"
+#include "llattachmentpresentation.h"
 
 #include "lldrawpoolavatar.h"
 #include "llskinningutil.h"
@@ -908,7 +909,8 @@ void LLDrawPoolAvatar::renderAvatars(LLVOAvatar* single_avatar, S32 pass)
                     avatarp->mImpostor.bindTexture(1, specular_channel);
                 }
             }
-            avatarp->renderImpostor(avatarp->getMutedAVColor(), sDiffuseChannel);
+            const U32 vertices = avatarp->renderImpostor(avatarp->getMutedAVColor(), sDiffuseChannel);
+            LLAttachmentPresentation::billboard(avatarp, vertices);
         }
         return;
     }

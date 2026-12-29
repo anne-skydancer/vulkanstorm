@@ -33,6 +33,7 @@
 
 class LLMessageTemplate;
 class LLMsgData;
+struct LLAttachmentDispatch;
 
 class LLTemplateMessageReader : public LLMessageReader
 {
@@ -101,6 +102,7 @@ public:
     bool validateMessage(const U8* buffer, S32 buffer_size,
                          const LLHost& sender, bool trusted = false);
     bool readMessage(const U8* buffer, const LLHost& sender);
+    bool readMessage(const U8* buffer, const LLHost& sender, LLAttachmentDispatch* observation);
 
     bool isTrusted() const;
     bool isBanned(bool trusted_source) const;
@@ -116,7 +118,7 @@ private:
 
     void logRanOffEndOfPacket( const LLHost& host, const S32 where, const S32 wanted );
 
-    bool decodeData(const U8* buffer, const LLHost& sender );
+    bool decodeData(const U8* buffer, const LLHost& sender, LLAttachmentDispatch* observation);
 
     S32 mReceiveSize;
     LLMessageTemplate* mCurrentRMessageTemplate;

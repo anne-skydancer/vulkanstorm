@@ -28,6 +28,10 @@
 
 #include "message.h"
 #include "llmessagepriority.h" // <Vulkanstorm>
+#include "llattachmentintake.h"
+#include <chrono>
+#include <memory>
+#include <new>
 
 // system library includes
 #if !LL_WINDOWS
@@ -88,6 +92,94 @@
 //const char* MESSAGE_LOG_FILENAME = "message.log";
 static const F32Seconds CIRCUIT_DUMP_TIMEOUT(30.f);
 static const S32 TRUST_TIME_WINDOW = 3;
+
+namespace
+{
+// The startup and regular socket pumps both run on the viewer thread.
+// No changes to LLMessageSystem's layout, packet contents or queue ownership.
+thread_local LLMessageSystem* intakeOwner = nullptr;
+thread_local std::unique_ptr<LLAttachmentIntake> intakeStorage;
+
+LLAttachmentIntake* attachmentIntake(LLMessageSystem* owner)
+{
+    return intakeOwner == owner ? intakeStorage.get() : nullptr;
+}
+
+U64 intakeTime()
+{
+    using namespace std::chrono;
+    return static_cast<U64>(duration_cast<microseconds>(steady_clock::now().time_since_epoch()).count());
+}
+
+U32 queueTime(const LLAttachmentIntake& intake)
+{
+    return intake.fine ? static_cast<U32>(intakeTime()) : 0;
+}
+
+U64 intakeCircuit(const LLCircuitData* circuit)
+{
+    // The local endpoint is generated for each circuit. Neither a reused
+    // socket address nor a reused allocation should inherit pending holes.
+    return circuit ? circuit->getLocalEndPointID().getDigest64() : 0;
+}
+}
+
+void LLMessageSystem::startAttachmentIntake()
+{
+    intakeOwner = nullptr;
+    intakeStorage.reset(new (std::nothrow) LLAttachmentIntake());
+    if (!intakeStorage)
+    {
+        LL_WARNS("AttachmentDelivery") << "intake second=0 unavailable=1" << LL_ENDL;
+        return;
+    }
+    intakeStorage->high.seed(mHighPriorityInbound.getNumBufferedPackets());
+    intakeStorage->low.seed(mLowPriorityInbound.getNumBufferedPackets());
+    intakeOwner = this;
+}
+
+void LLMessageSystem::reportAttachmentIntake(U32 second, bool finish)
+{
+    auto* a = attachmentIntake(this);
+    if (!a) return;
+    const U32 now = queueTime(*a);
+    // Flow and loss counters are cumulative. Poll and dwell maxima are for
+    // the reporting interval only and stop at the end of startup.
+    LL_INFOS("AttachmentDelivery") << "intake second=" << second << " finish=" << int(finish)
+        << " kind=socket fine=" << int(a->fine)
+        << " polls=" << a->polls << " over100ms=" << a->slowPolls << " over1s=" << a->stalledPolls
+        << " max_poll_us=" << a->maxPollUs << " max_wait_us=" << a->maxQueueUs
+        << " high=" << a->high.depth << " low=" << a->low.depth
+        << " high_peak=" << a->high.peak << " low_peak=" << a->low.peak
+        << " high_age_us=" << (a->fine ? a->high.age(now) : 0)
+        << " low_age_us=" << (a->fine ? a->low.age(now) : 0)
+        << " preexisting=" << a->preexisting << " queue_mismatch=" << a->queueMismatch
+        << " short=" << a->unclassified << " gaps=" << a->gaps << " fills=" << a->fills
+        << " open=" << (a->gaps - a->fills - a->untracked) << " untracked=" << a->untracked
+        << " outside=" << a->outside << " irregular=" << a->irregular << LL_ENDL;
+    constexpr const char* names[] = {"full", "compressed", "cached", "terse", "kill", "other"};
+    static_assert(sizeof(names) / sizeof(*names) == LLAttachmentIntake::Kinds);
+    for (U32 i = 0; i < LLAttachmentIntake::Kinds; ++i)
+    {
+        const auto& f = a->flow[i];
+        if (!finish && !f.direct && !f.drained && !f.dispatch) continue;
+        LL_INFOS("AttachmentDelivery") << "intake second=" << second << " finish=" << int(finish)
+            << " kind=" << names[i] << " direct=" << f.direct << " drained=" << f.drained
+            << " reliable=" << f.reliable << " early_ack=" << f.earlyAck
+            << " queued=" << f.queued << " overwritten=" << f.overwritten << " popped=" << f.popped
+            << " dispatch=" << f.dispatch << " duplicate=" << f.duplicate << " rejected=" << f.rejected
+            << " validated=" << f.validated << " decoded=" << f.decoded << " handled=" << f.handled
+            << " blocks=" << f.blocks << " handled_blocks=" << f.handledBlocks
+            << " exceptions=" << f.exceptions << " no_handler=" << f.noHandler << LL_ENDL;
+    }
+    a->maxPollUs = a->maxQueueUs = 0;
+    if (second >= 90) a->fine = false;
+    if (finish)
+    {
+        intakeOwner = nullptr;
+        intakeStorage.reset();
+    }
+}
 
 // *NOTE: This needs to be moved into a seperate file so that it never gets
 // included in the viewer.  30 Sep 2002 mark
@@ -335,6 +427,11 @@ void LLMessageSystem::loadTemplateFile(const std::string& filename, bool failure
 
 LLMessageSystem::~LLMessageSystem()
 {
+    if (intakeOwner == this)
+    {
+        intakeOwner = nullptr;
+        intakeStorage.reset();
+    }
     mMessageTemplates.clear(); // don't delete templates.
     for_each(mMessageNumbers.begin(), mMessageNumbers.end(), DeletePairedPointer());
     mMessageNumbers.clear();
@@ -528,11 +625,16 @@ bool LLMessageSystem::checkMessages(LockMessageChecker&, S64 frame_count )
 
         U8* buffer = mTrueReceiveBuffer;
 
+        auto* intake = attachmentIntake(this);
+        const bool direct = intake && !getNumBufferedPackets();
         mTrueReceiveSize = receivePacketOrDrop((char *)mTrueReceiveBuffer, recv_packet_id_checked);
         // If you want to dump all received packets into SecondLife.log, uncomment this
         //dumpPacketToLog();
 
         receive_size = mTrueReceiveSize;
+        const auto kind = intake ? LLAttachmentIntake::classify(buffer, receive_size)
+                                 : LLAttachmentIntake::Other;
+        if (intake && receive_size > 0) ++intake->flow[kind].dispatch;
 
         if (receive_size < (S32) LL_MINIMUM_VALID_PACKET_SIZE)
         {
@@ -540,6 +642,7 @@ bool LLMessageSystem::checkMessages(LockMessageChecker&, S64 frame_count )
             // Ones that are non-zero but below the minimum packet size are worrisome.
             if (receive_size > 0)
             {
+                if (intake) ++intake->flow[kind].rejected;
                 LL_WARNS("Messaging") << "Invalid (too short) packet discarded " << receive_size << LL_ENDL;
                 callExceptionFunc(MX_PACKET_TOO_SHORT);
             }
@@ -563,6 +666,7 @@ bool LLMessageSystem::checkMessages(LockMessageChecker&, S64 frame_count )
                 {
                     // mal-formed packet. ignore it and continue with
                     // the next one
+                    if (intake) ++intake->flow[kind].rejected;
                     LL_WARNS("Messaging") << "Malformed packet received. Packet size "
                         << receive_size << " with invalid no. of acks " << num_acks
                         << LL_ENDL;
@@ -580,6 +684,10 @@ bool LLMessageSystem::checkMessages(LockMessageChecker&, S64 frame_count )
 
             const bool resetPacketId = true;
             LLCircuitData* cdp = findCircuit(host, resetPacketId);
+            // Buffered packets were accounted for at drain time. Use this
+            // existing lookup for direct arrivals without warming the circuit cache.
+            if (direct && attachmentIntake(this) == intake)
+                intake->sequence(intakeCircuit(cdp), mCurrentRecvPacketID, (buffer[0] & LL_RESENT_FLAG) != 0);
 
             // At this point, cdp is now a pointer to the circuit that
             // this message came in on if it's valid, and NULL if the
@@ -605,6 +713,8 @@ bool LLMessageSystem::checkMessages(LockMessageChecker&, S64 frame_count )
                 }
             }
 
+            // A piggybacked ACK can run a completion callback.
+            if (intake) intake = attachmentIntake(this);
             if (buffer[0] & LL_RELIABLE_FLAG)
             {
                 recv_reliable = true;
@@ -614,6 +724,7 @@ bool LLMessageSystem::checkMessages(LockMessageChecker&, S64 frame_count )
                 recv_resent = true;
                 if (cdp && cdp->isDuplicateResend(mCurrentRecvPacketID))
                 {
+                    if (intake) ++intake->flow[kind].duplicate;
                     // We need to ACK here to suppress
                     // further resends of packets we've
                     // already seen.
@@ -692,18 +803,29 @@ bool LLMessageSystem::checkMessages(LockMessageChecker&, S64 frame_count )
                 valid_packet = false;
             }
 
+            if (intake) intake = attachmentIntake(this);
             if ( valid_packet )
             {
+                if (intake) ++intake->flow[kind].validated;
                 logValidMsg(cdp, host, recv_reliable, recv_resent, num_acks>0, recv_packet_id_checked );
 
                 // <FS:ND> Handle invalid packets by throwing an exception and a graceful continue
 
                 // valid_packet = mTemplateMessageReader->readMessage(buffer, host);
 
-                try { valid_packet = mTemplateMessageReader->readMessage(buffer, host); }
-                catch( nd::exceptions::xran &ex ) { LL_WARNS() << ex.what() << LL_ENDL; }
+                LLAttachmentDispatch observation;
+                bool threw = false;
+                try { valid_packet = mTemplateMessageReader->readMessage(buffer, host, intake ? &observation : nullptr); }
+                catch( nd::exceptions::xran &ex ) { threw = true; LL_WARNS() << ex.what() << LL_ENDL; }
+                // A handler may have disconnected the viewer while running.
+                if (intake && attachmentIntake(this) == intake)
+                    intake->flow[kind].complete(observation, threw);
 
                 // </FS:ND>
+            }
+            else if (intake)
+            {
+                ++intake->flow[kind].rejected;
             }
 
             // It's possible that the circuit went away, because ANY message can disable the circuit
@@ -914,6 +1036,7 @@ void LLMessageSystem::setDropPercentage(F32 percent_to_drop)
 S32 LLMessageSystem::receivePacketOrDrop(char* datap, bool& packet_id_already_checked)
 {
     packet_id_already_checked = false;
+    auto* intake = attachmentIntake(this);
 
     if (getNumBufferedPackets() > 0)
     {
@@ -944,6 +1067,13 @@ S32 LLMessageSystem::receivePacketOrDrop(char* datap, bool& packet_id_already_ch
         // </Vulkanstorm>
 
         S32 packet_size = pkt.getSize();
+        if (intake)
+        {
+            // A successful high pop increments the streak. Either low pop resets it.
+            auto& queue = mHighPopsSinceLow ? intake->high : intake->low;
+            intake->pop(queue, queueTime(*intake),
+                        LLAttachmentIntake::classify(reinterpret_cast<const U8*>(pkt.getData()), packet_size));
+        }
         mLastSender      = pkt.getHost();
         mLastReceivingIF = pkt.getReceivingInterface();
         packet_id_already_checked = pkt.getPacketIDChecked();
@@ -959,6 +1089,7 @@ S32 LLMessageSystem::receivePacketOrDrop(char* datap, bool& packet_id_already_ch
     // this packet.
     bool drop = computeDrop();
     S32 packet_size = 0;
+    if (intake && intake->fine) intake->poll(intakeTime());
     if (LLProxy::isSOCKSProxyEnabled())
     {
         char buffer[NET_BUFFER_SIZE + SOCKS_HEADER_SIZE];   /* Flawfinder ignore */
@@ -971,6 +1102,12 @@ S32 LLMessageSystem::receivePacketOrDrop(char* datap, bool& packet_id_already_ch
         {
             if (drop)
             {
+                if (intake)
+                {
+                    const auto k = intake->receive(reinterpret_cast<const U8*>(buffer + SOCKS_HEADER_SIZE),
+                                                   packet_size - SOCKS_HEADER_SIZE, false, 0);
+                    ++intake->flow[k].rejected;
+                }
                 packet_size = 0;
             }
             else
@@ -986,6 +1123,11 @@ S32 LLMessageSystem::receivePacketOrDrop(char* datap, bool& packet_id_already_ch
         }
         else
         {
+            if (intake && packet_size > 0)
+            {
+                intake->receive(nullptr, 0, false, 0);
+                ++intake->flow[LLAttachmentIntake::Other].rejected;
+            }
             packet_size = 0;
         }
     }
@@ -997,6 +1139,11 @@ S32 LLMessageSystem::receivePacketOrDrop(char* datap, bool& packet_id_already_ch
             mActualBytesIn += packet_size;
             if (drop)
             {
+                if (intake)
+                {
+                    const auto k = intake->receive(reinterpret_cast<const U8*>(datap), packet_size, false, 0);
+                    ++intake->flow[k].rejected;
+                }
                 packet_size = 0;
             }
             else
@@ -1006,6 +1153,8 @@ S32 LLMessageSystem::receivePacketOrDrop(char* datap, bool& packet_id_already_ch
             }
         }
     }
+    if (intake && packet_size > 0)
+        intake->packet(reinterpret_cast<const U8*>(datap), packet_size, false);
     return packet_size;
 }
 
@@ -1014,6 +1163,8 @@ S32 LLMessageSystem::bufferInboundPacket()
     LLHost invalid_host;
     LLPacketBuffer pkt(invalid_host, nullptr, 0);
     S32 packet_size = 0;
+    auto* intake = attachmentIntake(this);
+    if (intake && intake->fine) intake->poll(intakeTime());
 
     if (LLProxy::isSOCKSProxyEnabled())
     {
@@ -1034,6 +1185,11 @@ S32 LLMessageSystem::bufferInboundPacket()
             }
             else
             {
+                if (intake)
+                {
+                    intake->receive(nullptr, 0, true, 0);
+                    ++intake->flow[LLAttachmentIntake::Other].rejected;
+                }
                 packet_size = 0;
             }
         }
@@ -1052,6 +1208,8 @@ S32 LLMessageSystem::bufferInboundPacket()
     {
         const char* data = pkt.getData();
         LLCircuitData* cdp = mCircuitInfo.findCircuit(pkt.getHost());
+        const auto kind = intake ? intake->receive(reinterpret_cast<const U8*>(data), packet_size, true, intakeCircuit(cdp))
+                                 : LLAttachmentIntake::Other;
         U32 packet_id;
         memcpy(&packet_id, &data[1], sizeof(packet_id));
         TPACKETID recv_packet_id = ntohl(packet_id);
@@ -1079,12 +1237,14 @@ S32 LLMessageSystem::bufferInboundPacket()
             }
         }
 
+        if (intake) intake = attachmentIntake(this);
         if (cdp)
         {
             // ACK inbound reliable packet ASAP
             if ((data[0] & LL_RELIABLE_FLAG))
             {
                 cdp->collectRAck(recv_packet_id);
+                if (intake) ++intake->flow[kind].earlyAck;
             }
 
             // Check packet sequencing here, in true socket-arrival order, before
@@ -1104,11 +1264,18 @@ S32 LLMessageSystem::bufferInboundPacket()
         if (cdp && isHighPriorityMessage(pkt))
         {
             mHighPriorityInbound.pushPacket(pkt);
+            if (intake) intake->push(intake->high, queueTime(*intake), kind, mHighPriorityInbound.getNumBufferedPackets());
         }
         else
         {
             mLowPriorityInbound.pushPacket(pkt);
+            if (intake) intake->push(intake->low, queueTime(*intake), kind, mLowPriorityInbound.getNumBufferedPackets());
         }
+    }
+    else if (intake && packet_size > 0)
+    {
+        const auto kind = intake->receive(reinterpret_cast<const U8*>(pkt.getData()), packet_size, true, 0);
+        ++intake->flow[kind].rejected;
     }
 
     return packet_size;

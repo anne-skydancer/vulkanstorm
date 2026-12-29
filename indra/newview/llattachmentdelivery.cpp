@@ -2,19 +2,24 @@
 #include "llviewerprecompiledheaders.h"
 
 #include "llattachmentdelivery.h"
+#include "llattachmentpresentation.h"
+#include "llattachmenttraffic.h"
 #include "lldatapacker.h"
 #include "lldrawable.h"
 #include "llframetimer.h"
 #include "llmeshrepository.h"
 #include "llthread.h"
+#include "llviewercamera.h"
 #include "llviewerjointattachment.h"
 #include "llviewerobjectlist.h"
 #include "llvoavatar.h"
 #include "llvovolume.h"
+#include "message.h"
 
 #include <algorithm>
 #include <array>
 #include <chrono>
+#include <cmath>
 #include <cstring>
 #include <string_view>
 #include <list>
@@ -198,7 +203,7 @@ struct Root
 struct Wearer
 {
     const LLVOAvatar* instance = nullptr; // compare only, resolve live objects through gObjectList
-    U32 alias = 0, revision = 0;
+    U32 alias = 0, revision = 0, lastSample = 0;
     U64 announced = 0;
     F64 entered = 0, next = 0;
     Outfit outfit;
@@ -216,6 +221,37 @@ struct Transition
 
 struct Session
 {
+    // LLFrameTimer is advanced by the viewer, so measure stalls with a
+    // monotonic clock that also advances during display and socket waits.
+    using Clock = std::chrono::steady_clock;
+    Clock::time_point startup{}, previousTick{}, displayStart{};
+    bool started = false, measuring = false;
+    U32 second = 0, frames = 0, displays = 0;
+    U64 maxTickUs = 0, maxDisplayUs = 0, displayUs = 0;
+
+    void report(Clock::time_point now, bool finish)
+    {
+        if (!started) return;
+        using namespace std::chrono;
+        const auto elapsed = static_cast<U32>(duration_cast<seconds>(now - startup).count());
+        if (!finish && elapsed < second + (measuring ? 1u : 10u)) return;
+        second = elapsed;
+        if (gMessageSystem) gMessageSystem->reportAttachmentIntake(second, finish);
+        LLAttachmentTraffic::report(second, finish);
+        LL_INFOS("AttachmentDelivery") << "window second=" << second
+            << " elapsed_ms=" << duration_cast<milliseconds>(now - startup).count()
+            << " finish=" << static_cast<U32>(finish) << " ticks=" << frames
+            << " max_tick_us=" << maxTickUs << " displays=" << displays
+            << " display_us=" << displayUs << " max_display_us=" << maxDisplayUs << LL_ENDL;
+        frames = displays = 0;
+        maxTickUs = maxDisplayUs = displayUs = 0;
+        if (measuring && (finish || second >= 90))
+        {
+            LLAttachmentPresentation::stop();
+            measuring = false;
+        }
+    }
+
     History history;
     std::list<Object> objects;
     std::unordered_map<LLUUID, std::list<Object>::iterator> byID;
@@ -313,7 +349,8 @@ struct Session
         return Stage::Placeholder;
     }
 
-    Stage inspect(LLVOAvatar& av, const LLUUID& id, U8 point, const Object* seen)
+    Stage inspect(LLVOAvatar& av, const LLUUID& id, U8 point, const Object* seen,
+                  U32& matched, U32& parts)
     {
         if (!point) return Stage::Provisional;
         LLViewerObject* obj = gObjectList.findObject(id);
@@ -338,10 +375,13 @@ struct Session
 
         // Standard SL linksets expose the linked prims as children of the root.
         // No child count is assumed. A primitive-only linkset is legitimate.
+        ++matched;
         Stage result = Stage::NoMesh;
         auto visit = [&](LLViewerObject* item)
         {
-            if (!item || item->isDead() || !item->isMesh()) return;
+            if (!item || item->isDead()) return;
+            ++parts;
+            if (!item->isMesh()) return;
             const auto status = part(*item);
             if (result == Stage::NoMesh || status < result) result = status;
         };
@@ -356,7 +396,12 @@ struct Session
         Counts counts{};
         Gaps gaps;
         bool haveGaps = false;
-        const bool audit = reason && std::string_view(reason) != "appearance";
+        // Spread the extra samples over the existing budgeted walker. Never
+        // synchronously scan a whole crowd just because a boundary passed.
+        const U32 sample = std::min(second, 90u) / 10u;
+        const bool due = started && sample > person.lastSample;
+        const bool audit = due || (reason && std::string_view(reason) != "appearance");
+        U32 matched = 0, parts = 0;
         U32 ordinary = 0, compressed = 0, cached = 0, otherParent = 0;
         counts[static_cast<size_t>(Stage::Provisional)] = static_cast<U32>(person.outfit.unnamed.size());
         for (const auto& [id, point] : person.outfit.tasks)
@@ -369,7 +414,7 @@ struct Session
             compressed += (routes & 2u) != 0;
             cached += (routes & 4u) != 0;
             if (routes && seen->parent && seen->parent != av.getLocalID()) ++otherParent;
-            const Stage stage = inspect(av, id, point, seen);
+            const Stage stage = inspect(av, id, point, seen, matched, parts);
             ++counts[static_cast<size_t>(stage)];
             if (audit && (stage == Stage::Unobserved || stage == Stage::Received || stage == Stage::Filtered))
             {
@@ -385,7 +430,8 @@ struct Session
             }
         }
         person.next = now + 2.0;
-        if (!reason && counts == person.counts) return;
+        if (!reason && !due && counts == person.counts) return;
+        person.lastSample = sample;
         person.counts = counts;
         std::ostringstream line;
         line << "wearer=" << person.alias << " revision=" << person.revision
@@ -396,6 +442,29 @@ struct Session
         for (size_t i = 0; i < counts.size(); ++i)
             if (counts[i]) line << ' ' << names[i] << '=' << counts[i];
         if (haveGaps) gaps.print(line);
+        if (started)
+        {
+            // Read the most recent viewer decision without re-running the
+            // shape iterator, texture callbacks or mesh promotion logic.
+            line << " second=" << second << " region=" << LLAttachmentTraffic::regionAlias(av.getRegion())
+                 << " rez=" << av.mLastRezzedStatus << " loaded=" << static_cast<U32>(av.isFullyLoaded())
+                 << " matched=" << matched << " parts=" << parts;
+            const auto* camera = LLViewerCamera::getInstance();
+            if (camera && av.mDrawable.notNull() && !av.isDead())
+            {
+                const auto relative = av.mDrawable->getWorldPosition() - camera->getOrigin();
+                const auto distance = relative.length();
+                if (std::isfinite(distance))
+                {
+                    // Coarse distance buckets (0-5, 5-10, 10-20, 20-40, 40-80, 80+ m).
+                    const int band = (distance >= 5) + (distance >= 10) + (distance >= 20)
+                                   + (distance >= 40) + (distance >= 80);
+                    line << " range_band=" << band << " ahead="
+                         << static_cast<U32>((relative * camera->getAtAxis()) >= 0);
+                }
+            }
+            LLAttachmentPresentation::append(line, av);
+        }
         LL_INFOS("AttachmentDelivery") << line.str() << LL_ENDL;
     }
 };
@@ -433,16 +502,43 @@ void packed(LLViewerRegion* region, U32 local, const LLDataPackerBinaryBuffer* d
     LLUUID id;
     if (!dp || !dp->getBuffer() || dp->getBufferSize() < static_cast<S32>(sizeof(id.mData) + sizeof(U32) + sizeof(U8)))
     {
+        if (step == Step::CacheHit) LLAttachmentTraffic::cached(region, local, nullptr);
         unkeyed(Unkeyed::Incomplete);
         return;
     }
     std::memcpy(id.mData, dp->getBuffer(), sizeof(id.mData));
+    if (step == Step::CacheHit) LLAttachmentTraffic::cached(region, local, &id);
     note(region, local, id, step);
 }
 
 void start()
 {
     session = std::make_unique<Session>();
+}
+
+void beginStartup()
+{
+    if (!session || session->started || !gMessageSystem) return;
+    session->started = session->measuring = true;
+    session->startup = session->previousTick = Session::Clock::now();
+    gMessageSystem->startAttachmentIntake();
+    LLAttachmentTraffic::start();
+    LLAttachmentPresentation::start();
+}
+
+void beginDisplay()
+{
+    if (session && session->measuring) session->displayStart = Session::Clock::now();
+}
+
+void endDisplay()
+{
+    if (!session || !session->measuring) return;
+    const auto elapsed = Session::Clock::now() - session->displayStart;
+    const U64 us = std::chrono::duration_cast<std::chrono::microseconds>(elapsed).count();
+    session->maxDisplayUs = std::max(session->maxDisplayUs, us);
+    session->displayUs += us;
+    ++session->displays;
 }
 
 void arrive(LLVOAvatar& avatar)
@@ -460,6 +556,7 @@ void arrive(LLVOAvatar& avatar)
     person.entered = LLFrameTimer::getElapsedSeconds();
     person.alias = ++session->entered;
     person.instance = &avatar;
+    if (session->started) LLAttachmentPresentation::arrive(avatar);
     session->observe(avatar, person, "arrival");
 }
 
@@ -488,6 +585,7 @@ void depart(LLVOAvatar& avatar)
 {
     if (!on_main_thread() || !session || !lookup(avatar)) return;
     checkpoint(avatar, "departure");
+    if (session->started) LLAttachmentPresentation::forget(avatar);
     session->people.erase(avatar.getID());
     ++session->departed;
 }
@@ -566,7 +664,17 @@ void request(LLViewerObject& object, const LLUUID& asset, S32 lod)
 
 void tick()
 {
-    if (!session || session->people.empty()) return;
+    if (!session) return;
+    if (session->started)
+    {
+        const auto at = Session::Clock::now();
+        const U64 us = std::chrono::duration_cast<std::chrono::microseconds>(at - session->previousTick).count();
+        session->previousTick = at;
+        session->maxTickUs = std::max(session->maxTickUs, us);
+        ++session->frames;
+        session->report(at, false);
+    }
+    if (session->people.empty()) return;
     LL_PROFILE_ZONE_SCOPED;
     // A round-robin check covers late children, mesh and skin updates even
     // after decloud. Never walk the full crowd on a normal application tick.
@@ -596,6 +704,7 @@ void finish()
         if (obj && !obj->isDead() && obj == person.instance)
             session->observe(*obj->asAvatar(), person, "end");
     }
+    session->report(Session::Clock::now(), true);
     // Export only short-lived aliases. A bounded tail plus aggregate checkpoints
     // keeps the log independent of the number of packets and rendered frames.
     const U64 end = session->transitions;

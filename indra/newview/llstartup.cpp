@@ -164,6 +164,7 @@
 #include "v3math.h"
 
 #include "llagent.h"
+#include "llattachmentdelivery.h"
 #include "llagentbenefits.h"
 #include "llagentcamera.h"
 #include "llagentpicksinfo.h"
@@ -2642,6 +2643,7 @@ bool idle_startup()
     // to Simulator the Viewer is ready to enter the world.
     if (STATE_AGENT_SEND == LLStartUp::getStartupState())
     {
+        LLAttachmentDelivery::beginStartup();
         LL_DEBUGS("AppInit") << "Connecting to region..." << LL_ENDL;
         set_startup_status(0.60f, LLTrans::getString("LoginConnectingToRegion"), gAgent.mMOTD);
         do_startup_frame();

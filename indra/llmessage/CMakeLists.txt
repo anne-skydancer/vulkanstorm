@@ -92,6 +92,7 @@ set(llmessage_HEADER_FILES
 
     fscorehttputil.h
     llassetstorage.h
+    llattachmentintake.h
     llavatarname.h
     llavatarnamecache.h
     llbuffer.h

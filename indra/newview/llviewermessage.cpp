@@ -149,6 +149,7 @@
 #include "fslslbridge.h"
 #include "fsmoneytracker.h"
 #include "llattachmentsmgr.h"
+#include "llattachmenttraffic.h"
 #include "lleconomy.h"
 #include "llfloaterbump.h"
 #include "llfloaterreg.h"
@@ -4464,6 +4465,8 @@ void send_agent_update(bool force_send, bool send_reliable)
         }
     }
 
+    const U32 packets = msg->mPacketsOut;
+    const S32 failures = msg->mSendPacketFailureCount;
     if (send_reliable)
     {
         gAgent.sendReliableMessage();
@@ -4472,6 +4475,11 @@ void send_agent_update(bool force_send, bool send_reliable)
     {
         gAgent.sendMessage();
     }
+
+    // All three branches above put last_draw_disatance_step into AgentUpdate.Far.
+    LLAttachmentTraffic::camera(gAgent.getRegion(), last_draw_disatance_step,
+        (last_camera_pos_agent - camera_pos_agent).magVec(),
+        LLAttachmentTraffic::dispatchResult(msg->mPacketsOut != packets, msg->mSendPacketFailureCount != failures));
 
     // remember last update data
     last_send_time = now;
@@ -4697,6 +4705,7 @@ void process_kill_object(LLMessageSystem *mesgsys, void **user_data)
         U32 local_id;
         mesgsys->getU32Fast(_PREHASH_ObjectData, _PREHASH_ID, local_id, i);
 
+        LLAttachmentTraffic::kill(regionp, local_id);
         gObjectList.getUUIDFromLocal(id, local_id, ip, port);
         if (id == LLUUID::null)
         {

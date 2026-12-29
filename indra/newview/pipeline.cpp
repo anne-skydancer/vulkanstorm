@@ -25,6 +25,7 @@
  */
 
 #include "llviewerprecompiledheaders.h"
+#include "llattachmentpresentation.h"
 
 #include "pipeline.h"
 #include "lllocalshadows.h" // <Vulkanstorm/> setTileOrigin for the sun cascades
@@ -13702,6 +13703,8 @@ void LLPipeline::generateImpostor(LLVOAvatar* avatar, bool preview_avatar, bool 
 
     sShadowRender = true;
     sImpostorRender = true;
+    LLAttachmentPresentation::ViewScope image_view(
+        !preview_avatar && !for_profile && !specific_attachment && !gSnapshot && !gCubeSnapshot, avatar);
 
     LLViewerCamera* viewer_camera = LLViewerCamera::getInstance();
 
@@ -14017,6 +14020,7 @@ void LLPipeline::generateImpostor(LLVOAvatar* avatar, bool preview_avatar, bool 
     {
         avatar->mImpostor.flush();
         avatar->setImpostorDim(tdim);
+        LLAttachmentPresentation::imageReady(avatar);
     }
 
     sUseOcclusion = occlusion;

@@ -25,6 +25,7 @@
  */
 
 #include "llviewerprecompiledheaders.h"
+#include "llattachmentpresentation.h"
 
 #include "lldrawpoolalpha.h"
 #include "llstochasticlayerrank.h" // <Vulkanstorm/>
@@ -1305,6 +1306,8 @@ void LLDrawPoolAlpha::renderAlpha(U32 mask, bool depth_only, bool rigged, EAlpha
 
                     params.mVertexBuffer->setBuffer();
                     params.mVertexBuffer->drawRange(LLRender::TRIANGLES, params.mStart, params.mEnd, params.mCount, params.mOffset);
+                    if (!depth_only && !alpha_only_pass)
+                        LLAttachmentPresentation::rigged(params.mAvatar.get(), params.mCount);
                     stop_glerror();
 
                     if (reset_minimum_alpha)

@@ -28,6 +28,7 @@
 
 #include "llviewerobjectlist.h"
 #include "llattachmentdelivery.h"
+#include "llattachmenttraffic.h"
 
 #include "message.h"
 #include "llfasttimer.h"
@@ -520,6 +521,7 @@ void LLViewerObjectList::processObjectUpdate(LLMessageSystem *mesgsys,
     if (!regionp)
     {
         LLAttachmentDelivery::unkeyed(LLAttachmentDelivery::Unkeyed::UnknownRegion, num_objects);
+        LLAttachmentTraffic::unknown(num_objects);
         LL_WARNS() << "Object update from unknown region! " << region_handle << LL_ENDL;
         return;
     }
@@ -554,6 +556,7 @@ void LLViewerObjectList::processObjectUpdate(LLMessageSystem *mesgsys,
                 const bool got_local = compressed_dp.unpackU32(local_id, "LocalID");
                 const bool got_pcode = compressed_dp.unpackU8(pcode, "PCode");
                 decoded = got_id && got_local && got_pcode;
+                LLAttachmentTraffic::full(regionp, decoded ? local_id : 0u, decoded ? &fullid : nullptr, true);
                 if (decoded)
                 {
                     LLAttachmentDelivery::note(regionp, local_id, fullid, LLAttachmentDelivery::Step::Compressed);
@@ -622,6 +625,7 @@ void LLViewerObjectList::processObjectUpdate(LLMessageSystem *mesgsys,
             mesgsys->getU32Fast(_PREHASH_ObjectData, _PREHASH_ID, local_id, i);
             decoded = true;
             LLAttachmentDelivery::note(regionp, local_id, fullid, LLAttachmentDelivery::Step::Full);
+            LLAttachmentTraffic::full(regionp, local_id, &fullid, false);
             LL_DEBUGS("ObjectUpdate") << "Full Update, obj " << local_id << ", global ID " << fullid << " from " << mesgsys->getSender() << LL_ENDL;
         }
         objectp = findObject(fullid);
@@ -818,6 +822,7 @@ void LLViewerObjectList::processCachedObjectUpdate(LLMessageSystem *mesgsys,
     if (!regionp)
     {
         LLAttachmentDelivery::unkeyed(LLAttachmentDelivery::Unkeyed::UnknownRegion, num_objects);
+        LLAttachmentTraffic::unknown(num_objects);
         LL_WARNS() << "Object update from unknown region! " << region_handle << LL_ENDL;
         return;
     }

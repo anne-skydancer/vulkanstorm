@@ -34,6 +34,11 @@ struct LLUUID
     bool operator==(const LLUUID&) const = default;
 };
 struct LLDataPackerBinaryBuffer;
+namespace LLAttachmentTraffic
+{
+enum class Miss { Missing, CRC, Forced };
+void miss(LLViewerRegion* region, U32 local, Miss) { assert(region && local); }
+}
 namespace LLAttachmentDelivery
 {
 enum class Step { CacheRemoved, CacheHit, ActiveCache, ValidCache, CacheOrder, Duplicate };

@@ -26,6 +26,7 @@
 
 #include "linden_common.h"
 #include "lltemplatemessagereader.h"
+#include "llattachmentintake.h"
 
 #include "llfasttimer.h"
 #include "llmessagebuilder.h"
@@ -533,7 +534,8 @@ void LLTemplateMessageReader::logRanOffEndOfPacket( const LLHost& host, const S3
 static LLTrace::BlockTimerStatHandle FTM_PROCESS_MESSAGES("Process Messages");
 
 // decode a given message
-bool LLTemplateMessageReader::decodeData(const U8* buffer, const LLHost& sender )
+bool LLTemplateMessageReader::decodeData(const U8* buffer, const LLHost& sender,
+                                         LLAttachmentDispatch* observation)
 {
     LL_RECORD_BLOCK_TIME(FTM_PROCESS_MESSAGES);
 
@@ -731,9 +733,20 @@ bool LLTemplateMessageReader::decodeData(const U8* buffer, const LLHost& sender 
             decode_timer.reset();
         }
 
+        if (observation)
+        {
+            observation->decoded = true;
+            const auto number = mCurrentRMessageTemplate->mMessageNumber;
+            if (number >= 12 && number <= 16)
+                observation->blocks = static_cast<U32>(getNumberOfBlocks(_PREHASH_ObjectData));
+        }
         if( !mCurrentRMessageTemplate->callHandlerFunc(gMessageSystem) )
         {
             LL_WARNS() << "Message from " << sender << " with no handler function received: " << mCurrentRMessageTemplate->mName << LL_ENDL;
+        }
+        else if (observation)
+        {
+            observation->handled = true;
         }
 
         if(LLMessageReader::getTimeDecodes() || gMessageSystem->getTimingCallback())
@@ -811,7 +824,13 @@ bool LLTemplateMessageReader::validateMessage(const U8* buffer,
 bool LLTemplateMessageReader::readMessage(const U8* buffer,
                                           const LLHost& sender)
 {
-    return decodeData(buffer, sender);
+    return decodeData(buffer, sender, nullptr);
+}
+
+bool LLTemplateMessageReader::readMessage(const U8* buffer, const LLHost& sender,
+                                          LLAttachmentDispatch* observation)
+{
+    return decodeData(buffer, sender, observation);
 }
 
 //virtual

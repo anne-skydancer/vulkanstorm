@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Run the actual viewer tracker with a deterministic clock and fake scene."""
+"""Exercise the viewer tracker and its bounded startup observers offline."""
 import os
 from pathlib import Path
 import shutil
@@ -36,13 +36,14 @@ def main():
                 'LL_DEBUGS("ObjectUpdate") << "Full Update, obj "')
         extract('admit.inc', 'if (update_cache && !regionp->updateCacheEntry(', '// This looks like it will break')
         cc = os.environ.get('CXX') or shutil.which('cl.exe') or 'c++'
-        exe = work / 'attachment_delivery.exe'
-        if Path(cc).stem.lower() in ('cl', 'clang-cl'):
-            flags = ['/nologo', '/std:c++20', '/O2', '/EHsc', '/W4', '/WX', '/I' + name, '/Fe:' + str(exe)]
-        else:
-            flags = ['-std=c++20', '-O2', '-Wall', '-Wextra', '-Werror', '-I', name, '-o', exe]
-        subprocess.run([cc, *flags, HERE / 'attachment_delivery.cpp'], check=True, cwd=work, env=env)
-        subprocess.run([exe], check=True, cwd=work, env=env, timeout=30)
+        for stem in ('attachment_delivery', 'attachment_intake', 'attachment_traffic', 'attachment_presentation'):
+            exe = work / (stem + '.exe')
+            if Path(cc).stem.lower() in ('cl', 'clang-cl'):
+                flags = ['/nologo', '/std:c++20', '/O2', '/EHsc', '/W4', '/WX', '/I' + name, '/Fe:' + str(exe)]
+            else:
+                flags = ['-std=c++20', '-O2', '-Wall', '-Wextra', '-Werror', '-I', name, '-o', exe]
+            subprocess.run([cc, *flags, HERE / (stem + '.cpp')], check=True, cwd=work, env=env)
+            subprocess.run([exe], check=True, cwd=work, env=env, timeout=30)
 
 
 if __name__ == '__main__':

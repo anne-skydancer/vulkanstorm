@@ -25,6 +25,7 @@
  */
 
 #include "llviewerprecompiledheaders.h"
+#include "llattachmentpresentation.h"
 
 #include "lldrawpool.h"
 #include "llrender.h"
@@ -771,11 +772,13 @@ void LLRenderPass::pushBatch(LLDrawInfo& params, bool texture, bool batch_textur
     if (params.mVertexBuffer == nullptr)
     {
         LL_WARNS() << "LLRenderPass::pushBatch: params.mVertexBuffer is nullptr. drawRange skipped." << LL_ENDL;
+        LLAttachmentPresentation::skipped(params.mAvatar.get(), LLAttachmentPresentation::Skip::Buffer);
         return;
     }
     // </FS:Beq>
     params.mVertexBuffer->setBuffer();
     params.mVertexBuffer->drawRange(LLRender::TRIANGLES, params.mStart, params.mEnd, params.mCount, params.mOffset);
+    if (texture) LLAttachmentPresentation::rigged(params.mAvatar.get(), params.mCount);
     if (tex_setup)
     {
         gGL.matrixMode(LLRender::MM_TEXTURE0);
@@ -850,6 +853,7 @@ bool LLRenderPass::uploadMatrixPalette(LLVOAvatar* avatar, const LLMeshSkinInfo*
     if (count == 0)
     {
         //skin info not loaded yet, don't render
+        LLAttachmentPresentation::skipped(avatar, LLAttachmentPresentation::Skip::Palette);
         return false;
     }
 
@@ -881,6 +885,7 @@ bool LLRenderPass::uploadMatrixPalette(LLVOAvatar* avatar, const LLMeshSkinInfo*
     U32 count = static_cast<U32>(mpc.mMatrixPalette.size());
     // skipLastSkin -> skin info not loaded yet, don't render
     skipLastSkin = !bool(count);
+    if (skipLastSkin) LLAttachmentPresentation::skipped(avatar, LLAttachmentPresentation::Skip::Palette);
     lastAvatar = avatar;
     lastMeshId = skinInfo->mHash;
 
@@ -915,6 +920,7 @@ bool LLRenderPass::uploadMatrixPalette(LLVOAvatar* avatar, const LLMeshSkinInfo*
     U32 count = static_cast<U32>(mpc.mMatrixPalette.size());
     // skipLastSkin -> skin info not loaded yet, don't render
     skipLastSkin = !bool(count);
+    if (skipLastSkin) LLAttachmentPresentation::skipped(avatar, LLAttachmentPresentation::Skip::Palette);
     lastAvatar = avatar;
     lastMeshId = skinInfo->mHash;
     lastAvatarShader = LLGLSLShader::sCurBoundShaderPtr;
@@ -1008,6 +1014,7 @@ void LLRenderPass::pushGLTFBatch(LLDrawInfo& params)
 
     params.mVertexBuffer->setBuffer();
     params.mVertexBuffer->drawRange(LLRender::TRIANGLES, params.mStart, params.mEnd, params.mCount, params.mOffset);
+    LLAttachmentPresentation::rigged(params.mAvatar.get(), params.mCount);
 
     teardown_texture_matrix(params);
 }

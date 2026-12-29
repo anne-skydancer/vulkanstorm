@@ -474,6 +474,9 @@ public:
     // returns total number of buffered packets after the drain
     S32     drainUdpSocket();
 
+    void startAttachmentIntake();
+    void reportAttachmentIntake(U32 second, bool finish);
+
     // Inbound Packet-loss simulation controls
     void dropPackets(U32 num_to_drop);
     void setDropPercentage(F32 percent_to_drop);

@@ -25,6 +25,7 @@
  */
 
 #include "llviewerprecompiledheaders.h"
+#include "llattachmentpresentation.h"
 
 #include "llviewerdisplay.h"
 
@@ -1175,6 +1176,7 @@ void display(bool rebuild, F32 zoom_factor, int subfield, bool for_snapshot)
             }
 
             gGL.setColorMask(true, true);
+            LLAttachmentPresentation::ViewScope main_view(!gSnapshot && !gCubeSnapshot);
             gPipeline.renderGeomDeferred(*LLViewerCamera::getInstance(), true);
         }
 
@@ -1197,6 +1199,7 @@ void display(bool rebuild, F32 zoom_factor, int subfield, bool for_snapshot)
 
         if (LLPipeline::sRenderDeferred)
         {
+            LLAttachmentPresentation::ViewScope main_view(!gSnapshot && !gCubeSnapshot);
             gPipeline.renderDeferredLighting();
         }
 

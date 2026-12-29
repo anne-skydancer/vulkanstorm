@@ -26,6 +26,7 @@
  */
 
 #include "llviewerprecompiledheaders.h"
+#include "llattachmentpresentation.h"
 
 #include "lldrawpoolmaterials.h"
 #include "llviewershadermgr.h"
@@ -252,6 +253,7 @@ void LLDrawPoolMaterials::renderDeferred(S32 pass)
 
         params.mVertexBuffer->setBuffer();
         params.mVertexBuffer->drawRange(LLRender::TRIANGLES, params.mStart, params.mEnd, params.mCount, params.mOffset);
+        LLAttachmentPresentation::rigged(params.mAvatar.get(), params.mCount);
 
         if (tex_setup)
         {
