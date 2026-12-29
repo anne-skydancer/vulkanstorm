@@ -33,6 +33,7 @@
 
 #include "llagent.h" //  Get state values from here
 #include "llattachmentsmgr.h"
+#include "llselfattachmenttrace.h"
 #include "llagentcamera.h"
 #include "llagentwearables.h"
 #include "llhudeffecttrail.h"
@@ -1680,6 +1681,8 @@ const LLViewerJointAttachment *LLVOAvatarSelf::attachObject(LLViewerObject *view
     const LLViewerJointAttachment *attachment = LLVOAvatar::attachObject(viewer_object);
     if (!attachment)
     {
+        LLSelfAttachmentTrace::record(LLSelfAttachmentTrace::Event::BindFailed,
+                                      viewer_object->getAttachmentItemID(), viewer_object->getID());
         return 0;
     }
 
@@ -1691,6 +1694,7 @@ const LLViewerJointAttachment *LLVOAvatarSelf::attachObject(LLViewerObject *view
     if (attachment->isObjectAttached(viewer_object))
     {
         const LLUUID& attachment_id = viewer_object->getAttachmentItemID();
+        LLSelfAttachmentTrace::record(LLSelfAttachmentTrace::Event::Register, attachment_id, viewer_object->getID());
         LLAppearanceMgr::instance().registerAttachment(attachment_id);
 
         // <FS:TT> ReplaceWornItemsOnly
@@ -1777,6 +1781,7 @@ bool LLVOAvatarSelf::detachObject(LLViewerObject *viewer_object)
 
     if ( LLVOAvatar::detachObject(viewer_object) )
     {
+        LLSelfAttachmentTrace::record(LLSelfAttachmentTrace::Event::Detach, attachment_id, viewer_object->getID());
         // the simulator should automatically handle permission revocation
 
         stopMotionFromSource(attachment_id);

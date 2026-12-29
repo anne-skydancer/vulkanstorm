@@ -4,12 +4,15 @@
 #include "../../indra/newview/lloutfitcheck.h"
 #include <algorithm>
 #include <cassert>
+#include <chrono>
 #include <compare>
+#include <cstdint>
 #include <deque>
 #include <iostream>
 #include <map>
 #include <memory>
 #include <set>
+#include <sstream>
 #include <string>
 #include <type_traits>
 #include <vector>
@@ -28,6 +31,8 @@ struct LLUUID
     LLUUID(int id = 0) : n(id) {}
     auto operator<=>(const LLUUID&) const = default;
     bool isNull() const { return !n; }
+    std::uint64_t getDigest64() const { return static_cast<std::uint64_t>(n); }
+    void set(const char* value, bool emit) { assert(!emit); n = std::stoi(value); }
     void generate() { n = 100; }
     std::string asString() const { return std::to_string(n); }
 };
@@ -50,7 +55,8 @@ template<class T> struct LLSingleton
 #define LL_DEBUGS(...) if (false) std::cerr
 #define LL_DEBUGS_ONCE LL_DEBUGS
 #define LL_WARNS LL_DEBUGS
-#define LL_INFOS LL_DEBUGS
+std::ostringstream info_log;
+#define LL_INFOS(...) info_log
 #define LL_ENDL '\n'
 #define llassert(expr) ((void)0)
 #define llmin std::min
@@ -152,6 +158,14 @@ struct LLAppearanceMgr
     void registerAttachment(const LLUUID&);
     void unregisterAttachment(const LLUUID&);
 };
+enum { NVT_STRING, NVT_OTHER };
+struct NameValue
+{
+    int type = NVT_STRING;
+    const char* text = nullptr;
+    int getTypeEnum() const { return type; }
+    const char* getString() const { assert(type == NVT_STRING); return text; }
+};
 class LLViewerObject
 {
 public:
@@ -160,6 +174,12 @@ public:
     double mLastUpdateTime;
     LLUUID getAttachmentItemID() const { return id; }
     bool isTempAttachment() const { return false; }
+    const void* parent = nullptr;
+    LLUUID root{};
+    NameValue* nv = nullptr;
+    const void* getParent() const { return parent; }
+    LLUUID getID() const { return root; }
+    NameValue* getNVPair(const char*) const { return nv; }
 };
 struct LLViewerJointAttachment { std::vector<LLViewerObject*> mAttachedObjects; };
 struct Avatar
@@ -174,7 +194,12 @@ struct Avatar
     }
     bool isWearingAttachment(LLUUID id) { return getWornAttachment(id) != nullptr; }
 } avatar;
-auto* gAgentAvatarp = &avatar;
+struct AvatarPtr
+{
+    Avatar* get() const { return &avatar; }
+    Avatar* operator->() const { return get(); }
+    bool isNull() const { return false; }
+} gAgentAvatarp;
 bool isAgentAvatarValid() { return true; }
 struct LLAgent
 {
@@ -351,6 +376,105 @@ void crossing(int count, int stale, bool shared, bool replacement_first)
     if (replacement_first) assert(gInventory.links.empty());
     s.finishLinks();
     assert(gInventory.cof == original && s.mgr.isOutfitReadyForTeleport());
+}
+
+void self_registration_trace()
+{
+    using namespace LLSelfAttachmentTrace;
+    Scene s(2, 0);
+    auto& worn = s.joints.at(1).mAttachedObjects;
+    worn.clear();
+    assert(s.mgr.addAttachmentRequest(1, 0, true));
+    assert(s.mgr.addAttachmentRequest(2, 0, true));
+    s.idle(0);
+    s.arrive(1);
+    s.arrive(2); // Already worn before dispatch. Preserve and expose the existing stale send.
+    s.idle(0.25);
+    assert(s.mgr.isReallyWorn(2) && s.mgr.mAttachmentRequests.contains(2));
+    s.idle(31);
+    s.idle(33);
+    assert(wire.adds == uuid_vec_t({1, 2}) && s.mgr.isReallyWorn(2));
+    const auto text = info_log.str();
+    const auto queued = text.find(":queue:2:0:128");
+    const auto arrived = text.find(":arrive:2:0:1");
+    const auto sent = text.find(":send:2:0:128");
+    const auto expired = text.find(":expire:2:0:1");
+    assert(queued < arrived && arrived < sent && sent < expired && expired != std::string::npos);
+
+    // Two roots sharing a point and both missing the initial item ID.
+    // Later metadata must not change the joint, timers or worn state.
+    session() = {};
+    info_log.str("");
+    NameValue value{NVT_STRING, "1234567"};
+    LLViewerObject root{0, 2, 0., nullptr, 888881, &value};
+    metadata(root, Event::Pair);
+    assert(!session().pending()); // Not a root of this avatar.
+    root.parent = &avatar;
+    record(Event::Joint, {}, root.root, 7);
+    record(Event::Joint, {}, 888881 + 256, 7); // alias hash collision
+    metadata(root, Event::Full);
+    for (int i = 0; i < 1000; ++i) metadata(root, Event::Full);
+    metadata(root, Event::StaleFull);
+    value.text = "1234568";
+    metadata(root, Event::Compressed);
+    metadata(root, Event::StaleCompressed);
+    metadata(root, Event::Pair);
+    value.type = NVT_OTHER;
+    metadata(root, Event::RemovePair);
+    s.idle(35);
+    auto rows = info_log.str();
+    assert(rows.find(":joint:0:1:7") != std::string::npos && rows.find(":joint:0:2:7") != std::string::npos);
+    assert(rows.find(":full:0:1:1") != std::string::npos && rows.find(":full:") == rows.rfind(":full:"));
+    assert(rows.find(":stale_full:0:1:1") != std::string::npos && rows.find(":compressed:0:1:2") != std::string::npos);
+    assert(rows.find(":stale_compressed:0:1:2") != std::string::npos && rows.find(":pair:0:1:2") != std::string::npos);
+    assert(rows.find(":remove_pair:0:1:0") != std::string::npos && rows.find("overflow=1") == std::string::npos);
+    assert(rows.find("1234567") == std::string::npos && rows.find("888881") == std::string::npos && root.id.isNull());
+
+    for (bool events : {false, true})
+    {
+        session() = {};
+        info_log.str("");
+        for (int i = 1; i <= 2000; ++i) record(Event::Queue, events ? 1 : i);
+        assert(session().stopped() && !session().pending());
+        rows = info_log.str();
+        assert(rows.find("overflow=1") != std::string::npos && rows.find("overflow=1") == rows.rfind("overflow=1"));
+        assert(std::count(rows.begin(), rows.end(), '\n') <= Session::LIMIT / Session::BATCH + 1);
+        record(Event::Pair, 1, 1);
+        assert(info_log.str() == rows);
+    }
+    session() = {};
+    info_log.str("");
+}
+
+void measure_self_trace()
+{
+    using namespace LLSelfAttachmentTrace;
+    using Clock = std::chrono::steady_clock;
+    std::vector<double> record_ns, format_us;
+    std::size_t bytes = 0;
+    for (int run = 0; run < 101; ++run)
+    {
+        Session trace;
+        double add = 0., format = 0.;
+        for (unsigned batch = 0; batch < Session::LIMIT / Session::BATCH; ++batch)
+        {
+            const auto start = Clock::now();
+            for (unsigned i = 0; i < Session::BATCH; ++i)
+                trace.add(batch, Event::Register, i + 1, i + 100, 0, {});
+            const auto recorded = Clock::now();
+            std::ostringstream line;
+            trace.write(line);
+            bytes += line.str().size();
+            add += std::chrono::duration<double, std::nano>(recorded - start).count();
+            format += std::chrono::duration<double, std::micro>(Clock::now() - recorded).count();
+        }
+        record_ns.push_back(add / Session::LIMIT);
+        format_us.push_back(format * Session::BATCH / Session::LIMIT);
+    }
+    std::sort(record_ns.begin(), record_ns.end());
+    std::sort(format_us.begin(), format_us.end());
+    std::cout << "Mock IDs, 101 runs, median ns/event " << record_ns[50]
+              << ", us/24 formatted " << format_us[50] << ", bytes/run " << bytes / 101 << '\n';
 }
 
 void login_missing()
@@ -620,6 +744,8 @@ void gate_choices()
 
 int main()
 {
+    self_registration_trace();
+    measure_self_trace();
     for (bool shared : {true, false})
         for (bool replacement_first : {true, false})
         {

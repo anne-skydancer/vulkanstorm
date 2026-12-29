@@ -28,6 +28,7 @@
 
 #include "llvoavatar.h"
 #include "llattachmentdelivery.h"
+#include "llselfattachmenttrace.h"
 #include "llavatarpresentation.h"
 #include "llshadowmotion.h"
 
@@ -8714,6 +8715,9 @@ void LLVOAvatar::addChild(LLViewerObject *childp)
     if (isSelf())
     {
         const LLUUID& item_id = childp->getAttachmentItemID();
+        using LLSelfAttachmentTrace::Event;
+        LLSelfAttachmentTrace::record(childp->mDrawable ? Event::Child : Event::Deferred,
+                                      item_id, childp->getID(), ATTACHMENT_ID_FROM_STATE(childp->getAttachmentState()));
         LLViewerInventoryItem *item = gInventory.getItem(item_id);
         LL_DEBUGS("Avatar") << "ATT attachment child added " << (item ? item->getName() : "UNKNOWN") << " id " << item_id << LL_ENDL;
 
@@ -8740,6 +8744,11 @@ void LLVOAvatar::addChild(LLViewerObject *childp)
 
 void LLVOAvatar::removeChild(LLViewerObject *childp)
 {
+    if (isSelf() && childp)
+    {
+        LLSelfAttachmentTrace::record(LLSelfAttachmentTrace::Event::Retire,
+                                      childp->getAttachmentItemID(), childp->getID());
+    }
     LLViewerObject::removeChild(childp);
     if (!detachObject(childp))
     {

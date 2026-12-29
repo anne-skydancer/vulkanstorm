@@ -31,6 +31,7 @@
 // [SL:KB] - Patch: Appearance-PhantomAttach | Checked: Catznip-5.0
 #include "llagent.h"
 #include "llattachmentsmgr.h"
+#include "llselfattachmenttrace.h"
 // [/SL:KB]
 #include "llviewercontrol.h"
 #include "lldrawable.h"
@@ -184,12 +185,23 @@ bool LLViewerJointAttachment::addObject(LLViewerObject* object)
     }
 
     object->extractAttachmentItemID();
+    const bool own_root = gAgentAvatarp.notNull() && object->getParent() == gAgentAvatarp.get();
+    if (own_root)
+    {
+        LLSelfAttachmentTrace::record(LLSelfAttachmentTrace::Event::Joint, object->getAttachmentItemID(),
+                                      object->getID(), ATTACHMENT_ID_FROM_STATE(object->getAttachmentState()));
+    }
 
     // Two instances of the same inventory item attached --
     // Request detach, and kill the object in the meantime.
 // [SL:KB] - Patch: Appearance-PhantomAttach | Checked: Catznip-5.0
     if (LLViewerObject* pAttachObj = getAttachedObject(object->getAttachmentItemID()))
     {
+        if (own_root)
+        {
+            LLSelfAttachmentTrace::record(LLSelfAttachmentTrace::Event::Replace,
+                                          pAttachObj->getAttachmentItemID(), pAttachObj->getID());
+        }
         LL_INFOS() << "(same object re-attached)" << LL_ENDL;
         pAttachObj->markDead();
         // Only an object the current region announced after the last teleport has a local ID the region

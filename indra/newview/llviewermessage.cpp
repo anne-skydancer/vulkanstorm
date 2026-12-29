@@ -149,6 +149,7 @@
 #include "fslslbridge.h"
 #include "fsmoneytracker.h"
 #include "llattachmentsmgr.h"
+#include "llselfattachmenttrace.h"
 #include "llattachmentdelivery.h"
 #include "llattachmenttraffic.h"
 #include "lleconomy.h"
@@ -5711,6 +5712,8 @@ void process_name_value(LLMessageSystem *mesgsys, void **user_data)
             mesgsys->getStringFast(_PREHASH_NameValueData, _PREHASH_NVPair, temp_str, i);
             LL_INFOS("Messaging") << "Added to object Name Value: " << temp_str << LL_ENDL;
             object->addNVPair(temp_str);
+            if (temp_str.starts_with("AttachItemID"))
+                LLSelfAttachmentTrace::metadata(*object, LLSelfAttachmentTrace::Event::Pair);
         }
     }
     else
@@ -5737,6 +5740,8 @@ void process_remove_name_value(LLMessageSystem *mesgsys, void **user_data)
             mesgsys->getStringFast(_PREHASH_NameValueData, _PREHASH_NVPair, temp_str, i);
             LL_INFOS("Messaging") << "Removed from object Name Value: " << temp_str << LL_ENDL;
             object->removeNVPair(temp_str);
+            if (temp_str.starts_with("AttachItemID"))
+                LLSelfAttachmentTrace::metadata(*object, LLSelfAttachmentTrace::Event::RemovePair);
         }
     }
     else

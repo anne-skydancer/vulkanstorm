@@ -12,6 +12,12 @@ VIEWER = REPO / 'indra' / 'newview'
 
 
 def extract(out):
+    trace = VIEWER / 'llselfattachmenttrace.h'
+    print(f'#line 1 "{trace.as_posix()}"', file=out)
+    for line in trace.read_text(encoding='utf-8-sig').splitlines():
+        if not line.startswith('#include "'):
+            print(line, file=out)
+
     header = VIEWER / 'llattachmentsmgr.h'
     print(f'#line 1 "{header.as_posix()}"', file=out)
     for line in header.read_text(encoding='utf-8-sig').splitlines():
@@ -38,6 +44,8 @@ def extract(out):
              ('bool LLAttachmentsMgr::detachAttachmentByItem(', None))
     sections('llappearancemgr.cpp',
              ('void LLAppearanceMgr::registerAttachment(', 'bool LLAppearanceMgr::getIsInCOF('))
+    sections('llviewerobject.cpp',
+             ('void LLSelfAttachmentTrace::metadata(', 'void LLViewerObject::setNameValueList('))
 
 
 def main():

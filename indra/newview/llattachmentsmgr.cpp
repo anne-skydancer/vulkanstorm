@@ -26,6 +26,8 @@
 
 #include "llviewerprecompiledheaders.h"
 #include "llattachmentsmgr.h"
+#include "llselfattachmenttrace.h"
+#include <sstream>
 
 #include "llvoavatarself.h"
 #include "llagent.h"
@@ -58,6 +60,35 @@
 const F32 COF_LINK_BATCH_TIME = 5.0F;
 const F32 MAX_ATTACHMENT_REQUEST_LIFETIME = 30.0F;
 const F32 MIN_RETRY_REQUEST_TIME = 5.0F;
+
+namespace LLSelfAttachmentTrace
+{
+static Session& session()
+{
+    static Session trace;
+    return trace;
+}
+
+static void flush()
+{
+    auto& trace = session();
+    if (trace.pending() && trace.due(LLTimer::getTotalSeconds()))
+    {
+        std::ostringstream line;
+        trace.write(line);
+        LL_INFOS("SelfAttachment") << line.str() << LL_ENDL;
+    }
+}
+
+void record(Event kind, const LLUUID& item, const LLUUID& root, unsigned value, const LLUUID& metadata)
+{
+    auto& trace = session();
+    if (trace.stopped()) return;
+    const double now = LLTimer::getTotalSeconds();
+    trace.add(now, kind, item, root, value, metadata);
+    if (trace.due(now)) flush();
+}
+}
 
 class LLRegisterAttachmentCallback : public LLRequestServerAppearanceUpdateOnDestroy
 {
@@ -97,6 +128,7 @@ bool LLAttachmentsMgr::addAttachmentRequest(const LLUUID& item_id,
 
     if (mAttachmentRequests.wasRequestedRecently(item_id))
     {
+        LLSelfAttachmentTrace::record(LLSelfAttachmentTrace::Event::Recent, item_id);
         LL_DEBUGS("Avatar") << "ATT not adding attachment to mPendingAttachments, recent request is already pending: "
                             << (item ? item->getName() : "UNKNOWN") << " id " << item_id << LL_ENDL;
         return true;
@@ -138,11 +170,14 @@ bool LLAttachmentsMgr::addAttachmentRequest(const LLUUID& item_id,
         {
             queued = attachment;
             mAttachmentRequests.addTime(item_id);
+            LLSelfAttachmentTrace::record(LLSelfAttachmentTrace::Event::Coalesce, item_id);
             return true;
         }
     }
 
     mPendingAttachments.push_back(attachment);
+    LLSelfAttachmentTrace::record(LLSelfAttachmentTrace::Event::Queue, item_id, {},
+                                  attachment.mAttachmentPt | (attachment.mAdd ? ATTACHMENT_ADD : 0));
 
     mAttachmentRequests.addTime(item_id);
     return true;
@@ -181,6 +216,7 @@ void LLAttachmentsMgr::onIdle(void *)
 
 void LLAttachmentsMgr::onIdle()
 {
+    LLSelfAttachmentTrace::flush();
     // Make sure we got a region before trying anything else
     if( !gAgent.getRegion() )
     {
@@ -333,6 +369,7 @@ void LLAttachmentsMgr::requestAttachments(attachments_vec_t& attachment_requests
         }
         else
         {
+            LLSelfAttachmentTrace::record(LLSelfAttachmentTrace::Event::NoItem, attachment.mItemID);
             LL_WARNS("Avatar") << "ATT Attempted to add non-existent item ID:" << attachment.mItemID << LL_ENDL;
         }
 
@@ -340,6 +377,11 @@ void LLAttachmentsMgr::requestAttachments(attachments_vec_t& attachment_requests
         {
             // End of message chunk
             msg->sendReliable( gAgent.getRegion()->getHost() );
+            if (item)
+            {
+                LLSelfAttachmentTrace::record(LLSelfAttachmentTrace::Event::Send, attachment.mItemID, {},
+                                              attachment.mAttachmentPt | (attachment.mAdd ? ATTACHMENT_ADD : 0));
+            }
         }
         attachment_requests.pop_front();
     }
@@ -521,6 +563,8 @@ void LLAttachmentsMgr::expireOldAttachmentRequests()
                 continue;
             }
             LLInventoryItem *item = gInventory.getItem(curr_it->first);
+            LLSelfAttachmentTrace::record(LLSelfAttachmentTrace::Event::Expire, curr_it->first, {},
+                                          isReallyWorn(curr_it->first));
             LL_WARNS("Avatar") << "ATT expiring request for attachment "
                                 << (item ? item->getName() : "UNKNOWN") << " item_id " << curr_it->first
                                 << " after " << MAX_ATTACHMENT_REQUEST_LIFETIME << " seconds" << LL_ENDL;
@@ -565,6 +609,7 @@ void LLAttachmentsMgr::onAttachmentArrived(const LLUUID& inv_item_id)
 {
     LLTimer timer;
     bool expected = mAttachmentRequests.getTime(inv_item_id, timer);
+    LLSelfAttachmentTrace::record(LLSelfAttachmentTrace::Event::Arrive, inv_item_id, {}, expected);
     if (!expected && LLStartUp::getStartupState() > STATE_WEARABLES_WAIT)
     {
         LLInventoryItem *item = gInventory.getItem(inv_item_id);
@@ -611,6 +656,7 @@ void LLAttachmentsMgr::onAttachmentArrived(const LLUUID& inv_item_id)
 
 void LLAttachmentsMgr::removeFromOutfit(const LLUUID& item_id)
 {
+    LLSelfAttachmentTrace::record(LLSelfAttachmentTrace::Event::Withdraw, item_id);
     // An unsent request can be cancelled outright. Sent objects and sent link
     // creations complete independently and may arrive in either order.
     std::erase_if(mPendingAttachments,
@@ -788,6 +834,7 @@ void LLAttachmentsMgr::refreshAttachments()
             attachment.mAttachmentPt = static_cast<U8>(kvpAttachPt.first);
             attachment.mAdd = true;
             mPendingAttachments.push_back(attachment);
+            LLSelfAttachmentTrace::record(LLSelfAttachmentTrace::Event::Refresh, idItem, {}, attachment.mAttachmentPt);
             mAttachmentRequests.addTime(idItem);
         }
     }

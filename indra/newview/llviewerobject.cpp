@@ -28,6 +28,7 @@
 
 #include "llviewerobject.h"
 #include "llattachmentdelivery.h"
+#include "llselfattachmenttrace.h"
 #include "llshadowdirtyfeed.h" // <Vulkanstorm/> the projector shadow pool's classifier
 #include "llscripteditorws.h"
 
@@ -773,6 +774,19 @@ U32 LLViewerObject::unpackParentID(LLDataPackerBinaryBuffer* dp, U32& parent_id)
 
 // Replaces all name value pairs with data from \n delimited list
 // Does not update server
+// Look at the received name-value separately from the joint's frozen item
+// identity. Never call extractAttachmentItemID here, as it mutates that ID.
+void LLSelfAttachmentTrace::metadata(const LLViewerObject& object, Event kind)
+{
+    if (gAgentAvatarp.isNull() || object.getParent() != gAgentAvatarp.get()) return;
+    LLUUID received;
+    if (auto* pair = object.getNVPair("AttachItemID"); pair && pair->getTypeEnum() == NVT_STRING)
+    {
+        if (const char* value = pair->getString()) received.set(value, false);
+    }
+    record(kind, object.getAttachmentItemID(), object.getID(), 0, received);
+}
+
 void LLViewerObject::setNameValueList(const std::string& name_value_list)
 {
     // Clear out the old
@@ -1376,6 +1390,7 @@ U32 LLViewerObject::processUpdateMessage(LLMessageSystem *mesgsys,
     bool old_special_hover_cursor = specialHoverCursor();
 
     LLViewerObject *cur_parentp = (LLViewerObject *)getParent();
+    bool received_names = false;
 
     if (cur_parentp)
     {
@@ -1519,6 +1534,7 @@ U32 LLViewerObject::processUpdateMessage(LLMessageSystem *mesgsys,
                     std::string name_value_list;
                     mesgsys->getStringFast(_PREHASH_ObjectData, _PREHASH_NameValue, name_value_list, block_num);
                     setNameValueList(name_value_list);
+                    received_names = true;
                 }
 
                 // Clear out any existing generic data
@@ -2009,6 +2025,7 @@ U32 LLViewerObject::processUpdateMessage(LLMessageSystem *mesgsys,
                     dp->unpackString(name_value_list, "NV");
 
                     setNameValueList(name_value_list);
+                    received_names = true;
                 }
 
                 mTotalCRC = crc;
@@ -2368,6 +2385,18 @@ U32 LLViewerObject::processUpdateMessage(LLMessageSystem *mesgsys,
     }
 
     new_rot.normQuat();
+
+    // The initial extraction is recorded by addChild. A later update can
+    // replace NameValues before the packet-order rejection below.
+    if (received_names && cur_parentp && cur_parentp == gAgentAvatarp.get())
+    {
+        using LLSelfAttachmentTrace::Event;
+        const bool compressed = update_type == OUT_FULL_COMPRESSED;
+        const auto kind = !mesgsys ? Event::Cached :
+            stale_update ? (compressed ? Event::StaleCompressed : Event::StaleFull) :
+                           (compressed ? Event::Compressed : Event::Full);
+        LLSelfAttachmentTrace::metadata(*this, kind);
+    }
 
     if (sPingInterpolate && mesgsys != NULL)
     {
