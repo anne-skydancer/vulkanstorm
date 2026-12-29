@@ -85,7 +85,7 @@ def extract(work):
         header, 'class MeshLoadData\n', '\n};'
     ) + '};\n', encoding='utf-8')
     (work / 'intake.inc').write_text(license_text + section(
-        source, 'void LLMeshRepoThread::notifyLoadedMeshes()', 'S32 LLMeshRepoThread::getActualMeshLOD('
+        source, 'struct MeshSkinBatch\n', 'S32 LLMeshRepoThread::getActualMeshLOD('
     ) + section(
         source, 'S32 LLMeshRepository::getActualMeshLOD(LLMeshHeader&', '// Handle failed or successful requests'
     ) + section(
@@ -125,6 +125,26 @@ def extract(work):
         '    delete mThread;', '    for (U32 i = 0; i < mUploads.size();'
     ), encoding='utf-8')
     volume = (VIEWER / 'llvovolume.cpp').read_text(encoding='utf-8-sig')
+    # Reuse the same transport and subscriber fixtures with the actual volume
+    # callbacks and pipeline queue instead of counting mock method entries.
+    fixture = (HERE / 'mesh_delivery.cpp').read_text(encoding='utf-8-sig')
+    (work / 'before_volume.inc').write_text(fixture[:fixture.index('struct LLVOVolume\n')], encoding='utf-8')
+    (work / 'volume_members.inc').write_text(section(
+        fixture, 'struct LLVOVolume\n', '    LLMeshSkinInfo* skin ='
+    ) + section(
+        fixture, '    std::function<void()> changed;', '    bool isAnimatedObject()'
+    ) + section(fixture, '    bool isSkinInfoUnavaliable()', '    LLMeshSkinInfo* getSkinInfo()'), encoding='utf-8')
+    (work / 'after_volume.inc').write_text(section(
+        fixture, '    void notifySkinInfoUnavailable()', '} gMeshRepo;'
+    ) + '    bool hasSkinInfo(LLUUID) const { return true; }\n' + section(
+        fixture, '} gMeshRepo;', 'static void sharedDestinations('
+    ), encoding='utf-8')
+    (work / 'notify.inc').write_text(volume[:volume.index('*/') + 2] + '\n' + section(
+        volume, 'void LLVOVolume::notifyMeshLoaded()', '// a given-up skin'
+    ), encoding='utf-8')
+    (work / 'rebuild.inc').write_text(render[:render.index('*/') + 2] + '\n' + section(
+        render, 'void LLPipeline::markRebuild(LLDrawable *drawablep,', 'void LLPipeline::stateSort('
+    ), encoding='utf-8')
     (work / 'score.inc').write_text(license_text + section(
         source, 'F32 calculate_score(LLVOVolume* object)', 'static bool wants_mesh('
     ), encoding='utf-8')
@@ -172,17 +192,17 @@ def main():
                          if (path / 'boost/unordered/unordered_flat_set.hpp').is_file()), None)
         if not packages:
             raise RuntimeError('Mesh delivery needs the Autobuild Boost headers under build-*/packages/include')
-        for test in ('mesh_delivery', 'first_mesh', 'mesh_order', 'worn_skin'):
+        for test in ('mesh_delivery', 'mesh_notifications', 'first_mesh', 'mesh_order', 'worn_skin'):
             exe = work / (test + '.exe')
             if Path(cc).stem.lower() in ('cl', 'clang-cl'):
                 flags = ['/nologo', '/std:c++20', '/O2', '/EHsc', '/W4', '/WX',
                          '/I' + name, '/I' + str(VIEWER), '/Fe:' + str(exe)]
-                if test == 'mesh_delivery':
+                if test in ('mesh_delivery', 'mesh_notifications'):
                     flags += ['/external:I' + str(packages), '/external:W0']
             else:
                 flags = ['-std=c++20', '-O2', '-Wall', '-Wextra', '-Werror',
                          '-I', name, '-I', VIEWER, '-o', exe]
-                if test == 'mesh_delivery':
+                if test in ('mesh_delivery', 'mesh_notifications'):
                     flags += ['-isystem', packages]
             subprocess.run([cc, *flags, HERE / (test + '.cpp')], check=True, cwd=work, env=env)
             subprocess.run([exe], check=True, cwd=work, env=env, timeout=30)

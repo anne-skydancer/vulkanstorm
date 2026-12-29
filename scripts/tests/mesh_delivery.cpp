@@ -5,6 +5,7 @@
 #include "llmeshdeliverylog.h"
 #include "llmeshretry.h"
 #include <boost/unordered/unordered_flat_set.hpp>
+#include <boost/unordered/unordered_flat_map.hpp>
 #include <boost/container/small_vector.hpp>
 #include <array>
 #include <chrono>
@@ -257,7 +258,14 @@ struct LLVOVolume
         ++loaded;
         if (changed) changed();
     }
-    void notifySkinInfoLoaded(LLMeshSkinInfo* info) { ++skins; skin = info; }
+    void markMeshLoaded() { ++loaded; }
+    void finishMeshLoaded() { if (changed) changed(); }
+    void notifySkinInfoLoaded(LLMeshSkinInfo* info, bool marked = false)
+    {
+        ++skins;
+        skin = info;
+        if (marked) finishMeshLoaded();
+    }
     void notifySkinInfoUnavailable() { ++missing; }
     void setVolume(const LLVolumeParams&, int)
     {
@@ -295,10 +303,10 @@ struct LLMeshRepository
     void dispatch(S32 active_count, S32 request_high_water);
     S32 activeCount() const;
     void finishWorker();
-    void notifyMeshLoaded(const LLVolumeParams&, LLVolume*, int);
+    void notifyMeshLoaded(const LLVolumeParams&, LLVolume*, int, struct MeshSkinBatch* = nullptr);
     void notifyMeshUnavailable(const LLVolumeParams&, int, int, MeshDemand,
                                RequestStats::Failure = RequestStats::Failure::Unrecorded);
-    void notifySkinInfoReceived(LLMeshSkinInfo*, MeshDemand);
+    void notifySkinInfoReceived(LLMeshSkinInfo*, MeshDemand, MeshSkinBatch* = nullptr);
     void notifySkinInfoUnavailable(const LLUUID&, MeshDemand, RequestStats::Failure = RequestStats::Failure::Unrecorded);
     void notifyDecompositionReceived(LLModel::Decomposition*, bool shape) { shape ? ++physics : ++decomp; }
     bool isAskedFor(const LLVOVolume&) const;
@@ -359,6 +367,7 @@ struct CachedJobs
     }
 };
 
+static bool subscribed_lod(const LLUUID&, S32, MeshDemand, bool);
 struct LLMeshRepoThread
 {
 #include "results.inc"
@@ -369,7 +378,7 @@ struct LLMeshRepoThread
     bool* mPendingMutex = &pendingLock;
     bool* mHeaderMutex = &headerLock;
     bool retainLOD(const LODRequest&);
-    bool retainHeader(const LLVolumeParams&, MeshDemand, bool);
+    bool retainHeader(const LLVolumeParams&, MeshDemand, bool, bool first_attempt = false);
     void retryLOD(const LLVolumeParams&, int, const RequestStats&);
     void failLOD(const LLVolumeParams&, int, const RequestStats&, bool);
     void failSkin(const LLUUID&, const RequestStats&, bool);
@@ -402,6 +411,7 @@ struct LLMeshRepoThread
         U8 data[data_size] = {};
         auto lodReceived = [&](const LLVolumeParams& params, int level, U8*, int, MeshDemand token)
         {
+            assert(!meshLock && !resultLock && !queueLock);
             inlineDecodes.emplace_back(params, level, token);
             return valid ? MESH_OK : 1;
         };
@@ -755,15 +765,260 @@ static void sharedDestinations(int groups, bool failed, bool reverse)
     repo.mThread = nullptr;
 }
 
+// The highest-scoring owner can leave while the job remains pending.
+// Exercise the inline list and its overflow, for both mesh and skin.
+static void departurePriority()
+{
+    auto& repo = gMeshRepo;
+    for (int lod : {3, -1})
+    for (int count : {2, 8})
+    {
+        repo.mThread = new LLMeshRepoThread;
+        auto& worker = *repo.mThread;
+        const int id = 302000 + 10 * count + lod;
+        std::vector<LLVOVolume> owners(count);
+        for (int i = 0; i < count; ++i)
+        {
+            owners[i].mVolumep = groupFor(id, i, 3);
+            owners[i].urgency = i + 1 == count ? 1.25f : 2.5f / 73.f;
+            assert(repo.add(owners[i], lod));
+        }
+        LLVOVolume nearby(groupFor(id + 1, 0, 3));
+        nearby.urgency = 2.5f / 3.f;
+        assert(repo.add(nearby, lod));
+        const auto token = repo.demand(id, lod);
+        auto& request = repo.mPendingRequests.front();
+        request->checkScore();
+        assert(request->getScore() == owners.back().urgency);
+        repo.remove(owners.back(), lod);
+        repo.remove(owners.back(), lod);
+        repo.dispatch(0, 1);
+        assert(worker.asked.size() == 1 && worker.asked.front().second == repo.demand(id + 1, lod));
+        assert(repo.mPendingRequests.front()->getScore() == owners.front().urgency);
+        repo.dispatch(0, 1);
+        assert(worker.asked.back().second == token);
+        repo.finishWorker();
+    }
+}
+
+// One header supplies inline LOD 1 and queues indexed LOD 2. Either can
+// lose its subscriber while the other still needs the header.
+static void headerSubscribers()
+{
+    auto& repo = gMeshRepo;
+    int id = 302100;
+    for (bool disk : {false, true})
+    for (int withdrawn : {1, 2})
+    for (bool overlap : {false, true})
+    for (int flags : {-1, 0, int(LL_SCULPT_FLAG_MIRROR), int(LL_SCULPT_FLAG_INVERT)})
+    {
+        if (overlap && flags < 0) continue;
+        ++id;
+        repo.mThread = new LLMeshRepoThread;
+        auto& worker = *repo.mThread;
+        CachedJobs pool;
+        worker.mMeshThreadPool = &pool;
+        worker.header = false;
+        LLVOVolume first(groupFor(id, 0, 1)), second(groupFor(id, 1, 2));
+        LLVolumeParams params{id, LL_SCULPT_TYPE_MESH | std::max(flags, 0), 2};
+        LLVOVolume replacement(LLPrimitive::getVolumeManager()->refVolume(params, withdrawn));
+        auto& removed = withdrawn == 1 ? first : second;
+        auto& live = withdrawn == 1 ? second : first;
+        assert(repo.add(first, 1) && repo.add(second, 2));
+        repo.dispatch(0, 2);
+        assert(worker.mHeaderReqQ.size() == 1);
+        const auto header = worker.mHeaderReqQ.front();
+        worker.mHeaderReqQ.pop();
+        const auto pending = worker.mPendingLOD.at(id);
+        const auto original = pending.demands[withdrawn];
+        if (overlap) assert(repo.add(replacement, withdrawn) && repo.demand(id, withdrawn) == original);
+        repo.remove(removed, withdrawn);
+        if (!overlap && flags >= 0) assert(repo.add(replacement, withdrawn));
+        if (flags >= 0) assert((repo.demand(id, withdrawn) == original) == (overlap && flags == 0));
+        assert(worker.retainHeader(header.mMeshParams, header.mDemand, false, header.firstAttempt()));
+        worker.mPendingLOD.erase(id);
+        worker.header = true;
+        worker.receiveHeader(header.mMeshParams, pending, disk, (1u << 1) | (1u << 2));
+        assert(worker.mLODReqQ.size() == 1);
+        const auto range = worker.mLODReqQ.front();
+        assert(range.mDemand == pending.demands[2] && range.mLOD == 2);
+        LLVolume embedded{pending.paramsFor(1, params), 1}, indexed{range.mMeshParams, 2};
+        assert(worker.inlineDecodes.size() == std::size_t(withdrawn != 1 || flags == 0));
+        if (!worker.inlineDecodes.empty())
+        {
+            const auto& req = worker.inlineDecodes.front();
+            assert(req.mLOD == 1 && req.mDemand == pending.demands[1]);
+            worker.mLoadedQ.emplace_back(&embedded, req.mMeshParams, req.mLOD, req.mDemand);
+        }
+        pool.decoded.emplace(id, &indexed);
+        worker.serviceLODs();
+        assert(pool.jobs.size() == std::size_t(withdrawn != 2 || flags == 0));
+        if (!pool.jobs.empty()) pool.run();
+        worker.notifyLoadedMeshes();
+        assert(live.loaded == 1 && !live.missing && !removed.loaded && !removed.missing);
+        assert(replacement.loaded == (flags == 0) && !replacement.missing);
+        assert(repo.sLODPending == (flags > 0) && worker.withdrawn.empty());
+        LLVolume fresh{params, withdrawn};
+        if (flags > 0)
+        {
+            repo.dispatch(0, 1);
+            assert(worker.mLODReqQ.size() == 1);
+            const auto& next = worker.mLODReqQ.front();
+            assert(next.mDemand != original && next.mMeshParams == params && next.firstAttempt());
+            assert(repo.mLoadingMeshes[withdrawn].at(id).mMatching == 1);
+            pool.decoded[id] = &fresh;
+            worker.serviceLODs();
+            assert(pool.jobs.size() == 1);
+            pool.run();
+            worker.notifyLoadedMeshes();
+            assert(replacement.getVolume()->sharesMeshFaces(&fresh));
+        }
+        assert(replacement.loaded == (flags >= 0) && !replacement.missing);
+        assert(worker.asked.size() == 2u + (flags > 0) && !repo.sLODPending && !repo.sLODProcessing);
+        assert(repo.mLoadingMeshes[1].empty() && repo.mLoadingMeshes[2].empty());
+        repo.finishWorker();
+    }
+}
+
+// The header itself may still be waiting for its first turn. Its owner
+// token survives a compatible vacancy, but no failure or back-off survives.
+static void freshHeaderOwner()
+{
+    auto& repo = gMeshRepo;
+    enum Outcome { Success, InvalidRange, Canceled, Backoff };
+    for (auto outcome : {Success, InvalidRange, Canceled, Backoff})
+    {
+        const int id = 302200 + outcome;
+        repo.mThread = new LLMeshRepoThread;
+        auto& worker = *repo.mThread;
+        CachedJobs pool;
+        worker.mMeshThreadPool = &pool;
+        worker.header = false;
+        LLVOVolume old(groupFor(id, 0, 1)), next(groupFor(id, 1, 1));
+        assert(repo.add(old, 1));
+        repo.dispatch(0, 1);
+        auto header = worker.mHeaderReqQ.front();
+        worker.mHeaderReqQ.pop();
+        if (outcome == Backoff) header.updateTime();
+        repo.remove(old, 1);
+        assert(repo.add(next, 1) && repo.demand(id, 1) != header.mDemand);
+        const auto demand = repo.demand(id, 1);
+        const bool kept = worker.retainHeader(header.mMeshParams, header.mDemand, false, header.firstAttempt());
+        assert(kept == (outcome != Backoff));
+        LLVolume result{header.mMeshParams, 1};
+        if (outcome == Canceled)
+        {
+            ++worker.headers;
+            LLMeshHeaderHandler canceled{header.mMeshParams, header};
+        }
+        else if (kept)
+        {
+            const auto pending = worker.mPendingLOD.at(id);
+            worker.mPendingLOD.erase(id);
+            worker.header = true;
+            worker.receiveHeader(header.mMeshParams, pending, false, 0, outcome == Success);
+            assert(worker.inlineDecodes.size() == 1 && worker.inlineDecodes.front().mDemand == header.mDemand);
+            if (outcome == Success) worker.complete(result);
+            else
+            {
+                assert(worker.mLODReqQ.size() == 1 && !worker.mLODReqQ.front().firstAttempt());
+                worker.serviceLODs();
+                assert(pool.jobs.empty() && worker.mUnavailableQ.size() == 1);
+            }
+        }
+        worker.notifyLoadedMeshes();
+        assert(!old.loaded && !old.missing && !next.missing && next.loaded == (outcome == Success));
+        assert(worker.mPendingLOD.empty() && worker.mHeaderReqQ.empty() && worker.mGaveUp.empty());
+        if (outcome != Success)
+        {
+            assert(repo.sLODPending == 1 && repo.demand(id, 1) == demand);
+            repo.dispatch(0, 1);
+            assert(worker.asked.back().second == demand);
+            if (worker.header) assert(worker.mLODReqQ.front().firstAttempt());
+            else assert(worker.mHeaderReqQ.front().firstAttempt());
+        }
+        else assert(!repo.sLODPending && repo.mLoadingMeshes[1].empty());
+        repo.finishWorker();
+    }
+}
+
+// Hold the byte credit through 100 vacancies. The last matching
+// subscriber can leave even when an incompatible orientation remains.
+static void deferredReplacement()
+{
+    auto& repo = gMeshRepo;
+    for (bool withdraw : {false, true})
+    {
+        const int id = 302300 + withdraw;
+        repo.mThread = new LLMeshRepoThread;
+        auto& worker = *repo.mThread;
+        CachedJobs pool;
+        worker.mMeshThreadPool = &pool;
+        LLVOVolume a(groupFor(id, 0, 3)), b(groupFor(id, 1, 3));
+        LLVolumeParams other{id, LL_SCULPT_TYPE_MESH | LL_SCULPT_FLAG_MIRROR};
+        LLVOVolume mirrored(LLPrimitive::getVolumeManager()->refVolume(other, 3));
+        const int full = LLMeshRepoThread::CacheReads::max_bytes;
+        assert(worker.mCacheReads.reserve(full));
+        assert(repo.add(a));
+        repo.dispatch(0, 1);
+        const auto original = repo.demand(id);
+        worker.serviceLODs();
+        assert(worker.mCachedLODs.size() == 1 && pool.jobs.empty());
+        for (int i = 0; i < 100; ++i)
+        {
+            repo.remove(i % 2 ? b : a);
+            assert(repo.add(i % 2 ? a : b));
+            worker.serviceLODs();
+            assert(worker.mCachedLODs.size() == 1 && worker.mUnavailableQ.empty());
+        }
+        const auto latest = repo.demand(id);
+        assert(latest != original && repo.mLoadingMeshes[3].at(id).mIssued == original);
+        if (withdraw)
+        {
+            assert(repo.add(mirrored));
+            repo.remove(a);
+            repo.remove(a);
+        }
+        worker.mCacheReads.release(full, worker.mWake);
+        LLVolume decoded{withdraw ? other : a.getVolume()->params, 3};
+        pool.decoded.emplace(id, &decoded);
+        worker.serviceLODs();
+        assert(worker.mCachedLODs.empty() && worker.asked.size() == 1);
+        if (withdraw)
+        {
+            assert(pool.jobs.empty() && worker.mUnavailableQ.size() == 1);
+            worker.notifyLoadedMeshes();
+            assert(!mirrored.missing && repo.sLODPending == 1);
+            repo.dispatch(0, 1);
+            assert(worker.asked.back().second == latest && worker.requestedParams == other);
+            worker.serviceLODs();
+        }
+        assert(pool.jobs.size() == 1);
+        pool.run();
+        assert(worker.mLoadedQ.front().mDemand == (withdraw ? latest : original));
+        worker.notifyLoadedMeshes();
+        assert(a.loaded == int(!withdraw) && mirrored.loaded == int(withdraw) && !b.loaded && pool.decodes == 1);
+        assert(!a.missing && !b.missing && !mirrored.missing && !pool.bytes && repo.mLoadingMeshes[3].empty());
+        repo.finishWorker();
+    }
+}
+
 // Cold headers and pre-dispatch cancellation must keep the winning orientation.
 static void queuedOrientations()
 {
     constexpr int id = 300240;
     const LLVolumeParams plain{id}, reflected{id, LL_SCULPT_TYPE_MESH | LL_SCULPT_FLAG_MIRROR};
     const LLVolumeParams inverted{id, LL_SCULPT_TYPE_MESH | LL_SCULPT_FLAG_INVERT};
+    auto& repo = gMeshRepo;
+    LLMeshRepoThread dispatch;
+    repo.mThread = &dispatch;
+    LLVOVolume embedded(groupFor(id, 0, 1));
+    assert(repo.add(embedded, 1));
+    repo.dispatch(0, 1);
+    const auto issued = dispatch.asked.at(0).second;
     LLMeshRepoThread worker;
     LLMeshRepoThread::PendingLODs pending;
-    pending.add(1, 10, plain);
+    pending.add(1, issued, plain);
     pending.add(2, 16, reflected);
     pending.add(2, 14, plain); // stale retry cannot overwrite either field
     pending.add(3, 17, plain);
@@ -774,14 +1029,14 @@ static void queuedOrientations()
         assert(req.mLOD == lod && req.mMeshParams == params && req.mDemand == token);
     };
     assert(worker.inlineDecodes.size() == 1 && worker.mLODReqQ.size() == 1 && worker.mUnavailableQ.size() == 1);
-    check(worker.inlineDecodes.front(), 1, plain, 10);
+    check(worker.inlineDecodes.front(), 1, plain, issued);
     check(worker.mLODReqQ.front(), 2, reflected, 16);
     check(worker.mUnavailableQ.front(), 3, inverted, 18);
     LLMeshRepoThread raced;
     raced.mPendingLOD[id] = pending;
     assert(!raced.retainHeader(inverted, pending.owner, false) && raced.mPendingLOD.empty());
     assert(raced.mLODReqQ.size() == 3 && LLMeshRepository::sLODProcessing == 4);
-    check(raced.mLODReqQ.front(), 1, plain, 10);
+    check(raced.mLODReqQ.front(), 1, plain, issued);
     raced.mLODReqQ.pop();
     check(raced.mLODReqQ.front(), 2, reflected, 16);
     raced.mLODReqQ.pop();
@@ -795,8 +1050,8 @@ static void queuedOrientations()
         const bool present = flags == (1u << 1);
         assert(disk.inlineDecodes.size() == (present ? 1u : 0u));
         assert(disk.mLODReqQ.size() == (present ? 1u : 2u));
-        if (present) check(disk.inlineDecodes.front(), 1, plain, 10);
-        else check(disk.mLODReqQ.front(), 1, plain, 10);
+        if (present) check(disk.inlineDecodes.front(), 1, plain, issued);
+        else check(disk.mLODReqQ.front(), 1, plain, issued);
         check(disk.mLODReqQ.back(), 2, reflected, 16);
         check(disk.mUnavailableQ.front(), 3, inverted, 18);
     }
@@ -809,10 +1064,11 @@ static void queuedOrientations()
         else assert(disk.withdrawn.empty());
     }
     LLMeshRepository::sLODProcessing = 0;
-
-    auto& repo = gMeshRepo;
-    LLMeshRepoThread dispatch;
-    repo.mThread = &dispatch;
+    repo.remove(embedded, 1);
+    dispatch.fail(*embedded.getVolume());
+    dispatch.notifyLoadedMeshes();
+    assert(!repo.mLoadingMeshes[1].count(id));
+    dispatch.asked.clear();
     auto* manager = LLPrimitive::getVolumeManager();
     LLVOVolume first(manager->refVolume(plain, 2)), second(manager->refVolume(reflected, 2));
     assert(repo.add(first, 2) && repo.add(second, 2));
@@ -2628,6 +2884,11 @@ int main()
     liveDestinations();
     destinationBudget();
     authoredLevels();
+    departurePriority();
+    headerSubscribers();
+    freshHeaderOwner();
+    deferredReplacement();
+    std::puts("PASS pending mesh/skin priority, inline and indexed LOD ownership, fresh vacancies and retry isolation");
     queuedOrientations();
     for (bool reverse : {false, true})
     {

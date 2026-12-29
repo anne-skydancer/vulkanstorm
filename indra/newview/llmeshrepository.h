@@ -215,6 +215,7 @@ public:
     // canceled demand, a missing authored level and a success need no entry.
     enum class Failure : U8 { Unrecorded, Transient, Final };
     Failure mFailure = Failure::Unrecorded;
+    bool mRequeued = false; // includes a cache fallback without a timed retry
 
     // one more failure: waits by the rule of llmeshretry.h
     void updateTime();
@@ -223,6 +224,10 @@ public:
     bool canRetry() const;
     using Clock = std::chrono::steady_clock;
     bool isDelayed(Clock::time_point& next_wake) const;
+    bool firstAttempt() const
+    {
+        return !mRequeued && !mRetries && mReadyAt == Clock::time_point{} && mFailure == Failure::Unrecorded;
+    }
     U32 getRetries() { return mRetries; }
 
 private:
@@ -395,6 +400,16 @@ public:
     void addVolume(LLVOVolume* vol)
     {
         mVolumes.insert(vol);
+        invalidateScore();
+    }
+    bool removeVolume(LLVOVolume* vol)
+    {
+        if (!mVolumes.erase(vol)) return false;
+        if (!mVolumes.empty() && !mIssued) invalidateScore();
+        return true;
+    }
+    void invalidateScore()
+    {
         if (std::shared_ptr<PendingRequestBase> request = mRequest.lock())
         {
             request->setScoreDirty();
@@ -419,12 +434,13 @@ public:
             if (mCount < mInline.size()) mInline[mCount++] = object;
             else mOverflow.insert(object);
         }
-        void erase(LLVOVolume* object)
+        bool erase(LLVOVolume* object)
         {
             auto end = mInline.begin() + mCount;
             auto pos = std::find(mInline.begin(), end, object);
-            if (pos != end) *pos = mInline[--mCount];
-            else mOverflow.erase(object);
+            if (pos == end) return mOverflow.erase(object) != 0;
+            *pos = mInline[--mCount];
+            return true;
         }
         void clear()
         {
@@ -453,6 +469,13 @@ public:
     // subscriber. Keep its generation until delivery, even across a vacancy.
     MeshDemand mIssued = 0;
     U8 mOrientation = 0; // mirror and invert baked into this request
+    // Geometry only. Workers check this count without reading scene objects.
+    U32 mMatching = 0;
+    bool matchesOrientation(const LLVolumeParams& params) const
+    {
+        return (params.getSculptType() & LL_SCULPT_FLAG_MASK) == mOrientation;
+    }
+    void selectOrientation(const LLVolumeParams& params);
 private:
     std::weak_ptr<PendingRequestBase> mRequest;
 };
@@ -649,6 +672,7 @@ public:
         LODRequest(const LLVolumeParams&  mesh_params, S32 lod, const RequestStats& stats)
             : RequestStats(stats), mMeshParams(mesh_params), mLOD(lod)
         {
+            mRequeued = true;
         }
     };
 
@@ -892,7 +916,7 @@ public:
     bool isShuttingDown() const { return mWake.stopped(); }
 
     bool retainLOD(const LODRequest& req);
-    bool retainHeader(const LLVolumeParams& params, MeshDemand demand, bool physics_only);
+    bool retainHeader(const LLVolumeParams& params, MeshDemand demand, bool physics_only, bool first_attempt = false);
     void retryLOD(const LLVolumeParams& params, S32 lod, const RequestStats& stats);
     void failLOD(const LLVolumeParams& params, S32 lod, const RequestStats& stats, bool transient);
     void failSkin(const LLUUID& id, const RequestStats& stats, bool transient);
@@ -1253,11 +1277,12 @@ public:
     void retryGivenUp(LLVOVolume* vobj);
 
     void notifyLoadedMeshes();
-    void notifyMeshLoaded(const LLVolumeParams& mesh_params, LLVolume* volume, S32 lod);
+    void notifyMeshLoaded(const LLVolumeParams& mesh_params, LLVolume* volume, S32 lod,
+                          struct MeshSkinBatch* batch = nullptr);
     void notifyMeshUnavailable(const LLVolumeParams& mesh_params, S32 request_lod, S32 volume_lod,
                                MeshDemand demand, RequestStats::Failure failure = RequestStats::Failure::Unrecorded);
     bool isAskedFor(const LLVOVolume& volume) const;
-    void notifySkinInfoReceived(LLMeshSkinInfo* info, MeshDemand demand);
+    void notifySkinInfoReceived(LLMeshSkinInfo* info, MeshDemand demand, MeshSkinBatch* batch = nullptr);
     void notifySkinInfoUnavailable(const LLUUID& info, MeshDemand demand,
                                    RequestStats::Failure failure = RequestStats::Failure::Unrecorded);
     void notifyDecompositionReceived(LLModel::Decomposition* info, bool physics_mesh);

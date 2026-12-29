@@ -1519,10 +1519,19 @@ void LLVOVolume::updateVisualComplexity()
 
 void LLVOVolume::notifyMeshLoaded()
 {
+    markMeshLoaded();
+    finishMeshLoaded();
+}
+
+void LLVOVolume::markMeshLoaded()
+{
     mSculptChanged = true;
     gPipeline.markRebuild(mDrawable, LLDrawable::REBUILD_GEOMETRY);
     LLShadowDirtyFeed::noteMeshLoaded(this); // <Vulkanstorm/> the projector shadow pool: a mesh arrived (REBUILD_GEOMETRY alone is not counted)
+}
 
+void LLVOVolume::finishMeshLoaded()
+{
     if (!mSkinInfo)
     {
         LLUUID mesh_id = getVolume()->getParams().getSculptID();
@@ -1561,12 +1570,13 @@ void LLVOVolume::notifyMeshLoaded()
     updateVisualComplexity();
 }
 
-void LLVOVolume::notifySkinInfoLoaded(const LLMeshSkinInfo* skin)
+void LLVOVolume::notifySkinInfoLoaded(const LLMeshSkinInfo* skin, bool already_marked)
 {
     mSkinInfoUnavaliable = false;
     mSkinInfo = skin;
 
-    notifyMeshLoaded();
+    if (!already_marked) markMeshLoaded();
+    finishMeshLoaded();
 }
 
 // a given-up skin is asked for once more (LLMeshRepository::retryGivenUp)

@@ -400,7 +400,9 @@ public:
     void updateVisualComplexity();
 
     void notifyMeshLoaded();
-    void notifySkinInfoLoaded(const LLMeshSkinInfo* skin);
+    void markMeshLoaded();
+    void finishMeshLoaded();
+    void notifySkinInfoLoaded(const LLMeshSkinInfo* skin, bool already_marked = false);
     void notifySkinInfoUnavailable();
     void retrySkinInfo();
 
