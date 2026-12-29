@@ -137,6 +137,8 @@ void LLViewerStatsRecorder::recordCacheFullUpdate(LLViewerRegion::eCacheUpdateRe
         case LLViewerRegion::CACHE_UPDATE_REPLACED:
             mObjectCacheUpdateReplacements++;
             break;
+        case LLViewerRegion::CACHE_UPDATE_CONFLICT:
+            break; // Nothing committed to the cache.
         default:
             LL_WARNS() << "Unknown update_result type " << (S32) update_result << LL_ENDL;
             break;

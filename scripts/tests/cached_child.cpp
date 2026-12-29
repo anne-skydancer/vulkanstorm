@@ -41,7 +41,11 @@ void miss(LLViewerRegion* region, U32 local, Miss) { assert(region && local); }
 }
 namespace LLAttachmentDelivery
 {
-void checkCacheSlot(LLViewerRegion*, U32, U32, const LLDataPackerBinaryBuffer*) {}
+unsigned invalidations = 0;
+void checkCacheSlot(LLViewerRegion*, U32, U32, const LLDataPackerBinaryBuffer* incoming)
+{
+    if (!incoming) ++invalidations;
+}
 enum class Step { CacheRemoved, CacheHit, ActiveCache, ValidCache, CacheOrder, Duplicate };
 enum class Unkeyed { CrcMiss, CacheMiss };
 unsigned rejected = 0, cache_hits = 0, misses = 0;
@@ -226,7 +230,7 @@ struct LLViewerRegion
         data.mWaitingSet.insert(entry);
         return &deferred;
     }
-    enum eCacheUpdateResult { CACHE_UPDATE_DUPE, CACHE_UPDATE_ADDED, CACHE_UPDATE_CHANGED };
+    enum eCacheUpdateResult { CACHE_UPDATE_DUPE, CACHE_UPDATE_ADDED, CACHE_UPDATE_CHANGED, CACHE_UPDATE_CONFLICT };
     enum { CACHE_MISS_TYPE_NONE, CACHE_MISS_TYPE_TOTAL, CACHE_MISS_TYPE_CRC };
     unsigned mRegionCacheHitCount = 0;
     bool expecting_miss = false;
@@ -462,7 +466,7 @@ static void cancellation(bool probe)
     assert(a.scheduled() && a.child.enqueues == 2);
 }
 
-static void replaceParent(U32 state, bool compressed, bool early)
+static void replaceParent(U32 state, bool compressed, bool early, U32 crc = 101)
 {
     Arrival a;
     if (early) a.decodeBoundingInfo(&a.child);
@@ -472,8 +476,9 @@ static void replaceParent(U32 state, bool compressed, bool early)
     message.packet = 20;
     if (compressed)
     {
-        LLDataPackerBinaryBuffer replacement{1, 2, 101, LLUUID{99}};
-        a.cacheFullUpdate(replacement, 0);
+        LLDataPackerBinaryBuffer replacement{1, 2, crc, LLUUID{99}};
+        assert(a.cacheFullUpdate(replacement, 0) == LLViewerRegion::CACHE_UPDATE_CHANGED);
+        assert(a.parent.getDP()->uuid == LLUUID{99});
         assert(a.parent.isValid() && a.parent.isState(Entry::IN_QUEUE));
         a.activate(&a.parent);
     }
@@ -486,6 +491,68 @@ static void replaceParent(U32 state, bool compressed, bool early)
     assert(!a.scheduled() && !a.child.isValid());
     assert(a.deferred.dead == (state == Entry::WAITING));
     gObjectList.previous = nullptr;
+}
+
+static void sameChecksumReuse(bool valid)
+{
+    namespace delivery = LLAttachmentDelivery;
+    Arrival a;
+    a.arrive(a.parent, Entry::WAITING);
+    a.arrive(a.other, Entry::WAITING);
+    if (valid) a.decodeBoundingInfo(&a.child);
+    else a.child.setValid(false);
+    const auto before = delivery::receipts;
+    LLDataPackerBinaryBuffer replacement{4, 3, 100, LLUUID{99}};
+    message.packet = 201;
+    assert(a.cacheFullUpdate(replacement, 0) == LLViewerRegion::CACHE_UPDATE_CHANGED);
+    assert(a.child.getDP()->uuid == LLUUID{99} && a.child.getCRC() == 100);
+    assert(a.parent.getNumOfChildren() == 0 && a.other.getNumOfChildren() == 1);
+    assert(delivery::receipts == before + 1 && delivery::last_object == LLUUID{99});
+    assert(delivery::last_local == 3 && delivery::last_parent == 4);
+
+    // Neither a real duplicate nor an older occupant can undo the handoff.
+    message.packet = 202;
+    assert(a.cacheFullUpdate(replacement, 0) == LLViewerRegion::CACHE_UPDATE_DUPE);
+    LLDataPackerBinaryBuffer late{2, 3, 100, LLUUID{42}};
+    message.packet = 200;
+    const auto rejected = delivery::rejected;
+    a.cacheFullUpdate(late, 0);
+    assert(delivery::rejected == rejected + 1 && delivery::receipts == before + 1);
+    assert(a.child.getDP()->uuid == LLUUID{99} && a.other.getNumOfChildren() == 1);
+    a.activate(&a.parent);
+    assert(!a.scheduled());
+    a.checkOnce(a.other);
+}
+
+static void protectedIdentity()
+{
+    namespace delivery = LLAttachmentDelivery;
+    for (U32 state : {Entry::ACTIVE, Entry::WAITING})
+    {
+        Arrival a;
+        a.child.setState(state);
+        a.child.leaf.drawn = true;
+        const auto before = delivery::receipts;
+        const auto invalidated = delivery::invalidations;
+        LLDataPackerBinaryBuffer notice{2, 3, 100, LLUUID{99}};
+        message.packet = 201;
+        assert(a.cacheFullUpdate(notice, 0) == LLViewerRegion::CACHE_UPDATE_CONFLICT);
+        assert(a.child.getDP()->uuid == LLUUID{42} && a.child.isState(state));
+        assert(delivery::receipts == before);
+        assert(delivery::invalidations == invalidated + 1);
+        notice.uuid = LLUUID{42};
+        assert(a.cacheFullUpdate(notice, 0) == LLViewerRegion::CACHE_UPDATE_DUPE);
+        assert(delivery::invalidations == invalidated + 1);
+    }
+    Arrival a;
+    a.child.setValid(false);
+    LLDataPackerBinaryBuffer invalid{2, 3, 100, LLUUID{}};
+    assert(a.cacheFullUpdate(invalid, 0) == LLViewerRegion::CACHE_UPDATE_CONFLICT);
+    assert(!a.child.isValid() && a.child.getDP()->uuid == LLUUID{42});
+    a.child.incoming.local = 9;
+    LLDataPackerBinaryBuffer valid{2, 3, 100, LLUUID{42}};
+    assert(a.cacheFullUpdate(valid, 0) == LLViewerRegion::CACHE_UPDATE_CHANGED);
+    assert(a.child.getDP()->local == 3 && a.child.isValid());
 }
 
 static void orderedRemoval(bool newer)
@@ -566,10 +633,15 @@ int main()
             replaceParent(state, compressed, true);
             replaceParent(state, compressed, false);
         }
+        replaceParent(state, true, true, 100);
+        replaceParent(state, true, false, 100);
         reparent(state, false);
         reparent(state, true);
     }
 
+    sameChecksumReuse(false);
+    sameChecksumReuse(true);
+    protectedIdentity();
     cancellation(false);
     cancellation(true);
     // A non-cacheable parent can disappear between removal and reannouncement.

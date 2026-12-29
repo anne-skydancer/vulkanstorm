@@ -3079,14 +3079,36 @@ LLViewerRegion::eCacheUpdateResult LLViewerRegion::cacheFullUpdate(LLDataPackerB
             return CACHE_UPDATE_DUPE;
         }
         const bool was_valid = entry->isValid();
+        // A local ID can be reused. A full update carries its own UUID, so
+        // establish identity before reviving a cancelled entry or its children.
+        const bool same_crc = entry->getCRC() == crc;
+        LLUUID full_id;
+        bool duplicate = false;
+        if (same_crc)
+        {
+            LLViewerObject::unpackUUID(&dp, full_id, "ID");
+            LLUUID cached_id;
+            U32 cached_local = 0;
+            if (auto* stored = entry->getDP())
+            {
+                LLViewerObject::unpackUUID(stored, cached_id, "ID");
+                LLViewerObject::unpackU32(stored, cached_local, "LocalID");
+            }
+            duplicate = !full_id.isNull() && full_id == cached_id && cached_local == local_id;
+            if (!duplicate && (full_id.isNull() || entry->isState(LLVOCacheEntry::ACTIVE) ||
+                               (entry->getEntry() && entry->getEntry()->hasDrawable())))
+            {
+                // Cache replay would use the previous occupant's live drawable.
+                // Withhold the disputed address without replacing the live object.
+                LLAttachmentDelivery::checkCacheSlot(this, local_id, packet_id, nullptr);
+                return CACHE_UPDATE_CONFLICT;
+            }
+        }
         entry->setValid();
-
-        // we've seen this object before
-        if (entry->getCRC() == crc)
+        if (duplicate)
         {
             LL_DEBUGS("AnimatedObjects") << " got dupe for local_id " << local_id << LL_ENDL;
 
-            // The incoming UUID can differ from the cached occupant of this slot.
             LLAttachmentDelivery::packed(this, local_id, &dp, LLAttachmentDelivery::Step::Duplicate);
             // Reannouncement after cancellation needs a fresh delivery even
             // when the bytes already in the cache are unchanged.
@@ -3099,14 +3121,13 @@ LLViewerRegion::eCacheUpdateResult LLViewerRegion::cacheFullUpdate(LLDataPackerB
             entry->recordDupe();
             result = CACHE_UPDATE_DUPE;
         }
-        else //CRC changed
+        else // New occupant or changed contents
         {
             LL_DEBUGS("AnimatedObjects") << " got update for local_id " << local_id << LL_ENDL;
 
             if (was_valid && !entry->isState(LLVOCacheEntry::ACTIVE))
             {
-                LLUUID full_id;
-                LLViewerObject::unpackUUID(&dp, full_id, "ID");
+                if (!same_crc) LLViewerObject::unpackUUID(&dp, full_id, "ID");
                 if (retireReplacedEntry(entry, full_id, packet_id))
                 {
                     entry->setValid();

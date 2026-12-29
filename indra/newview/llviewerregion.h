@@ -398,7 +398,8 @@ public:
         CACHE_UPDATE_DUPE = 0,
         CACHE_UPDATE_CHANGED,
         CACHE_UPDATE_ADDED,
-        CACHE_UPDATE_REPLACED
+        CACHE_UPDATE_REPLACED,
+        CACHE_UPDATE_CONFLICT
     } eCacheUpdateResult;
 
     // handle a full update message
