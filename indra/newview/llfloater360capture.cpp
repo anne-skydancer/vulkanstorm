@@ -60,15 +60,8 @@ LLFloater360Capture::LLFloater360Capture(const LLSD& key)
     // Cube Map to Equirectangular image code
     mWebBrowser = nullptr;
 
-    // Ask the simulator to send us everything (and not just
-    // what it thinks the connected Viewer can see) until
-    // such time as we ask it not to (the dtor). If we crash or
-    // otherwise, exit before this is turned off, the Simulator
-    // will take care of cleaning up for us.
-    mStartILMode = gAgent.getInterestListMode();
-    gAgent.set360CaptureActive(true); // <FS:Beq/> make FS area search work aga
-    // send everything to us for as long as this floater is open
-    gAgent.changeInterestListMode(IL_MODE_360);
+    gAgent.set360CaptureActive(true);
+    gAgent.refreshInterestListModes();
 }
 
 LLFloater360Capture::~LLFloater360Capture()
@@ -80,23 +73,8 @@ LLFloater360Capture::~LLFloater360Capture()
         mWebBrowser->unloadMediaSource();
     }
 
-    // Restore interest list mode to the state when started
-    // Normally LLFloater360Capture tells the Simulator send everything
-    // and now reverts to the regular "keyhole" frustum of interest
-    // list updates.
-    // <FS:Beq> This whole thing is wrong because it is not a simple before/after state states can overlap.
-    // if (!LLApp::isExiting() &&
-    //     // gSavedSettings.getBOOL("360CaptureUseInterestListCap") && // <FS:Beq/> Invalid dependency - This is not used anywhere else now.
-    //     mStartILMode != gAgent.getInterestListMode())
-    // {
-    //     gAgent.set360CaptureActive(false); // <FS:Beq/> make FS Area search work again
-    //     gAgent.changeInterestListMode(mStartILMode);
-    // }
-    if (!LLApp::isExiting())
-    {
-        gAgent.set360CaptureActive(false); // <FS:Beq/> make FS Area search work again
-        gAgent.changeInterestListMode(IL_MODE_DEFAULT);// The Change Interest Mode target mode is indicative only. If something else is holding the 360 mode open then this will be ignored.
-    }
+    gAgent.set360CaptureActive(false);
+    if (!LLApp::isExiting()) gAgent.refreshInterestListModes();
 }
 
 bool LLFloater360Capture::postBuild()

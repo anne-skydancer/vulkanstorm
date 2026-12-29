@@ -42,6 +42,7 @@
 #include "llviewertexturelist.h"
 #include "llgroupmgr.h"
 #include "llagent.h"
+#include "llattachmentdelivery.h"
 #include "llagentcamera.h"
 #include "llagentlanguage.h"
 #include "llagentui.h"
@@ -1500,6 +1501,7 @@ bool LLAppViewer::init()
     //LLSimpleton creations
     LLEnvironment::createInstance();
     LLWorld::createInstance();
+    LLAttachmentDelivery::start();
     LLViewerStatsRecorder::createInstance();
     LLSelectMgr::createInstance();
     LLViewerCamera::createInstance();
@@ -1808,6 +1810,14 @@ bool LLAppViewer::doFrame()
                 resumeMainloopTimeout("df snapshot n disconnect");
             }
 
+            if (!LLApp::isExiting() && !gDisconnected && gAgent.getRegion() &&
+                LLStartUp::getStartupState() >= STATE_SEED_CAP_GRANTED)
+            {
+                LLAttachmentDelivery::tick(LLStartUp::getStartupState() == STATE_STARTED &&
+                                           !mQuitRequested && !logoutRequestSent() &&
+                                           gAgent.getTeleportState() == LLAgent::TELEPORT_NONE);
+            }
+
             // Render scene.
             // *TODO: Should we run display() even during gHeadlessClient?  DK 2011-02-18
             if (!LLApp::isExiting() && !gHeadlessClient && gViewerWindow)
@@ -2042,6 +2052,7 @@ void LLAppViewer::flushLFSIO()
 
 bool LLAppViewer::cleanup()
 {
+    LLAttachmentDelivery::finish();
 #if LL_VELOPACK
     // Apply any pending Velopack update before shutdown
     if (velopack_is_update_pending())
@@ -6892,6 +6903,7 @@ void LLAppViewer::disconnectViewer()
     // Save snapshot for next time, if we made it through initialization
 
     LL_INFOS() << "Disconnecting viewer!" << LL_ENDL;
+    LLAttachmentDelivery::finish();
 
     // Dump our frame statistics
 
