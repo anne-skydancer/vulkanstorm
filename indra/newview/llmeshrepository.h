@@ -210,6 +210,11 @@ public:
     // which request this is, kept through the cache, the header and the retries
     MeshDemand mDemand;
 
+    // Apply retry bookkeeping only when this failure wins delivery. A
+    // canceled demand, a missing authored level and a success need no entry.
+    enum class Failure : U8 { Unrecorded, Transient, Final };
+    Failure mFailure = Failure::Unrecorded;
+
     // one more failure: waits by the rule of llmeshretry.h
     void updateTime();
     // not before this many seconds from now (isDelayed is true until then), without counting a retry
@@ -443,7 +448,7 @@ public:
     };
     Subscribers mVolumes;
     MeshDemand mDemand = 0;
-    // Geometry only, main thread. A submitted decode can outlive its last
+    // Geometry only, written by the main thread. A decode can outlive its last
     // subscriber. Keep its generation until delivery, even across a vacancy.
     MeshDemand mIssued = 0;
     U8 mOrientation = 0; // mirror and invert baked into this request
@@ -506,7 +511,7 @@ private:
         FLAG_PHYSMESH = 1 << (LLModel::NUM_LODS + 2),
     };
 public:
-    U32 getFlags()
+    U32 getFlags() const
     {
         U32 flags = 0;
         for (U32 i = 0; i < LLModel::NUM_LODS; i++)
@@ -560,6 +565,9 @@ public:
     bool mLodInCache[LLModel::NUM_LODS] = { false };
     S32 mHeaderSize = -1;
 
+    // Changes when a previously readable block is withdrawn. A decode on
+    // another worker can fail after that block has already been repaired.
+    U32 mCacheRevision[LLModel::NUM_LODS + 3] = {};
     bool m404 = false;
 
     // <FS:Ansariel> DAE export
@@ -587,6 +595,18 @@ public:
     //map of known mesh headers
     typedef std::unordered_map<LLUUID, LLMeshHeader> mesh_header_map; // pair is header_size and data
     mesh_header_map mMeshHeader;
+
+    // Mesh cache operations
+    // Take the asset stripe before snapshotting mMeshHeader. Never hold
+    // mHeaderMutex during I/O or a stripe during a decode or queue operation.
+    std::array<std::mutex, 64> mCacheLocks;
+    std::mutex& cacheLock(const LLUUID& id);
+    bool installMeshHeader(const LLUUID& id, LLMeshHeader& header, const U8* data, S32 data_size, bool from_cache);
+    bool readMeshHeader(const LLUUID& id, U8* data, S32 capacity, S32& bytes, S32& header_size, U32& flags);
+    bool readMeshPart(const LLUUID& id, S32 part, S32 offset, S32 size, U8* data, U32& revision);
+    bool cacheMeshPart(const LLUUID& id, S32 part, S32 offset, S32 size, const U8* data, S32 available);
+    void invalidateMeshPart(const LLUUID& id, S32 part, U32 revision);
+    // End mesh cache operations
 
     class HeaderRequest : public RequestStats
     {
@@ -671,11 +691,17 @@ public:
 
     };
 
+    struct LoadedSkin
+    {
+        LLPointer<LLMeshSkinInfo> mInfo;
+        MeshDemand mDemand;
+    };
+
     //set of requested skin info
     std::deque<UUIDBasedRequest> mSkinRequests;
 
     // list of completed skin info requests
-    std::deque<LLPointer<LLMeshSkinInfo>> mSkinInfoQ;
+    std::deque<LoadedSkin> mSkinInfoQ;
 
     // list of skin info requests that have failed or are unavailaibe
     std::deque<UUIDBasedRequest> mSkinUnavailableQ;
@@ -714,11 +740,14 @@ public:
     // with its own mirror/invert bits, including after a cancelled retry.
     struct PendingLODs
     {
+        MeshDemand owner = 0; // the first dispatch owns this shared header through retries
+        MeshDemand skin = 0;  // the skin that parked on this request, if any
         std::array<MeshDemand, LLModel::NUM_LODS> demands{};
         std::array<U8, LLModel::NUM_LODS> types{};
         void add(S32 level, MeshDemand demand, const LLVolumeParams& params)
         {
             if (demand <= demands[level]) return;
+            if (!owner) owner = demand;
             demands[level] = demand;
             types[level] = params.getSculptType();
         }
@@ -804,7 +833,11 @@ public:
     void cleanup();
     bool isShuttingDown() const { return mWake.stopped(); }
 
-    void lockAndLoadMeshLOD(const LLVolumeParams& mesh_params, S32 lod, MeshDemand demand);
+    bool retainLOD(const LODRequest& req);
+    bool retainHeader(const LLVolumeParams& params, MeshDemand demand, bool physics_only);
+    void retryLOD(const LLVolumeParams& params, S32 lod, const RequestStats& stats);
+    void failLOD(const LLVolumeParams& params, S32 lod, const RequestStats& stats, bool transient);
+    void failSkin(const LLUUID& id, const RequestStats& stats, bool transient);
     void loadMeshLOD(const LLVolumeParams& mesh_params, S32 lod, MeshDemand demand);
 
     // stats: the retry state of the request being served, kept by the HTTP handler for a retry on failure
@@ -812,18 +845,18 @@ public:
     bool fetchMeshLOD(const LLVolumeParams& mesh_params, S32 lod, const RequestStats& stats);
     // physics_only: the header was asked for by requestPhysicsHeader; mesh_params is then no LOD request and the
     // LOD wishes parked in mPendingLOD stay for the header request that belongs to them
-    EMeshProcessingResult headerReceived(const LLVolumeParams& mesh_params, U8* data, S32 data_size, U32 flags = 0,
-                                         bool physics_only = false);
+    EMeshProcessingResult headerReceived(const LLVolumeParams& mesh_params, U8* data, S32 data_size, U32 flags,
+                                         bool physics_only, S32 disk_header_size, MeshDemand request_demand);
     EMeshProcessingResult lodReceived(const LLVolumeParams& mesh_params, S32 lod, U8* data, S32 data_size,
                                       MeshDemand demand);
-    bool skinInfoReceived(const LLUUID& mesh_id, U8* data, S32 data_size);
+    bool skinInfoReceived(const LLUUID& mesh_id, U8* data, S32 data_size, MeshDemand demand);
     bool decompositionReceived(const LLUUID& mesh_id, U8* data, S32 data_size);
     EMeshProcessingResult physicsShapeReceived(const LLUUID& mesh_id, U8* data, S32 data_size);
     bool hasPhysicsShapeInHeader(const LLUUID& mesh_id) const;
     bool hasSkinInfoInHeader(const LLUUID& mesh_id) const;
     bool hasHeader(const LLUUID& mesh_id) const;
-    // true while a header request for the mesh is outstanding (LODs are parked in mPendingLOD)
-    bool headerPending(const LLUUID& mesh_id) const;
+    // Park the current skin on the shared header if it is still pending.
+    bool headerPending(const LLUUID& mesh_id, MeshDemand skin);
     // true once the main thread has stored at least one capability address (see constructUrl)
     bool hasCapabilities() const;
     // Thread: repo.  A header request failed.  permanent: the sim said there is no (usable) header; it is
@@ -834,7 +867,7 @@ public:
     // physics_only: the request was a requestPhysicsHeader one; nothing but its own wait is touched.
     void headerFailed(const LLVolumeParams& mesh_params, bool permanent, const RequestStats& stats,
                       bool physics_only = false);
-    // Thread: any but main.  A LOD or skin request ended for good (what: an LLMeshRetry::GAVE_UP_* bit).  transient:
+    // Thread: main.  A LOD or skin request ended for good (what: an LLMeshRetry::GAVE_UP_* bit).  transient:
     // recorded, so that a trigger may ask again; otherwise the record is dropped.
     void noteLoadFailure(const LLUUID& mesh_id, U8 what, bool transient);
     // Thread: main.  The record of the mesh (0: nothing was given up); its header bit is cleared, so that a new
@@ -1162,10 +1195,11 @@ public:
     void notifyLoadedMeshes();
     void notifyMeshLoaded(const LLVolumeParams& mesh_params, LLVolume* volume, S32 lod);
     void notifyMeshUnavailable(const LLVolumeParams& mesh_params, S32 request_lod, S32 volume_lod,
-                               MeshDemand demand);
+                               MeshDemand demand, RequestStats::Failure failure = RequestStats::Failure::Unrecorded);
     bool isAskedFor(const LLVOVolume& volume) const;
-    void notifySkinInfoReceived(LLMeshSkinInfo* info);
-    void notifySkinInfoUnavailable(const LLUUID& info, MeshDemand demand);
+    void notifySkinInfoReceived(LLMeshSkinInfo* info, MeshDemand demand);
+    void notifySkinInfoUnavailable(const LLUUID& info, MeshDemand demand,
+                                   RequestStats::Failure failure = RequestStats::Failure::Unrecorded);
     void notifyDecompositionReceived(LLModel::Decomposition* info, bool physics_mesh);
 
     S32 getActualMeshLOD(const LLVolumeParams& mesh_params, S32 lod);

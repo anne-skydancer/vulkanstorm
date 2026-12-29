@@ -59,16 +59,27 @@ def extract(work):
         source, 'static bool contains_skin(', '// Mutex:  LLMeshRepoThread::mMutex must be held on entry'
     ), encoding='utf-8')
     (work / 'results.inc').write_text(license_text + section(
-        header, '    class LODRequest : public RequestStats\n', '    //set of requested skin info'
+        header, '    class HeaderRequest : public RequestStats\n', '    //set of requested skin info'
     ) + section(
-        header, '    struct PendingLODs\n', '    using pending_lod_map ='
+        header, '    struct PendingLODs\n', '    // Requests in mSkinRequests,'
+    ), encoding='utf-8')
+    (work / 'ownership.inc').write_text(license_text + section(
+        source, 'static bool subscribed_lod(', 'void LLMeshRepoThread::loadMeshLOD(const LLVolumeParams&'
+    ) + section(
+        source, 'void LLMeshRepoThread::loadMeshLOD(const LLUUID&', 'U8* LLMeshRepoThread::getDiskCacheBuffer('
+    ) + section(
+        source, 'bool LLMeshRepoThread::headerPending(', 'bool LLMeshRepoThread::hasCapabilities('
+    ) + section(
+        source, 'void LLMeshRepoThread::headerFailed(', 'bool LLMeshRepoThread::headerGaveUp('
+    ) + section(
+        source, 'void LLMeshRepoThread::noteLoadFailure(', 'U8 LLMeshRepoThread::restartGivenUp('
+    ), encoding='utf-8')
+    (work / 'cancellation.inc').write_text(license_text + ''.join(
+        section(source, f'LLMesh{name}Handler::~LLMesh{name}Handler()', f'void LLMesh{name}Handler::processFailure(')
+        for name in ('Header', 'LOD', 'SkinInfo')
     ), encoding='utf-8')
     (work / 'header_lods.inc').write_text(license_text + section(
         source, '        if (has_pending_lods)', '\n    }\n\n    return MESH_OK;'
-    ), encoding='utf-8')
-    (work / 'header_race.inc').write_text(license_text + section(
-        source[source.index('pending_lod_map::mapped_type wishes{}'):],
-        '            LLMutexLock lock(mMutex);', '\n        }\n        return;'
     ), encoding='utf-8')
     (work / 'waiting.inc').write_text(license_text + section(
         header, 'class MeshLoadData\n', '\n};'
