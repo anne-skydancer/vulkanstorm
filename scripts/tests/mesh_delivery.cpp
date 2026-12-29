@@ -516,13 +516,20 @@ struct LLMeshRepoThread
     std::list<LLModel::Decomposition*> mDecompositionQ, mPhysicsQ;
     std::deque<FailedAsk> mFailedAskQ;
     void notifyLoadedMeshes();
+    MeshDemand responseToken(const LLVolume& volume) const
+    {
+        // Dispatch captures the generation before subscribers can change.
+        // Stream-only tests inject results without dispatching a request.
+        const auto& job = gMeshRepo.mLoadingMeshes[volume.detail].at(volume.params.id);
+        return job.mIssued ? job.mIssued : job.mDemand;
+    }
     void complete(LLVolume& volume)
     {
-        mLoadedQ.emplace_back(&volume, volume.params, volume.detail, gMeshRepo.demand(volume.params.id, volume.detail));
+        mLoadedQ.emplace_back(&volume, volume.params, volume.detail, responseToken(volume));
     }
     void fail(LLVolume& volume)
     {
-        mUnavailableQ.emplace_back(volume.params, volume.detail, gMeshRepo.demand(volume.params.id, volume.detail));
+        mUnavailableQ.emplace_back(volume.params, volume.detail, responseToken(volume));
     }
     MeshDemand claimSkin(int id)
     {
@@ -1088,8 +1095,9 @@ static void geometryOwnership()
     assert(second != first && requests.at(300201).mIssued == first);
     repo.dispatch(0, 1);
     assert(worker.asked.size() == 1);
-    auto stale = LLMeshRepoThread::LODRequest(old.getVolume()->params, 2, first);
-    worker.mUnavailableQ.push_back(stale);
+    worker.fail(*old.getVolume());
+    const auto stale = worker.mUnavailableQ.front();
+    assert(stale.mDemand == first);
     worker.mUnavailableQ.push_back(stale);
     worker.notifyLoadedMeshes();
     assert(!old.missing && !next.missing && !next.getVolume()->missing && repo.isAskedFor(next));
@@ -1127,6 +1135,21 @@ static void geometryOwnership()
     repo.remove(empty, 2);
     worker.notifyLoadedMeshes();
     assert(!requests.count(300202) && !empty.missing && !empty.getVolume()->missing);
+
+    // The decode finishes after a vacancy and a new registration. Its
+    // original generation can still serve the compatible replacement.
+    LLVOVolume joined(groupFor(300202, 1));
+    assert(repo.add(empty, 2));
+    repo.dispatch(0, 1);
+    const auto issued = worker.asked.back().second;
+    repo.remove(empty, 2);
+    assert(requests.at(300202).mVolumes.empty() && requests.at(300202).mIssued == issued);
+    assert(repo.add(joined, 2) && repo.demand(300202, 2) != issued);
+    worker.complete(orphan);
+    assert(worker.mLoadedQ.front().mDemand == issued);
+    worker.notifyLoadedMeshes();
+    assert(joined.loaded == 1 && !joined.missing && !empty.loaded && !empty.missing);
+    assert(!requests.count(300202) && !repo.sLODPending && repo.mPendingRequests.empty());
 
     // markDead can precede unregistering by many frames. A retained corpse
     // cannot tie the next wearer to an exhausted retry chain.
