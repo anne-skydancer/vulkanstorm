@@ -4077,6 +4077,7 @@ void LLMeshRepoThread::notifyLoadedMeshes()
     std::list<LLModel::Decomposition*> decomp_q;
     std::list<LLModel::Decomposition*> physics_q;
     std::vector<FailedAsk> due;
+    F64 now;
     {
         LLMutexLock lock(mLoadedMutex);
         loaded_queue.swap(mLoadedQ);
@@ -4087,7 +4088,7 @@ void LLMeshRepoThread::notifyLoadedMeshes()
         physics_q.swap(mPhysicsQ);
         // The asks that ended without data and whose wait is over are forgotten, so that the next ask for them starts
         // a new request.
-        const F64 now = LLTimer::getTotalSeconds();
+        now = LLTimer::getTotalSeconds();
         for (auto it = mFailedAskQ.begin(); it != mFailedAskQ.end();)
         {
             if (it->mAskAgainAt <= now)
@@ -4104,6 +4105,14 @@ void LLMeshRepoThread::notifyLoadedMeshes()
 
     const bool update_metrics = !loaded_queue.empty() || !unavil_queue.empty();
 
+    auto& delivery = gMeshRepo.mDeliveryLog;
+    delivery.begin(now, !loaded_queue.empty() || mStream.size() || !skin_info_q.empty(),
+                   [](unsigned second, const llmeshstream::DeliveryWindow& window)
+                   {
+                       LL_INFOS("MeshDelivery") << "mesh_delivery second=" << second << window << LL_ENDL;
+                   });
+    const F64 started = delivery.recording ? static_cast<F64>(LLTimer::getTotalSeconds()) : 0.;
+    auto* sample = delivery.recording ? &delivery.pass.results : nullptr;
     for (LoadedMesh& mesh : loaded_queue)
     {
         size_t bytes = 0; // position, normal, tangent, weights and indices, about
@@ -4112,8 +4121,10 @@ void LLMeshRepoThread::notifyLoadedMeshes()
             const auto& face = mesh.mVolume->getVolumeFace(i);
             bytes += (size_t)face.mNumVertices * 64 + (size_t)face.mNumIndices * 2;
         }
+        if (sample) delivery.pass.before_bytes += bytes;
         mStream.add(std::move(mesh), bytes, LLTimer::getTotalSeconds());
     }
+    if (sample) delivery.pass.before = mStream.size();
     // Display may skip a view or generate many views during one application tick.
     const U32 tick = LLFrameTimer::getFrameCount();
     if (mStreamFrame != tick)
@@ -4139,7 +4150,7 @@ void LLMeshRepoThread::notifyLoadedMeshes()
             }
             return true;
         };
-        mStream.drop(abandoned);
+        mStream.drop(abandoned, sample);
         // as when it was asked for: as urgent as the most urgent of the objects that wait for it
         auto urgency = [](const LoadedMesh& mesh)
         {
@@ -4167,7 +4178,14 @@ void LLMeshRepoThread::notifyLoadedMeshes()
             }
         };
         mStream.play(llmeshstream::Pace::after(gFrameIntervalSeconds.value()),
-                     [] { return LLTimer::getTotalSeconds(); }, urgency, abandoned, give);
+                     [] { return LLTimer::getTotalSeconds(); }, urgency, abandoned, give, sample);
+    }
+    if (sample)
+    {
+        delivery.pass.after = mStream.size();
+        delivery.pass.interval_us = static_cast<U64>(gFrameIntervalSeconds.value() * 1.e6 + .5);
+        const F64 elapsed = static_cast<F64>(LLTimer::getTotalSeconds()) - started;
+        delivery.pass.geometry_us = elapsed > 0. ? static_cast<U64>(elapsed * 1.e6 + .5) : 0;
     }
 
     unavil_queue.insert(unavil_queue.begin(), mHeldUnavailable.begin(), mHeldUnavailable.end());
@@ -4192,6 +4210,7 @@ void LLMeshRepoThread::notifyLoadedMeshes()
     {
         gMeshRepo.notifySkinInfoReceived(skin.mInfo, skin.mDemand);
     }
+    if (sample) delivery.finish();
     for (const auto& req : skin_info_unavail_q)
     {
         gMeshRepo.notifySkinInfoUnavailable(req.mId, req.mDemand, req.mFailure);
@@ -5548,6 +5567,7 @@ static bool publish_geometry(LLMeshRepository::mesh_load_map& waiting,
         if (current != recipient.displayed.get() && (!current || current->getParams() != params)) continue;
         if (decoded)
         {
+            if (gMeshRepo.mDeliveryLog.recording) ++gMeshRepo.mDeliveryLog.pass.callbacks;
             object->notifyMeshLoaded();
             continue;
         }
@@ -5586,6 +5606,7 @@ void LLMeshRepository::notifySkinInfoReceived(LLMeshSkinInfo* info, MeshDemand d
     {
         if (wants_mesh(vobj, info->mMeshID))
         {
+            if (mDeliveryLog.recording) ++mDeliveryLog.pass.skins;
             vobj->notifySkinInfoLoaded(info);
             // A worn mesh and its skin belong together (owner, 2026-12-26): when the skin comes after the mesh was
             // given up, the mesh is asked for again.  LLVOVolume::notifyMeshLoaded does the same for the skin.

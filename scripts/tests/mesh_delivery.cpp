@@ -2,6 +2,7 @@
 // The generated includes come from llmeshrepository, llvolume, llvovolume and llvoavatar.
 #include "llfirstmesh.h"
 #include "llmeshstream.h"
+#include "llmeshdeliverylog.h"
 #include "llmeshretry.h"
 #include <boost/unordered/unordered_flat_set.hpp>
 #include <boost/container/small_vector.hpp>
@@ -23,6 +24,7 @@
 #include <optional>
 #include <queue>
 #include <set>
+#include <sstream>
 #include <tuple>
 #include <unordered_map>
 #include <vector>
@@ -272,6 +274,7 @@ struct LLMeshRepository
     using mesh_load_map = std::unordered_map<LLUUID, MeshLoadData>;
     using skin_load_map = mesh_load_map;
     mesh_load_map mLoadingMeshes[4], mLoadingSkins;
+    llmeshstream::DeliveryLog mDeliveryLog;
     std::unordered_map<LLUUID, MeshDemand> mSkinInFlight;
     using skin_map = std::map<int, LLPointer<LLMeshSkinInfo>>;
     skin_map mSkinMap;
@@ -1133,6 +1136,9 @@ static void liveDestinations()
 static void destinationBudget()
 {
     auto& repo = gMeshRepo;
+    auto& log = repo.mDeliveryLog;
+    log = {};
+    constexpr std::size_t cost = 100000 * 64 + 6;
     LLMeshRepoThread worker;
     repo.mThread = &worker;
     LLVOVolume near(groupFor(300207, 0)), far(groupFor(300208, 0)), joined(groupFor(300208, 1));
@@ -1151,17 +1157,28 @@ static void destinationBudget()
     worker.complete(third);
     worker.notifyLoadedMeshes();
     assert(worker.mStream.size() == 3);
+    assert(log.window.peak == 3 && log.window.left_bytes == cost * 3 && !log.window.served);
     assert(repo.add(joined, 2)); // joins after intake but before the stream is played
     ++LLFrameTimer::count;
     worker.notifyLoadedMeshes();
     // Sharing the second payload must cost exactly one stream admission.
     assert(near.loaded == 1 && far.loaded == 1 && joined.loaded == 1 && !distant.loaded);
+    assert(log.pass.results.served == 2 && log.pass.callbacks == 3 && log.pass.after_bytes == cost);
+    assert(log.window.peak_bytes == cost * 3 && log.window.served_bytes == cost * 2);
     assert(far.getVolume()->mMeshFaces == second.mMeshFaces && joined.getVolume()->mMeshFaces == second.mMeshFaces);
     assert(worker.mStream.size() == 1);
     worker.notifyLoadedMeshes();
     assert(!distant.loaded);
     LLFrameTimer::held = false;
+    LLTimer::now += 2.;
+    gFrameIntervalSeconds.seconds = 2.;
+    distant.changed = [] { LLTimer::now += 0.002; };
     worker.notifyLoadedMeshes();
+    gFrameIntervalSeconds.seconds = 0.05;
+    LLTimer::now = 0.;
+    const auto& stall = log.window.stall;
+    assert(log.window.passes == 1 && stall.interval_us == 2000000 && stall.geometry_us == 2000);
+    assert(stall.before == 1 && stall.before_bytes == cost && !stall.after && !stall.after_bytes);
     assert(distant.loaded == 1 && !worker.mStream.size());
     assert(worker.asked.size() == 3 && !repo.sLODPending);
 
@@ -1183,6 +1200,9 @@ static void destinationBudget()
     const int before = LLViewerStatsRecorder::instance().published;
     worker.notifyLoadedMeshes();
     assert(a.loaded && !b.loaded && c.loaded && !b.getVolume()->publications);
+    assert(log.pass.results.discarded_bytes == cost && log.pass.results.bytes == cost * 2);
+    assert(log.window.discarded == 1 && log.window.callbacks == 3 && !log.window.left_bytes);
+    assert(log.window.stall.interval_us == 2000000 && log.window.stall.callbacks == 1);
     assert(LLViewerStatsRecorder::instance().published == before + 2);
     assert(!worker.mStream.size() && repo.mLoadingMeshes[2].empty());
     repo.mThread = nullptr;
@@ -1294,6 +1314,7 @@ static void geometryShutdown()
 static void stream()
 {
     auto& repo = gMeshRepo;
+    repo.mDeliveryLog = {};
     LLMeshRepoThread worker;
     constexpr int PEOPLE = 60, PIECES = 4; // 2 MB a piece, 8 MB a person: two people a frame
     std::vector<LLVolume> meshes(PEOPLE * PIECES);
@@ -1351,6 +1372,9 @@ static void stream()
     for (int i = 0, left = 0; left < 3; ++i) if (repo.isAskedFor(crowd[i])) { repo.remove(crowd[i]); ++left; }
     worker.notifyLoadedMeshes();
     assert(worker.mStream.size() == 3);
+    const auto& pass = repo.mDeliveryLog.pass;
+    assert(pass.results.discarded_bytes == 3 * (60000 * 64 + 6));
+    assert(pass.before == 8 && pass.after_bytes == 3 * (60000 * 64 + 6));
     while (worker.mStream.size()) worker.notifyLoadedMeshes();
     gFrameIntervalSeconds.seconds = 0.05;
 
@@ -1380,6 +1404,7 @@ static void stream()
 static void intake()
 {
     auto& repo = gMeshRepo;
+    repo.mDeliveryLog = {};
     LLMeshRepoThread worker;
     std::vector<LLVolume> meshes(1000);
     LLVolume other{{9}};
@@ -1399,6 +1424,8 @@ static void intake()
     worker.mPhysicsQ.push_back(&data);
     worker.notifyLoadedMeshes();
     for (unsigned i = 0; i < crowd.size(); ++i) assert(crowd[i].loaded == (i == 1 || i == 2 ? 0 : 1));
+    const auto& sample = repo.mDeliveryLog.window;
+    assert(sample.callbacks == 9998 && sample.served == 1000 && sample.discarded == 1 && !sample.left_bytes);
     assert(LLPrimitive::getVolumeManager()->refVolume(meshes[0].params, 3)->publications == 1);
     assert(repo.mLoadingMeshes[3].empty() && worker.mLoadedQ.empty() && repo.decomp == 1 && repo.physics == 1);
 
@@ -1466,6 +1493,7 @@ static void lodAndSkin()
     assert(repo.add(object, -1));
     worker.completeSkin(skin);
     worker.notifyLoadedMeshes();
+    assert(repo.mDeliveryLog.pass.skins == 1 && !repo.mDeliveryLog.pass.callbacks);
     assert(object.skins == 1 && object.skin == &skin);
     repo.mSkinMap.erase(41); // aged out
     assert(repo.add(object, -1));
@@ -2067,6 +2095,41 @@ static void workerWake()
     }
 }
 
+static void deliveryLog()
+{
+    llmeshstream::DeliveryLog log;
+    unsigned reports = 0;
+    auto report = [&](unsigned second, const llmeshstream::DeliveryWindow& window)
+    {
+        assert(second == ++reports && window.passes == 1);
+        std::ostringstream line;
+        line << window;
+        assert(line.str().find(" pass_bytes=33554432 ") != std::string::npos);
+        assert(line.str().size() < 1024);
+    };
+    log.begin(0., false, report);
+    assert(!log.recording && !log.second);
+    for (unsigned i = 0; i < 181; ++i)
+    {
+        log.begin(17. + i, true, report);
+        if (i == 180) break;
+        assert(log.recording);
+        log.pass.before = 1;
+        log.pass.before_bytes = log.pass.results.bytes = 32 * 1024 * 1024;
+        log.pass.results.served = 1;
+        log.finish();
+    }
+    assert(reports == 180 && !log.recording);
+    log.begin(1024., true, report);
+    assert(reports == 180 && !log.recording);
+    log = {};
+    log.begin(4., true, report);
+    log.finish();
+    log.begin(26., false, [&](unsigned second, const auto&) { assert(second == 1); ++reports; });
+    assert(reports == 181 && !log.recording && log.second == 23);
+    std::puts("PASS mesh delivery diagnostic, queue balance, callback cancellation, skin fan-out, stalls and 180-second bound");
+}
+
 int main()
 {
     for (int groups : {1, 2, 4})
@@ -2102,6 +2165,7 @@ int main()
     requestOwners();
     std::puts("PASS shared header, retry ownership, stale skin and geometry, deferred failures, cancellation and shutdown");
     workerWake();
+    deliveryLog();
     std::puts("PASS skin ownership, cancellation, retry, delivery, wake and shutdown");
     std::puts("PASS mesh delivery: a share per frame, the nearest first, asking again while told, failures of old requests, skin, the wearer's gate, leaving, order of dispatch");
 }

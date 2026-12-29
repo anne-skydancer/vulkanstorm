@@ -27,6 +27,13 @@ struct Pace
     }
 };
 
+// Optional development counters. A subscriber can disappear before sorting
+// or during a preceding callback. Neither case consumes a delivery share.
+struct Consumption
+{
+    std::size_t served = 0, bytes = 0, discarded_bytes = 0;
+};
+
 template<class T>
 class Buffer
 {
@@ -42,15 +49,21 @@ public:
     }
 
     template<class Test>
-    void drop(Test test)
+    void drop(Test test, Consumption* sample = nullptr)
     {
-        std::erase_if(mPieces, [&](const Piece& piece) { return test(piece.what); });
+        std::erase_if(mPieces, [&](const Piece& piece)
+        {
+            if (!test(piece.what)) return false;
+            if (sample) sample->discarded_bytes += piece.bytes;
+            return true;
+        });
     }
 
     // One frame's share. The first piece always goes, however big. Pieces of one person that arrived together are
     // equally urgent and go together; a piece that waits becomes more urgent, so someone far away gets a turn too.
     template<class Clock, class Urgency, class Abandoned, class Give>
-    void play(const Pace& pace, Clock clock, Urgency urgency, Abandoned abandoned, Give give)
+    void play(const Pace& pace, Clock clock, Urgency urgency, Abandoned abandoned, Give give,
+              Consumption* sample = nullptr)
     {
         if (mPieces.empty())
         {
@@ -70,11 +83,17 @@ public:
             // one decoded payload for each result that still has subscribers.
             if (count && abandoned(piece.what))
             {
+                if (sample) sample->discarded_bytes += piece.bytes;
                 ++count;
                 continue;
             }
             if (count && (piece.bytes > remaining || clock() - begin >= pace.seconds)) break;
             remaining -= (std::min)(remaining, piece.bytes);
+            if (sample)
+            {
+                ++sample->served;
+                sample->bytes += piece.bytes;
+            }
             give(piece.what);
             ++count;
         }

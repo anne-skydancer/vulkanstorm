@@ -38,6 +38,7 @@
 #include <boost/unordered/unordered_flat_set.hpp>
 #include "llassettype.h"
 #include "llmeshstream.h"
+#include "llmeshdeliverylog.h"
 #include "llmodel.h"
 #include "lluuid.h"
 #include "llviewertexture.h"
@@ -1238,6 +1239,7 @@ public:
 
     typedef std::unordered_map<LLUUID, MeshLoadData> mesh_load_map;
     mesh_load_map mLoadingMeshes[4];
+    llmeshstream::DeliveryLog mDeliveryLog; // development only, main thread
 
     // <FS:Ansariel> DAE export
     LLUUID getCreatorFromHeader(const LLUUID& mesh_id);
