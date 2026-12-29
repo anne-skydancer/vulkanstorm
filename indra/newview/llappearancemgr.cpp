@@ -2426,6 +2426,15 @@ void LLAppearanceMgr::updateCOF(LLInventoryModel::item_array_t& body_items_new,
         }
         LLAttachmentsMgr::instance().replaceOutfit(wanted);
     }
+    else
+    {
+        // Only the newly selected, restriction-filtered items renew intent.
+        // The carried-over links may still reflect an older COF transaction.
+        for (const auto& item : obj_items_new)
+        {
+            LLAttachmentsMgr::instance().reselectOutfitItem(item->getLinkedUUID());
+        }
+    }
     slam_inventory_folder(getCOF(), contents, link_waiter);
 
     LL_DEBUGS("Avatar") << self_av_string() << "waiting for LLUpdateAppearanceOnDestroy" << LL_ENDL;
@@ -2852,6 +2861,10 @@ void LLAppearanceMgr::updateAppearanceFromCOF(bool enforce_item_restrictions,
     // Update attachments to match those requested.
     if (isAgentAvatarValid())
     {
+        const bool complete_cof = getCOFVersion() != LLViewerInventoryCategory::VERSION_UNKNOWN &&
+                                  gInventory.isCategoryComplete(current_outfit_id);
+        if (complete_cof) LLAttachmentsMgr::instance().clearUnlinkedWithdrawals();
+
         // Include attachments which should be in COF but don't have their link created yet
         std::set<LLUUID> pendingAttachments;
         LLAttachmentsMgr::instance().getPendingAttachments(pendingAttachments);
@@ -2896,7 +2909,7 @@ void LLAppearanceMgr::updateAppearanceFromCOF(bool enforce_item_restrictions,
 
         // Take off the attachments that will no longer be in the outfit.
         // (don't remove attachments until avatar is fully loaded - reduces random attaching/detaching/reattaching at log-on)
-        if (gAgentAvatarp->isFullyLoaded())
+        if (gAgentAvatarp->isFullyLoaded() && complete_cof)
         {
             LLAgentWearables::userRemoveMultipleAttachments(objects_to_remove);
         }
@@ -4656,9 +4669,10 @@ void LLAppearanceMgr::removeItemsFromAvatar(const uuid_vec_t& ids_to_remove, nul
         // </FS:Ansariel>
 
         LLViewerInventoryItem *item = gInventory.getItem(linked_item_id);
-        if (item && item->getType() == LLAssetType::AT_OBJECT)
+        if (!item || item->getType() == LLAssetType::AT_OBJECT)
         {
-            LL_DEBUGS("Avatar") << "ATT removing attachment " << item->getName() << " id " << item->getUUID() << LL_ENDL;
+            // A link's base may have disappeared while its request was queued.
+            LL_DEBUGS("Avatar") << "ATT cancelling attachment " << linked_item_id << LL_ENDL;
             LLAttachmentsMgr::instance().removeFromOutfit(linked_item_id);
         }
         if (item && item->getType() == LLAssetType::AT_BODYPART)
@@ -4903,14 +4917,15 @@ bool LLAppearanceMgr::isOutfitChangeRunning() const
     return mIsInUpdateAppearanceFromCOF || LLWearableHoldingPattern::countActive() > 0;
 }
 
-void LLAppearanceMgr::registerAttachment(const LLUUID& item_id)
+void LLAppearanceMgr::registerAttachment(const LLUUID& item_id, bool late)
 {
+    if (item_id.isNull()) return;
     LLViewerInventoryItem *item = gInventory.getItem(item_id);
     LL_DEBUGS("Avatar") << "ATT registering attachment "
                         << (item ? item->getName() : "UNKNOWN") << " " << item_id << LL_ENDL;
     gInventory.addChangedMask(LLInventoryObserver::LABEL, item_id);
 
-    LLAttachmentsMgr::instance().onAttachmentArrived(item_id);
+    LLAttachmentsMgr::instance().onAttachmentArrived(item_id, late);
 
     // <FS:Ansariel> Better attachment list
     //mAttachmentsChangeSignal();
@@ -4919,6 +4934,7 @@ void LLAppearanceMgr::registerAttachment(const LLUUID& item_id)
 
 void LLAppearanceMgr::unregisterAttachment(const LLUUID& item_id)
 {
+    if (item_id.isNull()) return;
     LLViewerInventoryItem *item = gInventory.getItem(item_id);
     LL_DEBUGS("Avatar") << "ATT unregistering attachment "
                         << (item ? item->getName() : "UNKNOWN") << " " << item_id << LL_ENDL;

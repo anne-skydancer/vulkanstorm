@@ -155,7 +155,7 @@ public:
 
     // Attachment link management
     void unregisterAttachment(const LLUUID& item_id);
-    void registerAttachment(const LLUUID& item_id);
+    void registerAttachment(const LLUUID& item_id, bool late = false);
     bool getAttachmentInvLinkEnable() const { return mAttachmentInvLinkEnabled; }
     void setAttachmentInvLinkEnable(bool val);
 

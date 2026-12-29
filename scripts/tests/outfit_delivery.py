@@ -52,18 +52,22 @@ def extract(out):
              ('void LLViewerObject::addNVPair(', 'bool LLViewerObject::removeNVPair('),
              ('bool    LLViewerObject::isTempAttachment()', 'bool LLViewerObject::isHiglightedOrBeacon('),
              ('const LLUUID &LLViewerObject::getAttachmentItemID()', 'EObjectUpdateType LLViewerObject::getLastUpdateType('),
-             ('const LLUUID &LLViewerObject::extractAttachmentItemID()', 'const std::string& LLViewerObject::getAttachmentItemName('))
-    # Keep the actual ordinary-update ordering, including mutation before the
-    # stale check. Omit transforms, extended attributes and parenting.
+             ('LLUUID LLViewerObject::getAttachmentItemIDFromNV()', 'const std::string& LLViewerObject::getAttachmentItemName('))
+    # Stamp the accepted packet before late registration, as in the viewer.
+    # Omit transforms, extended attributes and parenting.
     print('bool LLViewerObject::readFull(LLMessageSystem* mesgsys) {\n'
           'constexpr int block_num = 0, update_type = OUT_FULL;\n'
-          'bool received_names = false; const auto* cur_parentp = getParent();', file=out)
+          'bool received_names = false; const auto* cur_parentp = getParent();\n'
+          'constexpr U32 cached_packet = LLAttachmentIdentity::NONE; '
+          'constexpr U32 cached_content = LLAttachmentIdentity::NONE;', file=out)
     sections('llviewerobject.cpp',
+             ('const U32 packet_id = mesgsys ? mesgsys->getCurrentRecvPacketID()', '    if (cur_parentp)'),
              ('S32 nv_size = mesgsys->getSizeFast(_PREHASH_ObjectData, block_num, _PREHASH_NameValue);',
-              '// Clear out any existing generic data'),
-             ('const U32 packet_id = mesgsys ? mesgsys->getCurrentRecvPacketID()', '    if (!stale_update &&'),
+              '// Clear out any existing generic data'))
+    print('if (!stale_update) mLatestRecvPacketID = packet_id;', file=out)
+    sections('llviewerobject.cpp',
              ('    if (received_names && cur_parentp &&', '    if (sPingInterpolate && mesgsys != NULL)'))
-    print('if (stale_update) return false;\nmLatestRecvPacketID = packet_id;\nreturn true; }', file=out)
+    print('return !stale_update; }', file=out)
     sections('llviewerjointattachment.cpp',
              ('bool LLViewerJointAttachment::isObjectAttached(', None),
              ('bool LLViewerJointAttachment::addObject(', '    setupDrawable(object);'))
@@ -76,8 +80,7 @@ def extract(out):
     print('return attachment; }', file=out)  # omit rigging, appearance and UI
     sections('llvoavatarself.cpp',
              ('bool LLVOAvatarSelf::isWearingAttachment(', 'boost::signals2::connection LLVOAvatarSelf::setAttachmentCallback('),
-             ('const LLViewerJointAttachment *LLVOAvatarSelf::attachObject(', '        gInventory.wearAttachmentsOnAvatarCheckRemove('))
-    print('} return attachment; }', file=out)  # through registerAttachment
+             ('const LLViewerJointAttachment *LLVOAvatarSelf::attachObject(', 'bool LLVOAvatarSelf::detachObject('))
     # Unused callback argument in process_name_value, S32 vs size_type in the planner.
     print('#ifdef _MSC_VER\n#pragma warning(push)\n#pragma warning(disable: 4018 4100)\n'
           '#else\n#pragma GCC diagnostic push\n#pragma GCC diagnostic ignored "-Wsign-compare"\n'
@@ -88,7 +91,8 @@ def extract(out):
     print('#ifdef _MSC_VER\n#pragma warning(pop)\n#else\n#pragma GCC diagnostic pop\n#endif', file=out)
     sections('llagentwearables.cpp',
              ('void LLAgentWearables::userRemoveMultipleAttachments(', '// Returns false if the given wearable'))
-    print('void LLAppearanceMgr::plan(LLInventoryModel::item_array_t obj_items) {', file=out)
+    print('void LLAppearanceMgr::plan(LLInventoryModel::item_array_t obj_items) {\n'
+          'const auto current_outfit_id = getCOF();', file=out)
     sections('llappearancemgr.cpp',
              ('    // Update attachments to match those requested.', '    if(!wear_items.size())'))
     print('}', file=out)

@@ -984,6 +984,12 @@ void RlvHandler::onAttach(const LLViewerObject* pAttachObj, const LLViewerJointA
         }
     }
 
+}
+
+// Physical object restrictions take effect on binding. Inventory work can
+// follow later, once this attachment has an item ID.
+void RlvHandler::onAttachmentItem(const LLViewerObject* pAttachObj)
+{
     // Fetch the inventory item if it isn't already (we need it in case of a reattach-on-detach) and rename it if appropriate
     if ( (STATE_STARTED == LLStartUp::getStartupState()) && (gInventory.isInventoryUsable()) )
     {

@@ -34,6 +34,7 @@
 #include "llsd.h"
 #include "lluuid.h"
 
+#include <deque>
 #include <map>
 #include <set>
 #include <vector>
@@ -84,12 +85,18 @@ class LLAttachmentsMgr: public LLSingleton<LLAttachmentsMgr>
     virtual ~LLAttachmentsMgr();
 
 public:
+    // The automatic plan, a user action and a refresh can have identical
+    // wire fields. Only a restore may be satisfied without a send.
+    enum class Source { REQUEST, RESTORE, REFRESH };
     // Stores info for attachments that will be requested during idle.
     struct AttachmentsInfo
     {
         LLUUID mItemID;
         U8 mAttachmentPt;
         bool mAdd;
+        Source mSource = Source::REQUEST;
+        bool mWatchRestore = false;
+        F64 mMissingSince = -1.;
     };
     typedef std::deque<AttachmentsInfo> attachments_vec_t;
 
@@ -98,6 +105,7 @@ public:
     bool addAttachmentRequest(const LLUUID& item_id,
                               const U8 attachment_pt,
                               const bool add, const bool fRlvForce = false);
+    bool addAttachmentRestore(const LLUUID& item_id);
 // [/RLVa:KB]
 //  void addAttachmentRequest(const LLUUID& item_id,
 //                              const U8 attachment_pt,
@@ -106,7 +114,23 @@ public:
     void requestAttachments(attachments_vec_t& attachment_requests);
     static void onIdle(void *);
 
-    void onAttachmentArrived(const LLUUID& inv_item_id);
+    void onAttachmentArrived(const LLUUID& inv_item_id, bool late = false);
+    bool acceptsLateAttachment(const LLUUID& item_id) const;
+    bool isWithdrawn(const LLUUID& item_id) const;
+
+    // During synchronous replacement the retiring root has left the joint
+    // but its successor has not yet been published. Preserve only this link.
+    class Replacement
+    {
+    public:
+        explicit Replacement(const LLUUID& item_id);
+        ~Replacement();
+        Replacement(const Replacement&) = delete;
+        Replacement& operator=(const Replacement&) = delete;
+    private:
+        bool mActive;
+        LLUUID mPrevious;
+    };
 
     void onDetachRequested(const LLUUID& inv_item_id);
     void onDetachCompleted(const LLUUID& inv_item_id);
@@ -114,6 +138,8 @@ public:
     // Called after restrictions have been applied and before the inventory change.
     void removeFromOutfit(const LLUUID& item_id);
     void replaceOutfit(const std::set<LLUUID>& wanted);
+    void reselectOutfitItem(const LLUUID& item_id);
+    void clearUnlinkedWithdrawals();
     bool keepAttachmentLink(const LLUUID& item_id) const;
 
     void clearPendingAttachmentLink(const LLUUID& idItem);
@@ -157,7 +183,7 @@ public:
     bool isGateHolding() const { return mGateHolding; }
 
 protected:
-    void onRegisterAttachmentComplete(const LLUUID& id_item_link);
+    void onRegisterAttachmentComplete(const LLUUID& item_id, U32 serial, const LLUUID& id_item_link);
     friend class LLRegisterAttachmentCallback;
 
 private:
@@ -177,6 +203,8 @@ private:
     };
 
     void onIdle();
+    bool queueAttachment(const LLUUID& item_id, U8 point, bool add, bool force, Source source);
+    bool hasExplicitRequest(const LLUUID& item_id) const;
     void requestPendingAttachments();
     void linkRecentlyArrivedAttachments();
     void expireOldAttachmentRequests();
@@ -185,6 +213,7 @@ private:
 
     // Attachments that we are planning to rez but haven't requested from the server yet.
     attachments_vec_t mPendingAttachments;
+    LLUUID mReplacing;
 
     // Attachments that have been requested from server but have not arrived yet.
     LLItemRequestTimes mAttachmentRequests;
@@ -197,6 +226,7 @@ private:
     LLTimer mCOFLinkBatchTimer;
     // Attachments that have pending COF link creation
     std::set<LLUUID> mPendingAttachLinks;
+    std::set<LLUUID> mUnresolvedLinkTargets;
     // Inventory can observe a link before its create callback. Only pending
     // links hold the gate, but every outstanding callback needs its disposition.
     enum class LinkIntent { CHECK_WORN, KEEP, REMOVE };
@@ -204,15 +234,22 @@ private:
     {
         F64 sent;
         LinkIntent intent;
+        U32 serial;
     };
     std::map<LLUUID, LinkRequest> mLinkCallbacks;
+    U32 mLinkSerial = 0;
+    // SATISFIED retains the source of a live restore across duplicate updates,
+    // so they cannot recreate a link lost in a later COF transaction.
     // The timer limits waiting, not how late an object can arrive. CANCELLED
     // still expects a reply, even after an older object leaves. OBSOLETE
     // protects against repeated registration until the late object leaves.
-    enum class ArrivalIntent { ADD, RESTORE, CANCELLED, OBSOLETE };
+    // UNLINKING has no issued request or registered root to retire it.
+    // It lasts only until a complete COF observes removal, or a new selection.
+    // RESELECTED permits identity while a newer outfit replaces that link.
+    // The outfit transaction, not the late root, owns creation of the link.
+    enum class ArrivalIntent { ADD, RESTORE, SATISFIED, CANCELLED, OBSOLETE, UNLINKING, RESELECTED };
     std::map<LLUUID, ArrivalIntent> mAwaitingArrival;
     void selectAttachment(const LLUUID& item_id);
-    bool isWithdrawn(const LLUUID& item_id) const;
 
     static bool isTeleportUnderWay();
     bool isRequestPendingToSend(const LLUUID& inv_item_id) const;

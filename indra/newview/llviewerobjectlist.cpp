@@ -28,6 +28,7 @@
 
 #include "llviewerobjectlist.h"
 #include "llattachmentdelivery.h"
+#include "llattachmentidentity.h"
 #include "llattachmenttraffic.h"
 
 #include "message.h"
@@ -382,10 +383,12 @@ LLViewerObject* LLViewerObjectList::processObjectUpdateFromCache(LLVOCacheEntry*
     const bool got_local = cached_dpp->unpackU32(local_id, "LocalID");
     const bool got_pcode = cached_dpp->unpackU8(pcode, "PCode");
     const bool decoded = got_id && got_local && got_pcode && local_id == entry->getLocalID();
-    if (decoded)
-        LLAttachmentDelivery::note(regionp, local_id, fullid, LLAttachmentDelivery::Step::Replay);
-    else
+    if (!decoded || fullid.isNull())
+    {
         LLAttachmentDelivery::unkeyed(LLAttachmentDelivery::Unkeyed::Incomplete);
+        return nullptr;
+    }
+    LLAttachmentDelivery::note(regionp, local_id, fullid, LLAttachmentDelivery::Step::Replay);
 
     // <FS:Ansariel> Don't process derendered objects
     if (mDerendered.end() != mDerendered.find(fullid))
@@ -405,8 +408,14 @@ LLViewerObject* LLViewerObjectList::processObjectUpdateFromCache(LLVOCacheEntry*
 
     objectp = findObject(fullid);
 
+    const U32 cached_packet = entry->getContentPacket() != LLAttachmentIdentity::NONE ?
+        entry->getContentPacket() : entry->getPairPacket();
     if (objectp)
     {
+        // A deferred replay must not remap an existing root to an old slot.
+        if (objectp->isAttachment() && objectp->getRegion() == regionp && objectp->mLocalID != local_id &&
+            (!entry->hasCurrentPair() || LLAttachmentIdentity::older(cached_packet, objectp->mLatestRecvPacketID)))
+            return nullptr;
         if(!objectp->isDead() && (objectp->mLocalID != entry->getLocalID() ||
             objectp->getRegion() != regionp))
         {
@@ -458,9 +467,13 @@ LLViewerObject* LLViewerObjectList::processObjectUpdateFromCache(LLVOCacheEntry*
         LL_WARNS() << "Dead object " << objectp->mID << " in UUID map 1!" << LL_ENDL;
     }
 
-    // A cache hit is an announcement by this region as well (see processObjectUpdate)
-    objectp->mLastUpdateHost = regionp->getHost();
-    objectp->mLastUpdateTime = LLTimer::getTotalSeconds();
+    // Disk replay alone cannot establish that this region announced a root.
+    if (entry->hasCurrentPair() && objectp->getRegion() == regionp && regionp->getCacheEntry(local_id) == entry &&
+        !LLAttachmentIdentity::older(cached_packet, objectp->mLatestRecvPacketID))
+    {
+        objectp->mLastUpdateHost = regionp->getHost();
+        objectp->mLastUpdateTime = LLTimer::getTotalSeconds();
+    }
     processUpdateCore(objectp, NULL, 0, OUT_FULL_CACHED, cached_dpp, justCreated, true);
     objectp->loadFlags(entry->getUpdateFlags()); //just in case, reload update flags from cache.
 
@@ -666,6 +679,10 @@ void LLViewerObjectList::processObjectUpdate(LLMessageSystem *mesgsys,
         }
         objectp = findObject(fullid);
 
+        if (objectp && objectp->isAttachment() && objectp->getRegion() == regionp && objectp->mLocalID != local_id &&
+            LLAttachmentIdentity::older(mesgsys->getCurrentRecvPacketID(), objectp->mLatestRecvPacketID))
+            continue;
+
         if (compressed)
         {
             LL_DEBUGS("ObjectUpdate") << "uuid " << fullid << " received compressed data from message (earlier in function)" << LL_ENDL;
@@ -794,8 +811,13 @@ void LLViewerObjectList::processObjectUpdate(LLMessageSystem *mesgsys,
 #endif
 
         // Who announced this object, and when: the outfit check tells phantom attachments from real ones by it
-        objectp->mLastUpdateHost = gMessageSystem->getSender();
-        objectp->mLastUpdateTime = LLTimer::getTotalSeconds();
+        if (mesgsys->getSender() == regionp->getHost() &&
+            (objectp->getRegion() != regionp ||
+             !LLAttachmentIdentity::older(mesgsys->getCurrentRecvPacketID(), objectp->mLatestRecvPacketID)))
+        {
+            objectp->mLastUpdateHost = mesgsys->getSender();
+            objectp->mLastUpdateTime = LLTimer::getTotalSeconds();
+        }
 
         //bool bCached = false;
         if (compressed)
@@ -1743,6 +1765,7 @@ void LLViewerObjectList::killAnimatedObjects()
 void LLViewerObjectList::killObjects(LLViewerRegion *regionp)
 {
     LL_PROFILE_ZONE_SCOPED;
+    LLAttachmentIdentity::pending<LLUUID>().leave(regionp);
     LLViewerObject *objectp;
 
     // The agent avatar and its attachments are never killed: they move to the agent's region.  Move them before

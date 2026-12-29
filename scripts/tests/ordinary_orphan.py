@@ -29,7 +29,12 @@ def extract(work):
     write('cleanup.inc', listing, section(listing, 'void LLViewerObjectList::cleanupReferences(',
                                           'bool LLViewerObjectList::killObject('))
     update = section(objects, 'U32 LLViewerObject::processUpdateMessage(', '    // Set the change flags for scale')
-    parenting = section(update, '    // Fix object parenting.', '    new_rot.normQuat();')
+    write('metadata.inc', objects, section(update, '    const U32 packet_id = mesgsys ?', '    if (cur_parentp)')
+          + section(update, '        // A CRC-only reannouncement', '        switch(update_type)'))
+    visit = section(objects, 'void LLViewerObject::setRegion(', '    mRegionp = regionp;')
+    write('visit.inc', objects, section(visit, '    if(regionp != mRegionp)', '        if (mAttachmentItemID.isNull()') + '    }')
+    parenting = section(update, '    const U32 packet_id = mesgsys ?', '    const bool accept_state =')
+    parenting += section(update, '    // Fix object parenting.', '    new_rot.normQuat();')
     # Omit only ping interpolation between parenting and the subsequent packet check.
     parenting += update[update.index('    // Set the generic change flags...'):]
     parenting += section(objects, '    if (mDrawable.notNull())\n    {\n        // Don\'t clear invisibility',

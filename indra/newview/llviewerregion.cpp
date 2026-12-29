@@ -3147,6 +3147,7 @@ LLViewerRegion::eCacheUpdateResult LLViewerRegion::cacheFullUpdate(LLDataPackerB
                 }
             }
             entry->updateEntry(crc, dp);
+            entry->recordContentPacket(packet_id);
 
             recordCacheReceipt(this, entry, packet_id, LLAttachmentDelivery::Route::Compressed);
             decodeBoundingInfo(entry);
@@ -3162,6 +3163,7 @@ LLViewerRegion::eCacheUpdateResult LLViewerRegion::cacheFullUpdate(LLDataPackerB
         // Create new entry and add to map
         result = CACHE_UPDATE_ADDED;
         entry = new LLVOCacheEntry(local_id, crc, dp);
+        entry->recordContentPacket(packet_id);
         entry->acceptCachePacket(packet_id);
         record(LLStatViewer::OBJECT_CACHE_HIT_RATE, LLUnits::Ratio::fromValue(0));
 

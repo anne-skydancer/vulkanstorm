@@ -166,6 +166,8 @@ public:
     static void cleanupVOClasses();
 
     void            addNVPair(const std::string& data);
+    static void     applyAttachmentPair(LLMessageSystem* msg, const LLUUID& root, LLViewerObject* object,
+                                        const std::string& field, bool remove);
     bool            removeNVPair(const std::string& name);
     LLNameValue*    getNVPair(const std::string& name) const;           // null if no name value pair by that name
 
@@ -967,7 +969,8 @@ protected:
     void setParticleSource(const LLPartSysData& particle_parameters, const LLUUID& owner_id);
 
 private:
-    void setNameValueList(const std::string& list);     // clears nv pairs and then individually adds \n separated NV pairs from \0 terminated string
+    void setNameValueList(const std::string& list, bool protect_attachment = false);
+    bool applyPendingAttachmentIdentity();
     void deleteTEImages(); // correctly deletes list of images
 
 protected:
@@ -980,6 +983,7 @@ protected:
     F64Seconds      mLastInterpUpdateSecs;          // Last update for purposes of interpolation
     F64Seconds      mLastMessageUpdateSecs;         // Last update from a message from the simulator
     TPACKETID       mLatestRecvPacketID;            // Latest time stamp on message from simulator
+    TPACKETID       mAttachmentMetadataPacket = U32_MAX;
     F64SecondsImplicit mRegionCrossExpire;      // frame time we detected region crossing in + wait time
 
     // extra data sent from the sim...currently only used for tree species info
@@ -1090,6 +1094,7 @@ private:
     //--------------------------------------------------------------------
 public:
     const LLUUID &getAttachmentItemID() const;
+    LLUUID getAttachmentItemIDFromNV() const;
     void setAttachmentItemID(const LLUUID &id);
     const LLUUID &extractAttachmentItemID(); // find&set the inventory item ID of the attached object
     EObjectUpdateType getLastUpdateType() const;

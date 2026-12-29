@@ -90,14 +90,36 @@ void record(Event kind, const LLUUID& item, const LLUUID& root, unsigned value, 
 }
 }
 
-class LLRegisterAttachmentCallback : public LLRequestServerAppearanceUpdateOnDestroy
+// One disposition per actual create, one appearance update per batch.
+// Inventory may release a callback without firing it (e.g. already linked).
+class LLRegisterAttachmentCallback : public LLInventoryCallback
 {
 public:
-    void fire(const LLUUID& item_id) override
+    LLRegisterAttachmentCallback(const LLUUID& id, U32 serial, const LLPointer<LLInventoryCallback>& batch)
+        : mItemID(id), mSerial(serial), mBatch(batch) {}
+
+    ~LLRegisterAttachmentCallback() override
     {
-        LLAttachmentsMgr::instance().onRegisterAttachmentComplete(item_id);
-        LLRequestServerAppearanceUpdateOnDestroy::fire(item_id);
+        if (!mDone && !LLApp::isExiting() && LLAttachmentsMgr::instanceExists())
+        {
+            LLAttachmentsMgr::instance().onRegisterAttachmentComplete(mItemID, mSerial, LLUUID::null);
+        }
     }
+
+    void fire(const LLUUID& link_id) override
+    {
+        if (!mDone && !LLApp::isExiting() && LLAttachmentsMgr::instanceExists())
+        {
+            mDone = true;
+            LLAttachmentsMgr::instance().onRegisterAttachmentComplete(mItemID, mSerial, link_id);
+            mBatch->fire(link_id);
+        }
+    }
+private:
+    LLUUID mItemID;
+    U32 mSerial;
+    LLPointer<LLInventoryCallback> mBatch;
+    bool mDone = false;
 };
 
 LLAttachmentsMgr::LLAttachmentsMgr():
@@ -110,6 +132,22 @@ LLAttachmentsMgr::~LLAttachmentsMgr()
 {
 }
 
+LLAttachmentsMgr::Replacement::Replacement(const LLUUID& item_id)
+    : mActive(item_id.notNull())
+{
+    if (mActive)
+    {
+        auto& current = LLAttachmentsMgr::instance().mReplacing;
+        mPrevious = current;
+        current = item_id;
+    }
+}
+
+LLAttachmentsMgr::Replacement::~Replacement()
+{
+    if (mActive) LLAttachmentsMgr::instance().mReplacing = mPrevious;
+}
+
 //void LLAttachmentsMgr::addAttachmentRequest(const LLUUID& item_id,
 //                                            const U8 attachment_pt,
 //                                            const bool add)
@@ -119,6 +157,17 @@ bool LLAttachmentsMgr::addAttachmentRequest(const LLUUID& item_id,
                                             const bool add, const bool fRlvForce /*=false*/)
 // [/RLVa:KB]
 {
+    return queueAttachment(item_id, attachment_pt, add, fRlvForce, Source::REQUEST);
+}
+
+bool LLAttachmentsMgr::addAttachmentRestore(const LLUUID& item_id)
+{
+    return !isWithdrawn(item_id) && queueAttachment(item_id, 0, true, false, Source::RESTORE);
+}
+
+bool LLAttachmentsMgr::queueAttachment(const LLUUID& item_id, U8 attachment_pt, bool add,
+                                      bool fRlvForce, Source source)
+{
 // [SL:KB] - Appearance-Fixes
     if (item_id.isNull())
         return false;
@@ -126,12 +175,18 @@ bool LLAttachmentsMgr::addAttachmentRequest(const LLUUID& item_id,
 
     LLViewerInventoryItem *item = gInventory.getItem(item_id);
 
+    // A held request has not gone on the wire. Let a changed explicit
+    // selection replace it even inside the duplicate suppression window.
     if (mAttachmentRequests.wasRequestedRecently(item_id))
     {
-        LLSelfAttachmentTrace::record(LLSelfAttachmentTrace::Event::Recent, item_id);
-        LL_DEBUGS("Avatar") << "ATT not adding attachment to mPendingAttachments, recent request is already pending: "
-                            << (item ? item->getName() : "UNKNOWN") << " id " << item_id << LL_ENDL;
-        return true;
+        const auto pending = std::find_if(mPendingAttachments.begin(), mPendingAttachments.end(),
+            [&](const AttachmentsInfo& q) { return q.mItemID == item_id; });
+        if (source == Source::RESTORE || pending == mPendingAttachments.end() ||
+            (pending->mSource == source && pending->mAdd == add && pending->mAttachmentPt == attachment_pt))
+        {
+            LLSelfAttachmentTrace::record(LLSelfAttachmentTrace::Event::Recent, item_id);
+            return true;
+        }
     }
 
     LL_DEBUGS("Avatar") << "ATT adding attachment to mPendingAttachments "
@@ -141,6 +196,7 @@ bool LLAttachmentsMgr::addAttachmentRequest(const LLUUID& item_id,
     attachment.mItemID = item_id;
     attachment.mAttachmentPt = attachment_pt;
     attachment.mAdd = add;
+    attachment.mSource = source;
 
 // [RLVa:KB] - Checked: 2010-09-23 (RLVa-1.2.1)
     if ( (RlvActions::isRlvEnabled()) && (!fRlvForce) && (gRlvAttachmentLocks.hasLockedAttachmentPoint(RLV_LOCK_ANY)) && (gAgentWearables.areInitialAttachmentsRequested()) )
@@ -156,18 +212,26 @@ bool LLAttachmentsMgr::addAttachmentRequest(const LLUUID& item_id,
 
         if ( (0 == attachment_pt) && (NULL != pAttachPt) )
             attachment.mAttachmentPt = RlvAttachPtLookup::getAttachPointIndex(pAttachPt);
-        RlvAttachmentLockWatchdog::instance().onWearAttachment(pItem, (add) ? RLV_WEAR_ADD : RLV_WEAR_REPLACE);
+        // A fulfilled restore never goes to the simulator. Do not leave a
+        // watchdog entry that could mask a subsequent explicit replacement.
+        if (source == Source::RESTORE) attachment.mWatchRestore = true;
+        else RlvAttachmentLockWatchdog::instance().onWearAttachment(pItem, add ? RLV_WEAR_ADD : RLV_WEAR_REPLACE);
         attachment.mAdd = true;
     }
 // [/RLVa:KB]
 
     // Queued and held (a teleport is under way): a second entry would send it twice.  The newer request
     // replaces it when the attachment point or the mode differs.
-    selectAttachment(item_id);
+    if (source == Source::REQUEST)
+    {
+        selectAttachment(item_id);
+    }
+    // Reacquire after the restriction callbacks above.
     for (AttachmentsInfo& queued : mPendingAttachments)
     {
         if (queued.mItemID == item_id)
         {
+            if (source == Source::RESTORE) return true;
             queued = attachment;
             mAttachmentRequests.addTime(item_id);
             LLSelfAttachmentTrace::record(LLSelfAttachmentTrace::Event::Coalesce, item_id);
@@ -198,13 +262,28 @@ void LLAttachmentsMgr::onAttachmentRequested(const LLUUID& item_id)
 
 void LLAttachmentsMgr::selectAttachment(const LLUUID& item_id)
 {
-    if (isWithdrawn(item_id))
+    if (mAwaitingArrival.count(item_id))
     {
         mAwaitingArrival[item_id] = ArrivalIntent::ADD;
     }
     if (auto link = mLinkCallbacks.find(item_id); link != mLinkCallbacks.end())
     {
         link->second.intent = LinkIntent::KEEP;
+    }
+}
+
+void LLAttachmentsMgr::reselectOutfitItem(const LLUUID& item_id)
+{
+    if (auto it = mAwaitingArrival.find(item_id); it != mAwaitingArrival.end())
+    {
+        if (it->second == ArrivalIntent::UNLINKING)
+            it->second = ArrivalIntent::RESELECTED;
+        else if (it->second != ArrivalIntent::RESELECTED && it->second != ArrivalIntent::SATISFIED)
+            it->second = ArrivalIntent::RESTORE;
+    }
+    if (auto it = mLinkCallbacks.find(item_id); it != mLinkCallbacks.end())
+    {
+        it->second.intent = LinkIntent::KEEP;
     }
 }
 
@@ -277,118 +356,130 @@ void LLAttachmentsMgr::requestPendingAttachments()
     }
 }
 
-// Send request(s) for a group of attachments: one per call (see
-// max_objects_per_request below), taken from the front of the queue.
+static bool complete_attachment_cof()
+{
+    auto& appearance = LLAppearanceMgr::instance();
+    return appearance.getCOFVersion() != LLViewerInventoryCategory::VERSION_UNKNOWN &&
+           gInventory.isCategoryComplete(appearance.getCOF());
+}
+
+// Firestorm FIRE-6070: at most one valid inventory request per idle tick.
+// Discard satisfied automatic restores before constructing any message.
 void LLAttachmentsMgr::requestAttachments(attachments_vec_t& attachment_requests)
 {
-    // Make sure we got a region before trying anything else
-    if( !gAgent.getRegion() )
+    if (!gAgent.getRegion()) return;
+
+    while (!attachment_requests.empty())
     {
-        return;
-    }
-
-    // For unknown reasons, requesting many attachments at once causes
-    // frequent server-side failures. Here we're limiting the number
-    // of attachments requested per idle loop.
-    // <FS:Ansariel> FIRE-6070: Batching attachment requests is most-likely causing issues
-    //               when replacing already worn attachments
-    //const S32 max_objects_per_request = 5;
-    const S32 max_objects_per_request = 1;
-    S32 obj_count = llmin((S32)attachment_requests.size(),max_objects_per_request);
-    if (obj_count == 0)
-    {
-        return;
-    }
-
-    // Limit number of packets to send
-    const S32 MAX_PACKETS_TO_SEND = 10;
-    const S32 OBJECTS_PER_PACKET = 4;
-    const S32 MAX_OBJECTS_TO_SEND = MAX_PACKETS_TO_SEND * OBJECTS_PER_PACKET;
-    if( obj_count > MAX_OBJECTS_TO_SEND )
-    {
-        LL_WARNS() << "ATT Too many attachments requested: " << obj_count
-                   << " exceeds limit of " << MAX_OBJECTS_TO_SEND << LL_ENDL;
-
-        obj_count = MAX_OBJECTS_TO_SEND;
-    }
-
-    LL_DEBUGS("Avatar") << "ATT [RezMultipleAttachmentsFromInv] attaching multiple from attachment_requests,"
-        " total obj_count " << obj_count << LL_ENDL;
-
-    LLUUID compound_msg_id;
-    compound_msg_id.generate();
-    LLMessageSystem* msg = gMessageSystem;
-
-    // by construction above, obj_count <= attachment_requests.size(), so no
-    // check against attachment_requests.empty() is needed.
-    llassert(obj_count <= attachment_requests.size());
-
-    for (S32 i=0; i<obj_count; i++)
-    {
-        if( 0 == (i % OBJECTS_PER_PACKET) )
+        AttachmentsInfo& attachment = attachment_requests.front();
+        const LLUUID id = attachment.mItemID;
+        const bool restore = attachment.mSource == Source::RESTORE;
+        LLViewerInventoryItem* item = gInventory.getItem(id);
+        const bool satisfied = restore && (item || !mAttachmentRequests.count(id)) &&
+                               !mDetachRequests.count(id) && isReallyWorn(id);
+        const bool wait_cof = restore && item && !satisfied && !complete_attachment_cof();
+        const bool missing_link = restore && item && !satisfied &&
+            ((wait_cof && attachment.mMissingSince >= 0.) || !LLAppearanceMgr::instance().isLinkedInCOF(id));
+        if (id.isNull() || isWithdrawn(id) || satisfied || (missing_link && !wait_cof))
         {
-            // Start a new message chunk
-            msg->newMessageFast(_PREHASH_RezMultipleAttachmentsFromInv);
-            msg->nextBlockFast(_PREHASH_AgentData);
-            msg->addUUIDFast(_PREHASH_AgentID, gAgent.getID());
-            msg->addUUIDFast(_PREHASH_SessionID, gAgent.getSessionID());
-            msg->nextBlockFast(_PREHASH_HeaderData);
-            msg->addUUIDFast(_PREHASH_CompoundMsgID, compound_msg_id );
-            msg->addU8Fast(_PREHASH_TotalObjects, obj_count );
-            msg->addBOOLFast(_PREHASH_FirstDetachAll, false );
+            if (satisfied && !isWithdrawn(id)) mAwaitingArrival[id] = ArrivalIntent::SATISFIED;
+            mAttachmentRequests.erase(id);
+            attachment_requests.pop_front();
+            continue;
         }
 
-        const AttachmentsInfo& attachment = attachment_requests.front();
-        LLViewerInventoryItem* item = gInventory.getItem(attachment.mItemID);
-        if (item)
+        if (!item || missing_link)
         {
-            LL_DEBUGS("Avatar") << "ATT requesting from attachment_requests " << item->getName()
-                                << " " << item->getLinkedUUID() << LL_ENDL;
-            S32 attachment_pt = attachment.mAttachmentPt;
-            if (attachment.mAdd)
-                attachment_pt |= ATTACHMENT_ADD;
-
-            msg->nextBlockFast(_PREHASH_ObjectData );
-            msg->addUUIDFast(_PREHASH_ItemID, item->getLinkedUUID());
-            msg->addUUIDFast(_PREHASH_OwnerID, item->getPermissions().getOwner());
-            msg->addU8Fast(_PREHASH_AttachmentPt, attachment_pt);
-            pack_permissions_slam(msg, item->getFlags(), item->getPermissions());
-            msg->addStringFast(_PREHASH_Name, item->getName());
-            msg->addStringFast(_PREHASH_Description, item->getDescription());
-
-            // The request ages from when it is sent, not from when it was queued
-            mAttachmentRequests.addTime(attachment.mItemID);
-            // Restoring an existing COF item cannot authorize creating a new
-            // link if the outfit changes before the object arrives.
-            if (!mAwaitingArrival.count(attachment.mItemID))
+            // A link and its target can become available in either order.
+            // Rotate just this entry until inventory catches up.
+            const F64 now = LLTimer::getTotalSeconds();
+            if (attachment.mMissingSince < 0.)
             {
-                mAwaitingArrival.emplace(attachment.mItemID,
-                    !mDetachRequests.count(attachment.mItemID) && LLAppearanceMgr::instance().isLinkedInCOF(attachment.mItemID)
-                        ? ArrivalIntent::RESTORE : ArrivalIntent::ADD);
+                attachment.mMissingSince = now;
+                if (!item) LLSelfAttachmentTrace::record(LLSelfAttachmentTrace::Event::NoItem, id);
             }
-        }
-        else
-        {
-            LLSelfAttachmentTrace::record(LLSelfAttachmentTrace::Event::NoItem, attachment.mItemID);
-            LL_WARNS("Avatar") << "ATT Attempted to add non-existent item ID:" << attachment.mItemID << LL_ENDL;
+            if (now - attachment.mMissingSince <= MAX_ATTACHMENT_REQUEST_LIFETIME)
+            {
+                if (attachment_requests.size() > 1)
+                {
+                    attachment_requests.push_back(attachment);
+                    attachment_requests.pop_front();
+                }
+            }
+            else
+            {
+                LL_WARNS("Avatar") << "ATT inventory item unavailable at dispatch " << id << LL_ENDL;
+                mAttachmentRequests.erase(id);
+                attachment_requests.pop_front();
+            }
+            return;
         }
 
-        if( (i+1 == obj_count) || ((OBJECTS_PER_PACKET-1) == (i % OBJECTS_PER_PACKET)) )
+        const U8 point = static_cast<U8>(attachment.mAttachmentPt | (attachment.mAdd ? ATTACHMENT_ADD : 0));
+        const bool refresh = attachment.mSource == Source::REFRESH;
+        if (attachment.mWatchRestore && RlvActions::isRlvEnabled())
         {
-            // End of message chunk
-            msg->sendReliable( gAgent.getRegion()->getHost() );
-            if (item)
-            {
-                LLSelfAttachmentTrace::record(LLSelfAttachmentTrace::Event::Send, attachment.mItemID, {},
-                                              attachment.mAttachmentPt | (attachment.mAdd ? ATTACHMENT_ADD : 0));
-            }
+            RlvAttachmentLockWatchdog::instance().onWearAttachment(item, RLV_WEAR_ADD);
         }
         attachment_requests.pop_front();
+
+        LLUUID compound_msg_id;
+        compound_msg_id.generate();
+        LLMessageSystem* msg = gMessageSystem;
+        msg->newMessageFast(_PREHASH_RezMultipleAttachmentsFromInv);
+        msg->nextBlockFast(_PREHASH_AgentData);
+        msg->addUUIDFast(_PREHASH_AgentID, gAgent.getID());
+        msg->addUUIDFast(_PREHASH_SessionID, gAgent.getSessionID());
+        msg->nextBlockFast(_PREHASH_HeaderData);
+        msg->addUUIDFast(_PREHASH_CompoundMsgID, compound_msg_id);
+        msg->addU8Fast(_PREHASH_TotalObjects, 1);
+        msg->addBOOLFast(_PREHASH_FirstDetachAll, false);
+        msg->nextBlockFast(_PREHASH_ObjectData);
+        msg->addUUIDFast(_PREHASH_ItemID, item->getLinkedUUID());
+        msg->addUUIDFast(_PREHASH_OwnerID, item->getPermissions().getOwner());
+        msg->addU8Fast(_PREHASH_AttachmentPt, point);
+        pack_permissions_slam(msg, item->getFlags(), item->getPermissions());
+        msg->addStringFast(_PREHASH_Name, item->getName());
+        msg->addStringFast(_PREHASH_Description, item->getDescription());
+
+        mAttachmentRequests.addTime(id);
+        // Refresh can repeat an identified root before its COF link arrives.
+        // Preserve the restore's authority across that second registration.
+        auto& intent = mAwaitingArrival[id];
+        const bool repeat = refresh && (intent == ArrivalIntent::SATISFIED || intent == ArrivalIntent::RESTORE ||
+                                        intent == ArrivalIntent::RESELECTED ||
+                                        LLAppearanceMgr::instance().isLinkedInCOF(id));
+        intent = restore || repeat ? ArrivalIntent::RESTORE : ArrivalIntent::ADD;
+        msg->sendReliable(gAgent.getRegion()->getHost());
+        LLSelfAttachmentTrace::record(LLSelfAttachmentTrace::Event::Send, id, {}, point);
+        return;
     }
 }
 
 void LLAttachmentsMgr::linkRecentlyArrivedAttachments()
 {
+    // Keep an absent target cancellable here. The generic deferred inventory
+    // observer cannot know whether an attachment has since been taken off.
+    for (auto it = mUnresolvedLinkTargets.begin(); it != mUnresolvedLinkTargets.end(); )
+    {
+        const LLUUID id = *it;
+        const auto request = mLinkCallbacks.find(id);
+        const bool present = gInventory.getItem(id) != nullptr;
+        if (!present && request != mLinkCallbacks.end() &&
+            LLTimer::getTotalSeconds() - request->second.sent <= MAX_ATTACHMENT_REQUEST_LIFETIME)
+        {
+            ++it;
+            continue;
+        }
+        it = mUnresolvedLinkTargets.erase(it);
+        mPendingAttachLinks.erase(id);
+        mLinkCallbacks.erase(id);
+        if (present && !isWithdrawn(id))
+        {
+            mRecentlyArrivedAttachments.insert(id);
+        }
+    }
+
     if (mRecentlyArrivedAttachments.size())
     {
         if (!LLAppearanceMgr::instance().getAttachmentInvLinkEnable())
@@ -428,7 +519,7 @@ void LLAttachmentsMgr::linkRecentlyArrivedAttachments()
         for (std::set<LLUUID>::iterator it = mRecentlyArrivedAttachments.begin();
              it != mRecentlyArrivedAttachments.end(); ++it)
         {
-            if (isAgentAvatarValid() &&
+            if (it->notNull() && !isWithdrawn(*it) && isAgentAvatarValid() &&
                 gAgentAvatarp->isWearingAttachment(*it) &&
                 !gAgentAvatarp->getWornAttachment(*it)->isTempAttachment() && // Don't link temp attachments in COF!
                 !LLAppearanceMgr::instance().isLinkedInCOF(*it))
@@ -437,22 +528,33 @@ void LLAttachmentsMgr::linkRecentlyArrivedAttachments()
                 LLViewerInventoryItem *item = gInventory.getItem(item_id);
                 LL_DEBUGS("Avatar") << "ATT adding COF link for attachment "
                                     << (item ? item->getName() : "UNKNOWN") << " " << item_id << LL_ENDL;
+                if (!item)
+                {
+                    if (mPendingAttachLinks.insert(item_id).second)
+                    {
+                        mLinkCallbacks[item_id] = {LLTimer::getTotalSeconds(), LinkIntent::CHECK_WORN, 0};
+                        mUnresolvedLinkTargets.insert(item_id);
+                    }
+                    continue;
+                }
                 ids_to_link.push_back(item_id);
             }
         }
+        mRecentlyArrivedAttachments.clear();
         if (ids_to_link.size())
         {
-            LLPointer<LLInventoryCallback> cb = new LLRegisterAttachmentCallback();
+            LLPointer<LLInventoryCallback> batch = new LLRequestServerAppearanceUpdateOnDestroy();
             for (const LLUUID& id_item: ids_to_link)
             {
-                if (mPendingAttachLinks.insert(id_item).second)
+                if (!isWithdrawn(id_item) && mPendingAttachLinks.insert(id_item).second)
                 {
-                    mLinkCallbacks[id_item] = {LLTimer::getTotalSeconds(), LinkIntent::CHECK_WORN};
+                    const U32 serial = ++mLinkSerial;
+                    mLinkCallbacks[id_item] = {LLTimer::getTotalSeconds(), LinkIntent::CHECK_WORN, serial};
+                    LLPointer<LLInventoryCallback> cb = new LLRegisterAttachmentCallback(id_item, serial, batch);
                     LLAppearanceMgr::instance().addCOFItemLink(id_item, cb);
                 }
             }
         }
-        mRecentlyArrivedAttachments.clear();
     }
 }
 
@@ -469,23 +571,33 @@ bool LLAttachmentsMgr::getPendingAttachments(std::set<LLUUID>& ids) const
 void LLAttachmentsMgr::clearPendingAttachmentLink(const LLUUID& idItem)
 {
     mPendingAttachLinks.erase(idItem);
+    if (mUnresolvedLinkTargets.erase(idItem)) mLinkCallbacks.erase(idItem);
 }
 
-void LLAttachmentsMgr::onRegisterAttachmentComplete(const LLUUID& id_item_link)
+void LLAttachmentsMgr::onRegisterAttachmentComplete(const LLUUID& item_id, U32 serial, const LLUUID& link_id)
 {
-    if (const LLUUID id_item = gInventory.getLinkedItemID(id_item_link); id_item != id_item_link)
+    // An older create cannot complete a newer request for the same item.
+    LinkIntent intent = LinkIntent::CHECK_WORN;
+    const auto request = mLinkCallbacks.find(item_id);
+    if (request != mLinkCallbacks.end())
     {
-        clearPendingAttachmentLink(id_item);
-
-        // A link already on the wire can finish after a replacement outfit.
-        // A stale local object is not permission to put that link back.
-        const auto link = mLinkCallbacks.extract(id_item);
-        const auto intent = link.empty() ? LinkIntent::CHECK_WORN : link.mapped().intent;
-        if (isAgentAvatarValid() && (intent == LinkIntent::REMOVE ||
-            (intent == LinkIntent::CHECK_WORN && !keepAttachmentLink(id_item))))
+        intent = request->second.intent;
+        if (request->second.serial == serial)
         {
-            LLAppearanceMgr::instance().removeCOFItemLinks(id_item);
+            mPendingAttachLinks.erase(item_id);
+            mLinkCallbacks.erase(request);
         }
+    }
+    // Only the link this callback actually created may be retired. A fresh
+    // selection may have put another link for the same base item in the COF.
+    if (link_id.notNull() && link_id != item_id && isAgentAvatarValid() &&
+        (intent == LinkIntent::REMOVE ||
+         (intent == LinkIntent::CHECK_WORN && !keepAttachmentLink(item_id))) &&
+        gInventory.getLinkedItemID(link_id) == item_id &&
+        gInventory.isObjectDescendentOf(link_id, LLAppearanceMgr::instance().getCOF()) &&
+        !isDetachBlocked(gInventory.getItem(item_id)))
+    {
+        remove_inventory_item(link_id, nullptr);
     }
 }
 
@@ -603,10 +715,30 @@ void LLAttachmentsMgr::expireOldDetachRequests()
     }
 }
 
-// When an attachment arrives, we want to stop waiting for it, and add
-// it to the set of recently arrived items.
-void LLAttachmentsMgr::onAttachmentArrived(const LLUUID& inv_item_id)
+bool LLAttachmentsMgr::hasExplicitRequest(const LLUUID& item_id) const
 {
+    const auto sent = mAwaitingArrival.find(item_id);
+    if (sent != mAwaitingArrival.end() && sent->second == ArrivalIntent::ADD) return true;
+    return std::any_of(mPendingAttachments.begin(), mPendingAttachments.end(),
+        [&](const AttachmentsInfo& q) { return q.mItemID == item_id && q.mSource != Source::RESTORE; });
+}
+
+bool LLAttachmentsMgr::acceptsLateAttachment(const LLUUID& item_id) const
+{
+    if (item_id.isNull() || isWithdrawn(item_id)) return false;
+    if (hasExplicitRequest(item_id)) return true;
+    if (auto it = mAwaitingArrival.find(item_id); it != mAwaitingArrival.end() &&
+        it->second == ArrivalIntent::RESELECTED) return true;
+    if (mDetachRequests.count(item_id)) return false;
+    return !complete_attachment_cof() || LLAppearanceMgr::instance().isLinkedInCOF(item_id);
+}
+
+void LLAttachmentsMgr::onAttachmentArrived(const LLUUID& inv_item_id, bool late)
+{
+    if (inv_item_id.isNull()) return;
+    // A delayed identity can settle an existing restore, including one
+    // before COF loading. It cannot itself authorize a new inventory link.
+    const bool identify_only = late && !hasExplicitRequest(inv_item_id);
     LLTimer timer;
     bool expected = mAttachmentRequests.getTime(inv_item_id, timer);
     LLSelfAttachmentTrace::record(LLSelfAttachmentTrace::Event::Arrive, inv_item_id, {}, expected);
@@ -622,16 +754,21 @@ void LLAttachmentsMgr::onAttachmentArrived(const LLUUID& inv_item_id)
     {
         // A duplicate registration or refresh of the late object must not
         // put it back either. Forget it when it leaves or is selected again.
-        if (it->second == ArrivalIntent::CANCELLED || it->second == ArrivalIntent::OBSOLETE)
+        if (isWithdrawn(inv_item_id))
         {
             it->second = ArrivalIntent::OBSOLETE;
             return;
         }
-        if (it->second == ArrivalIntent::RESTORE)
+        if (it->second == ArrivalIntent::RESELECTED)
         {
-            if (LLAppearanceMgr::instance().isLinkedInCOF(inv_item_id))
+            it->second = ArrivalIntent::SATISFIED;
+            return;
+        }
+        if (it->second == ArrivalIntent::RESTORE || it->second == ArrivalIntent::SATISFIED)
+        {
+            if (!complete_attachment_cof() || LLAppearanceMgr::instance().isLinkedInCOF(inv_item_id))
             {
-                mAwaitingArrival.erase(it);
+                it->second = ArrivalIntent::SATISFIED;
             }
             else
             {
@@ -640,6 +777,12 @@ void LLAttachmentsMgr::onAttachmentArrived(const LLUUID& inv_item_id)
             return;
         }
         mAwaitingArrival.erase(it);
+    }
+    if (identify_only || (expected && std::any_of(mPendingAttachments.begin(), mPendingAttachments.end(),
+        [&](const AttachmentsInfo& q) { return q.mItemID == inv_item_id && q.mSource == Source::RESTORE; })))
+    {
+        mAwaitingArrival[inv_item_id] = ArrivalIntent::SATISFIED;
+        return;
     }
     if (expected && mAttachmentRequests.empty())
     {
@@ -656,6 +799,7 @@ void LLAttachmentsMgr::onAttachmentArrived(const LLUUID& inv_item_id)
 
 void LLAttachmentsMgr::removeFromOutfit(const LLUUID& item_id)
 {
+    if (item_id.isNull()) return;
     LLSelfAttachmentTrace::record(LLSelfAttachmentTrace::Event::Withdraw, item_id);
     // An unsent request can be cancelled outright. Sent objects and sent link
     // creations complete independently and may arrive in either order.
@@ -665,15 +809,28 @@ void LLAttachmentsMgr::removeFromOutfit(const LLUUID& item_id)
     const bool arrived = mRecentlyArrivedAttachments.erase(item_id) != 0;
     if (auto it = mAwaitingArrival.find(item_id); it != mAwaitingArrival.end())
     {
-        if (it->second != ArrivalIntent::OBSOLETE)
+        if (it->second == ArrivalIntent::RESELECTED)
+        {
+            it->second = ArrivalIntent::UNLINKING;
+        }
+        else if (it->second == ArrivalIntent::SATISFIED)
+        {
+            it->second = ArrivalIntent::OBSOLETE;
+        }
+        else if (it->second != ArrivalIntent::OBSOLETE && it->second != ArrivalIntent::UNLINKING)
         {
             it->second = ArrivalIntent::CANCELLED;
         }
     }
-    else if (arrived || (mLinkCallbacks.count(item_id) && isAgentAvatarValid()
-                         && gAgentAvatarp->isWearingAttachment(item_id)))
+    else if (arrived || (isAgentAvatarValid() && gAgentAvatarp->isWearingAttachment(item_id)))
     {
         mAwaitingArrival.emplace(item_id, ArrivalIntent::OBSOLETE);
+    }
+    else if (LLAppearanceMgr::instance().isLinkedInCOF(item_id))
+    {
+        // A self root can be bound before its inventory identity arrives.
+        // The old link is still visible until the inventory service replies.
+        mAwaitingArrival.emplace(item_id, ArrivalIntent::UNLINKING);
     }
     if (auto link = mLinkCallbacks.find(item_id); link != mLinkCallbacks.end())
     {
@@ -682,11 +839,35 @@ void LLAttachmentsMgr::removeFromOutfit(const LLUUID& item_id)
     }
 }
 
+void LLAttachmentsMgr::clearUnlinkedWithdrawals()
+{
+    // Only called while applying a complete COF. Check raw links because the
+    // planner's AT_OBJECT list omits a link whose base is still loading.
+    std::erase_if(mAwaitingArrival, [](const auto& entry)
+    {
+        if (entry.second != ArrivalIntent::UNLINKING && entry.second != ArrivalIntent::RESELECTED)
+            return false;
+        const bool linked = LLAppearanceMgr::instance().isLinkedInCOF(entry.first);
+        return entry.second == ArrivalIntent::UNLINKING ? !linked : linked;
+    });
+}
+
 void LLAttachmentsMgr::replaceOutfit(const std::set<LLUUID>& wanted)
 {
     // Snapshot before cancelling. An item can be waiting at more than one stage.
     std::set<LLUUID> pending;
     getPendingAttachments(pending);
+    // A settled item can still have an older COF link until the asynchronous
+    // replacement finishes. A late name/value must not adopt that selection.
+    LLInventoryModel::cat_array_t cats;
+    LLInventoryModel::item_array_t previous;
+    LLIsType is_object(LLAssetType::AT_OBJECT);
+    gInventory.collectDescendentsIf(LLAppearanceMgr::instance().getCOF(), cats, previous,
+                                    LLInventoryModel::EXCLUDE_TRASH, is_object);
+    for (const auto& link : previous)
+    {
+        if (link) pending.insert(link->getLinkedUUID());
+    }
     for (const auto& request : mPendingAttachments)
     {
         pending.insert(request.mItemID);
@@ -706,9 +887,10 @@ void LLAttachmentsMgr::replaceOutfit(const std::set<LLUUID>& wanted)
     {
         if (wanted.count(id))
         {
-            intent = ArrivalIntent::RESTORE;
+            reselectOutfitItem(id);
         }
-        else if (intent != ArrivalIntent::CANCELLED && intent != ArrivalIntent::OBSOLETE)
+        else if (intent != ArrivalIntent::CANCELLED && intent != ArrivalIntent::OBSOLETE &&
+                 intent != ArrivalIntent::UNLINKING)
         {
             pending.insert(id);
         }
@@ -726,17 +908,20 @@ bool LLAttachmentsMgr::isWithdrawn(const LLUUID& item_id) const
 {
     const auto it = mAwaitingArrival.find(item_id);
     return it != mAwaitingArrival.end()
-        && (it->second == ArrivalIntent::CANCELLED || it->second == ArrivalIntent::OBSOLETE);
+        && (it->second == ArrivalIntent::CANCELLED || it->second == ArrivalIntent::OBSOLETE ||
+            it->second == ArrivalIntent::UNLINKING);
 }
 
 bool LLAttachmentsMgr::keepAttachmentLink(const LLUUID& item_id) const
 {
-    return !isWithdrawn(item_id) && (mAttachmentRequests.count(item_id)
+    return item_id.notNull() && !isWithdrawn(item_id) &&
+        (mReplacing == item_id || mAttachmentRequests.count(item_id) || isRequestPendingToSend(item_id)
         || (isAgentAvatarValid() && gAgentAvatarp->isWearingAttachment(item_id)));
 }
 
 void LLAttachmentsMgr::onDetachRequested(const LLUUID& inv_item_id)
 {
+    if (inv_item_id.isNull()) return;
     // The user (or an outfit change) takes the item off: its COF link goes with it
     removeFromOutfit(inv_item_id);
     mDetachRequests.addTime(inv_item_id);
@@ -744,13 +929,15 @@ void LLAttachmentsMgr::onDetachRequested(const LLUUID& inv_item_id)
 
 void LLAttachmentsMgr::onDetachCompleted(const LLUUID& inv_item_id)
 {
+    if (inv_item_id.isNull()) return;
     if (auto it = mAwaitingArrival.find(inv_item_id);
-        it != mAwaitingArrival.end() && it->second == ArrivalIntent::OBSOLETE &&
+        it != mAwaitingArrival.end() && mReplacing != inv_item_id &&
+        (it->second == ArrivalIntent::OBSOLETE || it->second == ArrivalIntent::SATISFIED) &&
         isAgentAvatarValid() && !gAgentAvatarp->isWearingAttachment(inv_item_id))
     {
         mAwaitingArrival.erase(it);
     }
-    clearPendingAttachmentLink(inv_item_id);
+    if (mReplacing != inv_item_id) clearPendingAttachmentLink(inv_item_id);
 
     LLTimer timer;
     LLInventoryItem *item = gInventory.getItem(inv_item_id);
@@ -825,7 +1012,7 @@ void LLAttachmentsMgr::refreshAttachments()
         for (const LLViewerObject* pAttachObj : kvpAttachPt.second->mAttachedObjects)
         {
             const LLUUID& idItem = pAttachObj->getAttachmentItemID();
-            if (isWithdrawn(idItem) || mDetachRequests.count(idItem)
+            if (idItem.isNull() || isWithdrawn(idItem) || mDetachRequests.count(idItem)
                 || mAttachmentRequests.wasRequestedRecently(idItem) || pAttachObj->isTempAttachment())
                 continue;
 
@@ -833,7 +1020,15 @@ void LLAttachmentsMgr::refreshAttachments()
             attachment.mItemID = idItem;
             attachment.mAttachmentPt = static_cast<U8>(kvpAttachPt.first);
             attachment.mAdd = true;
-            mPendingAttachments.push_back(attachment);
+            attachment.mSource = Source::REFRESH;
+            const auto held = std::find_if(mPendingAttachments.begin(), mPendingAttachments.end(),
+                [&](const AttachmentsInfo& q) { return q.mItemID == idItem; });
+            if (held == mPendingAttachments.end())
+                mPendingAttachments.push_back(attachment);
+            else if (held->mSource == Source::RESTORE && isReallyWorn(idItem))
+                *held = attachment;
+            else
+                continue; // preserve an existing user action or refresh
             LLSelfAttachmentTrace::record(LLSelfAttachmentTrace::Event::Refresh, idItem, {}, attachment.mAttachmentPt);
             mAttachmentRequests.addTime(idItem);
         }
@@ -859,7 +1054,7 @@ bool LLAttachmentsMgr::isAnnouncedByCurrentRegion(const LLViewerObject* objectp)
 
 bool LLAttachmentsMgr::isReallyWorn(const LLUUID& inv_item_id) const
 {
-    if (!isAgentAvatarValid())
+    if (inv_item_id.isNull() || !isAgentAvatarValid())
     {
         return false;
     }

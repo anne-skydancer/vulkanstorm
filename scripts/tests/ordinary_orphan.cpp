@@ -11,6 +11,7 @@
 #include <map>
 #include <set>
 #include <vector>
+#include "../../indra/newview/llattachmentidentity.h"
 
 using U32 = unsigned;
 using U64 = uint64_t;
@@ -75,8 +76,17 @@ struct LLViewerObject : LLPrimitive
     LLViewerRegion* mRegionp = &region;
     LLDrawable mDrawable;
     LLUUID mID;
-    U32 mLocalID, mLatestRecvPacketID = 0, mSeatCount = 0;
-    bool mOrphaned = false, hidden = false, mbCanSelect = true;
+    U32 mLocalID, mLatestRecvPacketID = LLAttachmentIdentity::NONE, mSeatCount = 0;
+    bool mOrphaned = false, hidden = false, mbCanSelect = true, attachment = false;
+    U32 mAttachmentMetadataPacket = LLAttachmentIdentity::NONE;
+    U32 cached_packet = LLAttachmentIdentity::NONE, cached_content = LLAttachmentIdentity::NONE;
+    struct AgentPtr { LLViewerObject* get() const { return nullptr; } } gAgentAvatarp;
+    bool isAttachment() const { return attachment; }
+    void visit(LLViewerRegion* regionp)
+    {
+#include "visit.inc"
+        mRegionp = regionp;
+    }
     explicit LLViewerObject(U32 id) : mID(id), mLocalID(id) {}
     LLUUID getID() const { return mID; }
     U32 getLocalID() const { return mLocalID; }
@@ -162,9 +172,10 @@ void note(LLViewerRegion* instance, U32 local, const LLUUID& id, Step step)
 unsigned receipts = 0, waits = 0, resolutions = 0, retirements = 0;
 U32 received_local = 0, received_parent = 0, received_packet = 0;
 Route received_route = Route::Cached;
+LLViewerRegion* expected_region = &region;
 void receipt(LLViewerRegion* instance, U32 local, const LLUUID& id, U32 parent, U32 packet, Route route)
 {
-    assert(instance == &region && id == local);
+    assert(instance == expected_region && id == local);
     ++receipts;
     received_local = local;
     received_parent = parent;
@@ -207,6 +218,84 @@ int main()
         if (!ok) { ++failures; std::cerr << "FAIL " << what << '\n'; }
     };
     namespace delivery = LLAttachmentDelivery;
+    namespace identity = LLAttachmentIdentity;
+    static_assert(identity::older(0x00fffffe, 1) && !identity::older(1, 0x00fffffe));
+    static_assert(identity::older(0, 1) && !identity::older(0x00fffffe, identity::NONE));
+    static_assert(!identity::older(10, 10) && !identity::older(10, 10 + identity::REORDER_WINDOW));
+    static_assert(identity::isItemField("AttachItemID STRING RW SV 1"));
+    static_assert(identity::isItemField("  AttachItemID\tSTRING"));
+    static_assert(!identity::isItemField("AttachItemID2 STRING RW SV 1"));
+    identity::PendingPairs<LLUUID> pairs;
+    int visit = 0, neighbor = 0;
+    pairs.visit(&visit, 1.);
+    pairs.remember(1, 0x00fffffe, "first");
+    pairs.remember(1, 1, {});
+    pairs.remember(1, 0x00ffffff, "stale");
+    check(pairs.superseded(1, 0x00ffffff), "removal covers a late pair across packet wrap");
+    const auto removal = pairs.take(1, 2);
+    check(removal.packet == 1 && removal.field.empty() && pairs.empty(), "removal consumed once");
+    pairs.remember(2, 4, "current");
+    pairs.leave(&neighbor);
+    check(pairs.take(2, identity::NONE).packet == identity::NONE && !pairs.empty(),
+          "unconfirmed disk replay cannot steal a live early pair");
+    check(pairs.take(2, 3).field == "current", "unrelated region departure preserves early identity");
+    pairs.remember(3, 5, "old");
+    pairs.visit(&visit, 2.);
+    check(pairs.empty(), "same region address, fresh visit");
+    pairs.remember(4, 6, "old");
+    pairs.leave(&visit);
+    check(pairs.empty(), "departure clears early identity");
+    pairs.visit(&visit, 3.);
+    pairs.remember(5, 6, "old");
+    check(pairs.take(5, 6 + identity::REORDER_WINDOW).packet == identity::NONE, "ancient identity excluded");
+    pairs.remember(6, 8, "old");
+    pairs.forget(6);
+    pairs.remember(6, 9, std::string(257, 'x'));
+    check(pairs.empty(), "retirement and oversized field");
+    for (U32 id = 1; id <= 1024; ++id) pairs.remember(id, id, "valid");
+    U32 retained = 0;
+    for (U32 id = 1; id <= 1024; ++id)
+        if (pairs.take(id, 1025).packet != identity::NONE) ++retained;
+    check(retained == 256 && pairs.empty(), "bounded pre-root storage");
+    // Exercise the real metadata and packed-state decisions without a network or drawable.
+    struct Circuit
+    {
+        U32 packet, host;
+        U32 getCurrentRecvPacketID() const { return packet; }
+        U32 getSender() const { return host; }
+        U32 getHost() const { return 1; }
+        const Circuit* getRegion() const { return this; }
+        const Circuit* get() const { return this; }
+        bool accepts(U32 latest, U32 metadata, bool live, U32& point, bool self = true,
+                     U32 cached_content = LLAttachmentIdentity::NONE) const
+        {
+            const auto* mesgsys = live ? this : nullptr;
+            const U32 cached_packet = packet, mLatestRecvPacketID = latest, mAttachmentMetadataPacket = metadata;
+            const auto& gAgentAvatarp = *this;
+            const auto* cur_parentp = self ? this : nullptr;
+            auto& mAttachmentState = point;
+            constexpr U32 state = 3;
+#include "metadata.inc"
+            return accept_names;
+        }
+    };
+    U32 point = 0;
+    constexpr auto unknown = identity::NONE;
+    check(!Circuit{unknown, 1}.accepts(unknown, unknown, false, point, false) && point == 3,
+          "cold disk cache supplies state without authorizing item identity");
+    point = 1;
+    check(!Circuit{9, 1}.accepts(10, unknown, true, point) && point == 1, "stale live packed state");
+    check(!Circuit{11, 2}.accepts(10, unknown, true, point) && point == 1, "wrong region source");
+    check(!Circuit{11, 1}.accepts(10, 10, false, point) && point == 1, "CRC cannot overwrite current self state");
+    check(Circuit{11, 1}.accepts(10, unknown, false, point) && point == 1, "confirmed identity fills only a gap");
+    check(!Circuit{12, 1}.accepts(10, 10, false, point, true, 9) && point == 1,
+          "new CRC does not make old packed metadata newer");
+    check(Circuit{12, 1}.accepts(10, 10, false, point, true, 11) && point == 3,
+          "new full compressed metadata reaches an existing root");
+    point = 1;
+    check(!Circuit{12, 1}.accepts(2, 1, false, point, true, 0x00ffffff) && point == 1,
+          "new CRC does not make old packed metadata newer over wrap");
+    check(Circuit{11, 1}.accepts(10, 10, true, point) && point == 3, "new live update can move an attachment");
     for (int type : {OUT_FULL, OUT_FULL_COMPRESSED, OUT_FULL_CACHED})
     {
         gObjectList = {};
@@ -306,9 +395,49 @@ int main()
     gObjectList.arrive(rolling);
     rolling.update(23, 0x00fffffe);
     rolling.update(0, 1);
+    rolling.update(23, 0x00ffffff); // late pre-wrap parent cannot reclaim the root
     gObjectList.arrive(parent);
     check(!rolling.getParent() && !rolling.mOrphaned && rolling.mLatestRecvPacketID == 1,
           "new assignment across packet wrap");
+    for (bool worn : {false, true})
+    for (bool confirmed : {false, true})
+    {
+        gObjectList = {};
+        LLViewerObject item(24), previous(25), destination(26);
+        item.attachment = worn;
+        gObjectList.arrive(item);
+        gObjectList.arrive(previous);
+        gObjectList.arrive(destination);
+        item.update(25, 100);
+        item.update(25, 102, OUT_TERSE_IMPROVED);
+        item.update(26, 101);
+        check(item.getParent() == &previous, "a late full must respect the newer terse sequence");
+        if (confirmed)
+        {
+            item.cached_packet = 103;
+            item.cached_content = 99;
+        }
+        item.update(26, 0, OUT_FULL_CACHED);
+        check(item.getParent() == (worn ? &previous : &destination) && item.mLatestRecvPacketID == 102,
+              "cache ordering protects worn roots without changing ordinary scene parenting");
+        item.cached_packet = item.cached_content = 104;
+        item.update(26, 0, OUT_FULL_CACHED);
+        check(item.getParent() == &destination && item.mLatestRecvPacketID == (worn ? 104u : 102u),
+              "only attachments take a fresh packed packet into the live sequence");
+        item.mAttachmentMetadataPacket = 104;
+        item.visit(&region);
+        check(item.mAttachmentMetadataPacket == 104, "same-region reassignment keeps metadata order");
+        LLViewerRegion nextRegion;
+        item.visit(&nextRegion);
+        check(item.mLatestRecvPacketID == unknown && item.mAttachmentMetadataPacket == unknown,
+              "crossing clears both circuit order markers");
+        previous.visit(&nextRegion);
+        delivery::expected_region = &nextRegion;
+        item.update(25, 1);
+        delivery::expected_region = &region;
+        check(item.getParent() == &previous && item.mLatestRecvPacketID == 1,
+              "a fresh region can start with a lower packet number");
+    }
     // Mixed arrival burst with half of the drawables still deferred. All 80
     // initially wait for the same parent, then transfer, detach or disappear.
     gObjectList = {};

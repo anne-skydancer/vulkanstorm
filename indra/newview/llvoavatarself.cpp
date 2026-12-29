@@ -1591,6 +1591,7 @@ void LLVOAvatarSelf::wearableUpdated(LLWearableType::EType type, bool upload_res
 bool LLVOAvatarSelf::isWearingAttachment(const LLUUID& inv_item_id) const
 {
     const LLUUID& base_inv_item_id = gInventory.getLinkedItemID(inv_item_id);
+    if (base_inv_item_id.isNull()) return false;
     for (attachment_map_t::const_iterator iter = mAttachmentPoints.begin();
          iter != mAttachmentPoints.end();
          ++iter)
@@ -1610,6 +1611,7 @@ bool LLVOAvatarSelf::isWearingAttachment(const LLUUID& inv_item_id) const
 LLViewerObject* LLVOAvatarSelf::getWornAttachment(const LLUUID& inv_item_id)
 {
     const LLUUID& base_inv_item_id = gInventory.getLinkedItemID(inv_item_id);
+    if (base_inv_item_id.isNull()) return nullptr;
     for (attachment_map_t::const_iterator iter = mAttachmentPoints.begin();
          iter != mAttachmentPoints.end();
          ++iter)
@@ -1635,6 +1637,7 @@ boost::signals2::connection LLVOAvatarSelf::setAttachmentCallback(const attachme
 LLViewerJointAttachment* LLVOAvatarSelf::getWornAttachmentPoint(const LLUUID& idItem) const
 {
     const LLUUID& idItemBase = gInventory.getLinkedItemID(idItem);
+    if (idItemBase.isNull()) return nullptr;
     for (attachment_map_t::const_iterator itAttachPt = mAttachmentPoints.begin(); itAttachPt != mAttachmentPoints.end(); ++itAttachPt)
     {
         LLViewerJointAttachment* pAttachPt = itAttachPt->second;
@@ -1678,6 +1681,11 @@ bool LLVOAvatarSelf::getAttachedPointName(const LLUUID& inv_item_id, std::string
 //virtual
 const LLViewerJointAttachment *LLVOAvatarSelf::attachObject(LLViewerObject *viewer_object)
 {
+    // A drawable reconnect goes through the same physical setup. Its
+    // original inventory registration and object restrictions still hold.
+    const auto* previous = getTargetAttachmentPoint(viewer_object);
+    const bool bound = previous && previous->isObjectAttached(viewer_object);
+    const LLUUID registered = bound ? viewer_object->getAttachmentItemID() : LLUUID::null;
     const LLViewerJointAttachment *attachment = LLVOAvatar::attachObject(viewer_object);
     if (!attachment)
     {
@@ -1688,54 +1696,99 @@ const LLViewerJointAttachment *LLVOAvatarSelf::attachObject(LLViewerObject *view
 
     updateAttachmentVisibility(gAgentCamera.getCameraMode());
 
-    // Then make sure the inventory is in sync with the avatar.
-
-    // Should just be the last object added
-    if (attachment->isObjectAttached(viewer_object))
+    if (bound && attachment == previous && viewer_object->getAttachmentItemID() == registered)
     {
-        const LLUUID& attachment_id = viewer_object->getAttachmentItemID();
-        LLSelfAttachmentTrace::record(LLSelfAttachmentTrace::Event::Register, attachment_id, viewer_object->getID());
-        LLAppearanceMgr::instance().registerAttachment(attachment_id);
-
-        // <FS:TT> ReplaceWornItemsOnly
-        gInventory.wearAttachmentsOnAvatarCheckRemove(viewer_object, attachment);
-        // </FS:TT>
-        // <FS:TT> Client LSL Bridge
-        if (attachment->getName() == FS_BRIDGE_ATTACHMENT_POINT_NAME && gSavedSettings.getBOOL("UseLSLBridge"))
+        updateLODRiggedAttachments();
+    }
+    else if (attachment->isObjectAttached(viewer_object))
+    {
+        if (viewer_object->getAttachmentItemID().notNull())
         {
-            LLViewerInventoryItem* inv_object = gInventory.getItem(viewer_object->getAttachmentItemID());
-            if (inv_object && inv_object->getName() == FSLSLBridge::instance().currentFullName())
+            registerBoundAttachment(viewer_object, attachment, false);
+        }
+        else
+        {
+            // Visibility, rigging and object restrictions belong to the
+            // physical bind. No inventory operation is valid for a null ID.
+            updateLODRiggedAttachments();
+            if (rlv_handler_t::isEnabled())
             {
-                FSLSLBridge::instance().processAttach(viewer_object, attachment);
+                gRlvHandler.onAttach(viewer_object, attachment);
+                if (attachment->getIsHUDAttachment() && !gRlvAttachmentLocks.hasLockedHUD())
+                    gRlvAttachmentLocks.updateLockedHUD();
             }
         }
-        // </FS:TT>
-        updateLODRiggedAttachments();
+    }
+    return attachment;
+}
+
+void LLVOAvatarSelf::resolveAttachmentIdentity(LLViewerObject* object)
+{
+    // Called on the viewer thread after accepting attachment metadata. The
+    // joint will extract the ID itself if the drawable is still pending.
+    if (!object || object->isDead() || object->getParent() != this ||
+        object->getAttachmentItemID().notNull() || !LLAttachmentsMgr::isAnnouncedByCurrentRegion(object))
+        return;
+
+    const LLUUID item = object->getAttachmentItemIDFromNV();
+    if (item.isNull()) return;
+    const LLViewerJointAttachment* attachment = getTargetAttachmentPoint(object);
+    if (!attachment || !attachment->isObjectAttached(object)) return;
+
+    const auto& manager = LLAttachmentsMgr::instance();
+    if (item == object->getID() ? manager.isWithdrawn(item) : !manager.acceptsLateAttachment(item))
+        return;
+    if (manager.isReallyWorn(item)) return; // conflicting live owner
+
+    object->setAttachmentItemID(item);
+    registerBoundAttachment(object, attachment, true);
+}
+
+void LLVOAvatarSelf::registerBoundAttachment(LLViewerObject* viewer_object,
+                                             const LLViewerJointAttachment* attachment, bool late)
+{
+    const LLUUID attachment_id = viewer_object->getAttachmentItemID();
+    LLSelfAttachmentTrace::record(LLSelfAttachmentTrace::Event::Register, attachment_id, viewer_object->getID());
+    LLAppearanceMgr::instance().registerAttachment(attachment_id, late);
+
+    // <FS:TT> ReplaceWornItemsOnly
+    gInventory.wearAttachmentsOnAvatarCheckRemove(viewer_object, attachment);
+    // </FS:TT>
+    // <FS:TT> Client LSL Bridge
+    if (attachment->getName() == FS_BRIDGE_ATTACHMENT_POINT_NAME && gSavedSettings.getBOOL("UseLSLBridge"))
+    {
+        LLViewerInventoryItem* inv_object = gInventory.getItem(viewer_object->getAttachmentItemID());
+        if (inv_object && inv_object->getName() == FSLSLBridge::instance().currentFullName())
+        {
+            FSLSLBridge::instance().processAttach(viewer_object, attachment);
+        }
+    }
+    // </FS:TT>
+    if (!late) updateLODRiggedAttachments();
 
 // [RLVa:KB] - Checked: 2010-08-22 (RLVa-1.2.1a) | Modified: RLVa-1.2.1a
-        // NOTE: RLVa event handlers should be invoked *after* LLVOAvatar::attachObject() calls LLViewerJointAttachment::addObject()
-        if (mAttachmentSignal)
-        {
-            (*mAttachmentSignal)(viewer_object, attachment, ACTION_ATTACH);
-        }
-        if (rlv_handler_t::isEnabled())
-        {
-            RlvAttachmentLockWatchdog::instance().onAttach(viewer_object, attachment);
-            gRlvHandler.onAttach(viewer_object, attachment);
-
-            if ( (attachment->getIsHUDAttachment()) && (!gRlvAttachmentLocks.hasLockedHUD()) )
-                gRlvAttachmentLocks.updateLockedHUD();
-        }
-// [/RLVa:KB]
+    // NOTE: RLVa event handlers should be invoked *after* LLVOAvatar::attachObject() calls LLViewerJointAttachment::addObject()
+    if (mAttachmentSignal)
+    {
+        (*mAttachmentSignal)(viewer_object, attachment, ACTION_ATTACH);
     }
+    if (rlv_handler_t::isEnabled())
+    {
+        RlvAttachmentLockWatchdog::instance().onAttach(viewer_object, attachment);
+        if (!late) gRlvHandler.onAttach(viewer_object, attachment);
+        gRlvHandler.onAttachmentItem(viewer_object);
 
-    return attachment;
+        if ( !late && attachment->getIsHUDAttachment() && !gRlvAttachmentLocks.hasLockedHUD() )
+            gRlvAttachmentLocks.updateLockedHUD();
+    }
+// [/RLVa:KB]
 }
 
 //virtual
 bool LLVOAvatarSelf::detachObject(LLViewerObject *viewer_object)
 {
     const LLUUID attachment_id = viewer_object->getAttachmentItemID();
+    bool was_registered = false;
 
 // [RLVa:KB] - Checked: 2010-03-05 (RLVa-1.2.0a) | Added: RLVa-1.2.0a
     // NOTE: RLVa event handlers should be invoked *before* LLVOAvatar::detachObject() calls LLViewerJointAttachment::removeObject()
@@ -1753,13 +1806,14 @@ bool LLVOAvatarSelf::detachObject(LLViewerObject *viewer_object)
         pAttachPt = itAttachPt->second;
         if (pAttachPt->isObjectAttached(viewer_object))
         {
+            was_registered = attachment_id.notNull();
             if (rlv_handler_t::isEnabled())
             {
     // </FS:TT>
-                RlvAttachmentLockWatchdog::instance().onDetach(viewer_object, pAttachPt);
+                if (was_registered) RlvAttachmentLockWatchdog::instance().onDetach(viewer_object, pAttachPt);
                 gRlvHandler.onDetach(viewer_object, pAttachPt);
             }
-            if (mAttachmentSignal)
+            if (was_registered && mAttachmentSignal)
             {
                 (*mAttachmentSignal)(viewer_object, pAttachPt, ACTION_DETACH);
             }
@@ -1807,7 +1861,7 @@ bool LLVOAvatarSelf::detachObject(LLViewerObject *viewer_object)
         {
             LL_INFOS() << "removeItemLinks skipped, avatar is under destruction" << LL_ENDL;
         }
-        else
+        else if (was_registered)
         {
             LLAppearanceMgr::instance().unregisterAttachment(attachment_id);
         }

@@ -33,6 +33,7 @@ def extract(work, read=lambda name: (VIEWER / name).read_text(encoding='utf-8-si
     states += '\n'.join(line for line in header.splitlines()
                         if 'bool isState(U32 state)' in line or 'getState() const' in line)
     write('states.inc', states + '\n', header)
+    write('pair.inc', section(header, 'void setValid(bool valid = true)', 'void setUpdateFlags('), header)
     write('activate.inc', section(drawable, 'getRegion()->addActiveCacheEntry(vo_entry);',
                                   'llassert(!vo_entry->getGroup());'), drawable)
     message = read('llviewermessage.cpp')

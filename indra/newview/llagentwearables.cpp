@@ -1466,6 +1466,14 @@ void LLAgentWearables::findAttachmentsAddRemoveInfo(LLInventoryModel::item_array
             {
                 LLUUID object_item_id = objectp->getAttachmentItemID();
 
+                // This is a physical root, not yet an inventory decision. Keep
+                // its position overrides without satisfying any requested item.
+                if (object_item_id.isNull())
+                {
+                    objects_to_retain.push_back(objectp);
+                    continue;
+                }
+
                 bool remove_attachment = true;
                 if (requested_item_ids.find(object_item_id) != requested_item_ids.end())
                 {   // Object currently worn, was requested to keep it
@@ -1475,6 +1483,13 @@ void LLAgentWearables::findAttachmentsAddRemoveInfo(LLInventoryModel::item_array
                 else if (objectp->isTempAttachment())
                 {   // Check if we should keep this temp attachment
                     remove_attachment = LLAppearanceMgr::instance().shouldRemoveTempAttachment(objectp->getID());
+                }
+                else if (!gInventory.getItem(object_item_id) &&
+                         LLAppearanceMgr::instance().isLinkedInCOF(object_item_id))
+                {
+                    // A link without its base is omitted by the AT_OBJECT
+                    // filter. Its presence still rules out automatic removal.
+                    remove_attachment = false;
                 }
 
                 if (remove_attachment)
@@ -1631,7 +1646,7 @@ void LLAgentWearables::userAttachMultipleAttachments(LLInventoryModel::item_arra
         ++it)
     {
         const LLInventoryItem* item = *it;
-        LLAttachmentsMgr::instance().addAttachmentRequest(item->getLinkedUUID(), 0, true);
+        LLAttachmentsMgr::instance().addAttachmentRestore(item->getLinkedUUID());
     }
 
 // [RLVa:KB] - Checked: 2011-05-22 (RLVa-1.3.1)

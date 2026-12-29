@@ -12,6 +12,7 @@
 #include <set>
 #include <map>
 #include <vector>
+#include "../../indra/newview/llattachmentidentity.h"
 #define llassert assert
 #define llassert_always assert
 using U32 = unsigned;
@@ -31,6 +32,8 @@ struct LLUUID
     static constexpr U32 null = 0;
     U32 value = 0;
     bool isNull() const { return value == null; }
+    bool notNull() const { return value != null; }
+    bool operator<(const LLUUID& rhs) const { return value < rhs.value; }
     bool operator==(const LLUUID&) const = default;
 };
 struct LLDataPackerBinaryBuffer;
@@ -148,7 +151,9 @@ struct LLVOCacheEntry
     LLDataPackerBinaryBuffer incoming;
     bool mCancelledChild = false;
     U32 mLastCachePacket = U32_MAX;
-    void confirmPair(U32) {}
+    U32 mPairPacket = U32_MAX, mContentPacket = U32_MAX;
+    bool mValid = true;
+#include "pair.inc"
     Octree leaf;
     LLVOCacheEntry(U32 id, U32 parent) : mLocalID(id), incoming{parent, id} {}
     LLVOCacheEntry(U32 id, U32, LLDataPackerBinaryBuffer& dp) : mLocalID(id), incoming(dp) {}
@@ -159,9 +164,6 @@ struct LLVOCacheEntry
     void recordDupe() {}
     void recordHit() {}
     void setUpdateFlags(U32) {}
-    bool valid = true;
-    bool isValid() const { return valid; }
-    void setValid(bool value = true) { valid = value; }
     void removeOctreeEntry() {}
     unsigned enqueues = 0, boundsUpdates = 0;
     U32 getParentID() const { return mParentID; }
@@ -248,6 +250,11 @@ struct LLViewerRegion
 };
 #include "children.inc"
 #include "region.inc"
+struct Agent
+{
+    LLViewerRegion* region = nullptr;
+    LLViewerRegion* getRegion() const { return region; }
+} gAgent;
 
 // The standard mapped path proceeds to scene object destruction outside this fixture.
 static void unmappedKill(LLViewerRegion* regionp, U32 local_id, U32 packet, bool delete_object = true)
@@ -435,16 +442,25 @@ static void cancellation(bool probe)
     assert(delivery::last_object == LLUUID{42} && delivery::last_packet == message.packet);
     assert(delivery::last_route == (probe ? delivery::Route::Cached : delivery::Route::Compressed));
     assert(a.parent.getNumOfChildren() == 1);
+    gAgent.region = &a;
+    auto& pending = LLAttachmentIdentity::pending<LLUUID>();
+    pending.visit(&a, 1.);
+    pending.remember(LLUUID{42}, message.packet, "pending");
     unmappedKill(nullptr, 3, LL_MAX_OUT_PACKET_ID - 2);
     unmappedKill(&a, 3, LL_MAX_OUT_PACKET_ID - 2, false);
     Arrival elsewhere;
     unmappedKill(&elsewhere, 3, LL_MAX_OUT_PACKET_ID - 2);
     unmappedKill(&a, 3, LL_MAX_OUT_PACKET_ID - 6);
     assert(a.child.isValid());
+    assert(!pending.empty() && !pending.superseded(LLUUID{42}, message.packet));
     const auto retired = delivery::retirements;
     unmappedKill(&a, 3, LL_MAX_OUT_PACKET_ID - 2);
     unmappedKill(&a, 3, LL_MAX_OUT_PACKET_ID - 2);
     assert(delivery::retirements == retired + 1);
+    const auto cancelled = pending.take(LLUUID{42}, 1);
+    assert(cancelled.packet == LL_MAX_OUT_PACKET_ID - 2 && cancelled.field.empty());
+    pending.leave(&a);
+    gAgent.region = nullptr;
     assert(!a.child.isValid() && a.parent.getNumOfChildren() == 0);
     const auto stale_before = delivery::rejected;
     const auto hits_before = delivery::cache_hits;
@@ -506,6 +522,7 @@ static void sameChecksumReuse(bool valid)
     message.packet = 201;
     assert(a.cacheFullUpdate(replacement, 0) == LLViewerRegion::CACHE_UPDATE_CHANGED);
     assert(a.child.getDP()->uuid == LLUUID{99} && a.child.getCRC() == 100);
+    assert(a.child.getContentPacket() == 201);
     assert(a.parent.getNumOfChildren() == 0 && a.other.getNumOfChildren() == 1);
     assert(delivery::receipts == before + 1 && delivery::last_object == LLUUID{99});
     assert(delivery::last_local == 3 && delivery::last_parent == 4);
@@ -513,12 +530,17 @@ static void sameChecksumReuse(bool valid)
     // Neither a real duplicate nor an older occupant can undo the handoff.
     message.packet = 202;
     assert(a.cacheFullUpdate(replacement, 0) == LLViewerRegion::CACHE_UPDATE_DUPE);
+    assert(a.child.getContentPacket() == 201);
     LLDataPackerBinaryBuffer late{2, 3, 100, LLUUID{42}};
     message.packet = 200;
     const auto rejected = delivery::rejected;
     a.cacheFullUpdate(late, 0);
     assert(delivery::rejected == rejected + 1 && delivery::receipts == before + 1);
     assert(a.child.getDP()->uuid == LLUUID{99} && a.other.getNumOfChildren() == 1);
+    message.packet = 203;
+    U8 miss = 0;
+    assert(a.probeCache(3, 100, 0, miss));
+    assert(a.child.getPairPacket() == 203 && a.child.getContentPacket() == 201);
     a.activate(&a.parent);
     assert(!a.scheduled());
     a.checkOnce(a.other);

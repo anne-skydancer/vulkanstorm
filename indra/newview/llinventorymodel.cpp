@@ -4914,6 +4914,7 @@ void LLInventoryModel::wearAttachmentsOnAvatarCheckRemove(LLViewerObject *object
                 {
                     LLViewerObject* attached_object = (*iter);
                     LLUUID att_id = attached_object->getAttachmentItemID();
+                    if (att_id.isNull()) continue; // unresolved sibling on the same point
 
                     //if any of those things aren't in our list - remove them
                     bool isFound = false;

@@ -28,6 +28,7 @@
 
 #include "llviewerobject.h"
 #include "llattachmentdelivery.h"
+#include "llattachmentidentity.h"
 #include "llselfattachmenttrace.h"
 #include "llshadowdirtyfeed.h" // <Vulkanstorm/> the projector shadow pool's classifier
 #include "llscripteditorws.h"
@@ -296,7 +297,7 @@ LLViewerObject::LLViewerObject(const LLUUID &id, const LLPCode pcode, LLViewerRe
     mControlAvatar(NULL),
     mLastInterpUpdateSecs(0.f),
     mLastMessageUpdateSecs(0.f),
-    mLatestRecvPacketID(0),
+    mLatestRecvPacketID(LLAttachmentIdentity::NONE),
     mRegionCrossExpire(0),
     mData(NULL),
     mAudioSourcep(NULL),
@@ -440,6 +441,7 @@ void LLViewerObject::markDead()
     if (!mDead)
     {
         LL_PROFILE_ZONE_SCOPED;
+        LLAttachmentIdentity::pending<LLUUID>().forget(getID());
         //LL_INFOS() << "Marking self " << mLocalID << " as dead." << LL_ENDL;
 
         // If this is a published root prim, notify the WS extension before teardown.
@@ -779,19 +781,18 @@ U32 LLViewerObject::unpackParentID(LLDataPackerBinaryBuffer* dp, U32& parent_id)
 void LLSelfAttachmentTrace::metadata(const LLViewerObject& object, Event kind)
 {
     if (gAgentAvatarp.isNull() || object.getParent() != gAgentAvatarp.get()) return;
-    LLUUID received;
-    if (auto* pair = object.getNVPair("AttachItemID"); pair && pair->getTypeEnum() == NVT_STRING)
-    {
-        if (const char* value = pair->getString()) received.set(value, false);
-    }
-    record(kind, object.getAttachmentItemID(), object.getID(), 0, received);
+    record(kind, object.getAttachmentItemID(), object.getID(), 0, object.getAttachmentItemIDFromNV());
 }
 
-void LLViewerObject::setNameValueList(const std::string& name_value_list)
+void LLViewerObject::setNameValueList(const std::string& name_value_list, bool protect_attachment)
 {
-    // Clear out the old
+    // A newer standalone item update neither invalidates nor supersedes
+    // other fields of this list, such as a script's name and description.
+    LLNameValue* kept = protect_attachment ? getNVPair("AttachItemID") : nullptr;
+    if (kept) mNameValuePairs.erase(kept->mName);
     for_each(mNameValuePairs.begin(), mNameValuePairs.end(), DeletePairedPointer()) ;
     mNameValuePairs.clear();
+    if (kept) mNameValuePairs.emplace(kept->mName, kept);
 
     // Bring in the new
     std::string::size_type length = name_value_list.length();
@@ -803,7 +804,7 @@ void LLViewerObject::setNameValueList(const std::string& name_value_list)
         if (end > start)
         {
             std::string tok = name_value_list.substr(start, end - start);
-            addNVPair(tok);
+            if (!protect_attachment || !LLAttachmentIdentity::isItemField(tok)) addNVPair(tok);
         }
         start = end+1;
     }
@@ -982,6 +983,7 @@ bool LLViewerObject::setParent(LLViewerObject* parent)
     {
         LLViewerObject* old_parent = (LLViewerObject*)mParent ;
         bool ret = LLPrimitive::setParent(parent);
+        if (ret && old_parent) LLAttachmentIdentity::pending<LLUUID>().forget(getID());
         if(ret && old_parent && parent)
         {
             old_parent->removeChild(this) ;
@@ -1392,6 +1394,25 @@ U32 LLViewerObject::processUpdateMessage(LLMessageSystem *mesgsys,
     LLViewerObject *cur_parentp = (LLViewerObject *)getParent();
     bool received_names = false;
 
+    // Apply the same circuit ordering to the identity and the parent. Packed
+    // updates must still consume all fields, even when their data is stale.
+    auto* cached = mesgsys ? nullptr : mRegionp->getCacheEntry(getLocalID());
+    const U32 cached_packet = cached && cached->hasCurrentPair() && cached->getDP() == dp
+        ? cached->getPairPacket() : LLAttachmentIdentity::NONE;
+    const U32 cached_content = cached_packet != LLAttachmentIdentity::NONE
+        ? cached->getContentPacket() : LLAttachmentIdentity::NONE;
+    const U32 packet_id = mesgsys ? mesgsys->getCurrentRecvPacketID() :
+        (cached_content != LLAttachmentIdentity::NONE ? cached_content : cached_packet);
+    const bool stale_update = LLAttachmentIdentity::older(packet_id, mLatestRecvPacketID) ||
+        (packet_id == LLAttachmentIdentity::NONE && mLatestRecvPacketID != LLAttachmentIdentity::NONE);
+    const bool accept_state = !stale_update && (!mesgsys || mesgsys->getSender() == getRegion()->getHost());
+    // A cached CRC confirmation dates the address, not the packed names.
+    // It may supply a missing identity but must not overwrite live metadata.
+    const bool accept_names = accept_state && packet_id != LLAttachmentIdentity::NONE &&
+        (mAttachmentMetadataPacket == LLAttachmentIdentity::NONE ||
+         ((mesgsys || cached_content != LLAttachmentIdentity::NONE) &&
+          !LLAttachmentIdentity::older(packet_id, mAttachmentMetadataPacket)));
+
     if (cur_parentp)
     {
         parent_id = cur_parentp->mLocalID;
@@ -1522,7 +1543,7 @@ U32 LLViewerObject::processUpdateMessage(LLMessageSystem *mesgsys,
 
                 U8 state;
                 mesgsys->getU8Fast(_PREHASH_ObjectData, _PREHASH_State, state, block_num );
-                mAttachmentState = state;
+                if (accept_state) mAttachmentState = state;
 
                 // ...new objects that should come in selected need to be added to the selected list
                 mCreateSelected = ((flags & FLAGS_CREATE_SELECTED) != 0);
@@ -1533,7 +1554,8 @@ U32 LLViewerObject::processUpdateMessage(LLMessageSystem *mesgsys,
                 {
                     std::string name_value_list;
                     mesgsys->getStringFast(_PREHASH_ObjectData, _PREHASH_NameValue, name_value_list, block_num);
-                    setNameValueList(name_value_list);
+                    setNameValueList(name_value_list, !accept_names);
+                    if (accept_names && getNVPair("AttachItemID")) mAttachmentMetadataPacket = packet_id;
                     received_names = true;
                 }
 
@@ -1774,7 +1796,7 @@ U32 LLViewerObject::processUpdateMessage(LLMessageSystem *mesgsys,
 
                 U8 state;
                 mesgsys->getU8Fast(_PREHASH_ObjectData, _PREHASH_State, state, block_num );
-                mAttachmentState = state;
+                if (accept_state) mAttachmentState = state;
                 break;
             }
 
@@ -1797,7 +1819,11 @@ U32 LLViewerObject::processUpdateMessage(LLMessageSystem *mesgsys,
         U8      state;
 
         dp->unpackU8(state, "State");
-        mAttachmentState = state;
+        // A CRC-only reannouncement can still refer to older packed bytes.
+        // Do not move an existing self root away from its known point.
+        if (accept_state && (mesgsys || cached_content != LLAttachmentIdentity::NONE || !mAttachmentState || !cur_parentp ||
+            cur_parentp != gAgentAvatarp.get() || mLatestRecvPacketID == LLAttachmentIdentity::NONE))
+            mAttachmentState = state;
 
         switch(update_type)
         {
@@ -2024,7 +2050,9 @@ U32 LLViewerObject::processUpdateMessage(LLMessageSystem *mesgsys,
                     std::string name_value_list;
                     dp->unpackString(name_value_list, "NV");
 
-                    setNameValueList(name_value_list);
+                    setNameValueList(name_value_list, !accept_names);
+                    if (accept_names && getNVPair("AttachItemID"))
+                        mAttachmentMetadataPacket = mesgsys ? packet_id : cached_content;
                     received_names = true;
                 }
 
@@ -2056,11 +2084,17 @@ U32 LLViewerObject::processUpdateMessage(LLMessageSystem *mesgsys,
     // Fix object parenting.
     //
     bool b_changed_status = false;
-    const U32 packet_id = mesgsys ? mesgsys->getCurrentRecvPacketID() : 0;
-    const bool stale_update = mesgsys && packet_id < mLatestRecvPacketID &&
-                              mLatestRecvPacketID - packet_id < 65536;
+    // Ordinary scene cache replays have never advanced or depended on the
+    // live transform sequence. Only an attachment needs its packet at bind.
+    const bool cached_root = !mesgsys && (isAttachment() ||
+        (cur_parentp && cur_parentp == gAgentAvatarp.get()));
+    const bool stale_pose = stale_update && (mesgsys || cached_root);
+    if (!stale_update && packet_id != LLAttachmentIdentity::NONE &&
+        (mesgsys || (cached_root && (cached_content != LLAttachmentIdentity::NONE ||
+                                     mLatestRecvPacketID == LLAttachmentIdentity::NONE))))
+        mLatestRecvPacketID = packet_id;
 
-    if (!stale_update && OUT_TERSE_IMPROVED != update_type)
+    if (!stale_pose && OUT_TERSE_IMPROVED != update_type)
     {
         // Cached objects were recorded on receipt, before deferred creation.
         if (mesgsys)
@@ -2386,8 +2420,8 @@ U32 LLViewerObject::processUpdateMessage(LLMessageSystem *mesgsys,
 
     new_rot.normQuat();
 
-    // The initial extraction is recorded by addChild. A later update can
-    // replace NameValues before the packet-order rejection below.
+    // Initial binding runs through addChild. A later update with the same
+    // parent has no such callback, but can complete the item's identity.
     if (received_names && cur_parentp && cur_parentp == gAgentAvatarp.get())
     {
         using LLSelfAttachmentTrace::Event;
@@ -2396,6 +2430,18 @@ U32 LLViewerObject::processUpdateMessage(LLMessageSystem *mesgsys,
             stale_update ? (compressed ? Event::StaleCompressed : Event::StaleFull) :
                            (compressed ? Event::Compressed : Event::Full);
         LLSelfAttachmentTrace::metadata(*this, kind);
+    }
+    if (!stale_update && packet_id != LLAttachmentIdentity::NONE &&
+        mAttachmentItemID.isNull() && gAgentAvatarp.notNull() && getParent() == gAgentAvatarp.get() && !isDead())
+    {
+        // A drawable may predate the first live announcement of a cached
+        // object. Even a terse announcement can then admit a pending pair,
+        // but cannot promote unrelated information left in the name table.
+        const bool admitted = applyPendingAttachmentIdentity();
+        if ((admitted || (received_names && accept_names)) && getAttachmentItemIDFromNV().notNull())
+        {
+            gAgentAvatarp->resolveAttachmentIdentity(this);
+        }
     }
 
     if (sPingInterpolate && mesgsys != NULL)
@@ -2421,17 +2467,12 @@ U32 LLViewerObject::processUpdateMessage(LLMessageSystem *mesgsys,
     //
     //
 
-    if (stale_update)
+    if (stale_pose)
     {
         if (update_type != OUT_TERSE_IMPROVED)
             LLAttachmentDelivery::note(getRegion(), getLocalID(), getID(), LLAttachmentDelivery::Step::LiveOrder);
         return retval;
     }
-    if (mesgsys)
-    {
-        mLatestRecvPacketID = packet_id;
-    }
-
     // Set the change flags for scale
     if (new_scale != getScale())
     {
@@ -7458,6 +7499,10 @@ void LLViewerObject::setRegion(LLViewerRegion *regionp)
     }
     if(regionp != mRegionp)
     {
+        if (this == gAgentAvatarp.get()) LLAttachmentIdentity::pending<LLUUID>().leave(mRegionp);
+        mLatestRecvPacketID = LLAttachmentIdentity::NONE;
+        mAttachmentMetadataPacket = LLAttachmentIdentity::NONE;
+        if (mAttachmentItemID.isNull() && !mNameValuePairs.empty()) removeNVPair("AttachItemID");
         if(mRegionp)
         {
             if (auto* avatar = asAvatar()) LLAttachmentDelivery::crossing(*avatar);
@@ -7469,7 +7514,6 @@ void LLViewerObject::setRegion(LLViewerRegion *regionp)
         }
     }
 
-    mLatestRecvPacketID = 0;
     mRegionp = regionp;
 
     for (child_list_t::iterator i = mChildList.begin(); i != mChildList.end(); ++i)
@@ -7899,19 +7943,106 @@ void LLViewerObject::setLastUpdateCached(bool last_update_cached)
     mLastUpdateCached = last_update_cached;
 }
 
-const LLUUID &LLViewerObject::extractAttachmentItemID()
+LLUUID LLViewerObject::getAttachmentItemIDFromNV() const
 {
-    LLUUID item_id = LLUUID::null;
-    LLNameValue* item_id_nv = getNVPair("AttachItemID");
-    if( item_id_nv )
+    LLUUID item_id;
+    if (auto* pair = getNVPair("AttachItemID"); pair && pair->getTypeEnum() == NVT_STRING)
     {
-        const char* s = item_id_nv->getString();
-        if( s )
+        if (const char* value = pair->getString()) item_id.set(value, false);
+    }
+    return item_id;
+}
+
+void LLViewerObject::applyAttachmentPair(LLMessageSystem* msg, const LLUUID& root, LLViewerObject* object,
+                                         const std::string& field, bool remove)
+{
+    if (root.isNull() || !LLAttachmentIdentity::isItemField(field)) return;
+    const U32 packet = msg->getCurrentRecvPacketID();
+    const bool current = gAgent.getRegion() && msg->getSender() == gAgent.getRegionHost();
+    LLUUID item;
+    if (!remove)
+    {
+        LLNameValue pair(field.c_str());
+        if (pair.getTypeEnum() != NVT_STRING || !pair.getString()) return;
+        item.set(pair.getString(), false);
+        if (item.isNull()) return;
+    }
+
+    auto& pending = LLAttachmentIdentity::pending<LLUUID>();
+    pending.visit(gAgent.getRegion(), gAgent.getRegionChangeStartTime());
+    if (!object)
+    {
+        if (current) pending.remember(root, packet, remove ? std::string{} : field);
+        return;
+    }
+    if (object->isDead() || object->getID() != root || !object->getRegion() ||
+        msg->getSender() != object->getRegion()->getHost() ||
+        (current && pending.superseded(root, packet)) ||
+        LLAttachmentIdentity::older(packet, object->mAttachmentMetadataPacket)) return;
+
+    const bool own = gAgentAvatarp.notNull() && object->getParent() == gAgentAvatarp.get();
+    if (own)
+    {
+        if (!current || object->getRegion() != gAgent.getRegion()) return;
+        if (object->mLastUpdateHost != gAgent.getRegionHost() ||
+            object->mLastUpdateTime < gAgent.getRegionChangeStartTime())
         {
-            item_id.set(s);
+            // A disk drawable can already exist when its first live update
+            // is outstanding. A removal must still cancel an earlier pair.
+            if (object->mLatestRecvPacketID == LLAttachmentIdentity::NONE)
+                pending.remember(root, packet, remove ? std::string{} : field);
+            return;
         }
     }
-    setAttachmentItemID(item_id);
+    if (remove)
+    {
+        object->removeNVPair("AttachItemID");
+    }
+    else
+    {
+        object->addNVPair(field);
+        // A read-only field can refuse a replacement.
+        if (object->getAttachmentItemIDFromNV() != item) return;
+    }
+    if (current) pending.forget(root);
+    object->mAttachmentMetadataPacket = packet;
+    using LLSelfAttachmentTrace::Event;
+    LLSelfAttachmentTrace::metadata(*object, remove ? Event::RemovePair : Event::Pair);
+    if (own && !remove && object->getAttachmentItemID().isNull())
+        gAgentAvatarp->resolveAttachmentIdentity(object);
+}
+
+bool LLViewerObject::applyPendingAttachmentIdentity()
+{
+    auto& pending = LLAttachmentIdentity::pending<LLUUID>();
+    if (pending.empty() || !getParent() || isDead() || gAgentAvatarp.isNull() ||
+        !getRegion() || getRegion() != gAgent.getRegion() || mLastUpdateHost != gAgent.getRegionHost() ||
+        mLastUpdateTime < gAgent.getRegionChangeStartTime()) return false;
+    pending.visit(gAgent.getRegion(), gAgent.getRegionChangeStartTime());
+    if (getParent() != gAgentAvatarp.get())
+    {
+        pending.forget(getID());
+        return false;
+    }
+    auto pair = pending.take(getID(), mLatestRecvPacketID);
+    if (pair.packet == LLAttachmentIdentity::NONE ||
+        LLAttachmentIdentity::older(pair.packet, mAttachmentMetadataPacket)) return false;
+    if (pair.field.empty()) removeNVPair("AttachItemID");
+    else
+    {
+        if (auto* prior = getNVPair("AttachItemID"); prior && prior->mClass == NVC_READ_ONLY) return false;
+        addNVPair(pair.field);
+    }
+    mAttachmentMetadataPacket = pair.packet;
+    return !pair.field.empty();
+}
+
+const LLUUID &LLViewerObject::extractAttachmentItemID()
+{
+    // At addChild the parent may not be installed yet. Joint admission
+    // calls this again with the real parent, before duplicate detection.
+    applyPendingAttachmentIdentity();
+    setAttachmentItemID(getAttachmentItemIDFromNV());
     return getAttachmentItemID();
 }
 

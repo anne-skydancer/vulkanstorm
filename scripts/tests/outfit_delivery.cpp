@@ -2,6 +2,7 @@
 // Mock time, objects, inventory and the wire. outfit.inc supplies the real
 // LLAttachmentsMgr, its idle loop and LLAppearanceMgr's object callbacks.
 #include "../../indra/newview/lloutfitcheck.h"
+#include "../../indra/newview/llattachmentidentity.h"
 #include <algorithm>
 #include <cassert>
 #include <chrono>
@@ -36,7 +37,17 @@ struct LLUUID
     bool notNull() const { return n != 0; }
     static const LLUUID null;
     std::uint64_t getDigest64() const { return static_cast<std::uint64_t>(n); }
-    void set(const char* value, bool emit = false) { assert(!emit); n = std::stoi(value); }
+    bool set(const char* value, bool emit = false)
+    {
+        assert(!emit);
+        if (!value || !*value || std::string(value).find_first_not_of("0123456789") != std::string::npos)
+        {
+            n = 0;
+            return false;
+        }
+        n = std::stoi(value);
+        return true;
+    }
     void generate() { n = 100; }
     std::string asString() const { return std::to_string(n); }
 };
@@ -53,8 +64,9 @@ struct LLTimer
 };
 template<class T> struct LLSingleton
 {
-    static inline T* current;
-    static T& instance() { return *current; }
+    static inline T* instancePtr;
+    static bool instanceExists() { return instancePtr != nullptr; }
+    static T& instance() { return *instancePtr; }
 };
 #define LLSINGLETON(T) public: T()
 #define LL_DEBUGS(...) if (false) std::cerr
@@ -89,7 +101,15 @@ struct ViewerWindow { void setProgressCancelButtonVisible(bool, const std::strin
 auto* gViewerWindow = &window;
 struct Settings { bool getBOOL(const char*) { return false; } } gSavedSettings;
 struct RlvUtil { static bool isForceTp() { return false; } };
-struct RlvHandler { bool getCanCancelTp() const { return true; } } gRlvHandler;
+class LLViewerObject;
+struct LLViewerJointAttachment;
+struct RlvHandler
+{
+    int binds = 0, items = 0;
+    bool getCanCancelTp() const { return true; }
+    void onAttach(LLViewerObject*, const LLViewerJointAttachment*) { ++binds; }
+    void onAttachmentItem(LLViewerObject*) { ++items; }
+} gRlvHandler;
 struct FSCommon
 {
     static inline int warnings = 0;
@@ -148,6 +168,11 @@ struct LLInventoryModel
     std::map<LLUUID, Callback> links;
     uuid_vec_t signals, deferred, unlinkRequests;
     bool deferUnlink = false;
+    bool complete = true;
+    bool isCategoryComplete(int) const { return complete; }
+    bool isObjectDescendentOf(LLUUID id, int) const { return items.contains(id) && cof.contains(items.at(id).id); }
+    int wearChecks = 0;
+    void wearAttachmentsOnAvatarCheckRemove(LLViewerObject*, const LLViewerJointAttachment*) { ++wearChecks; }
     LLViewerInventoryItem* getItem(LLUUID id) { return items.contains(id) ? &items.at(id) : nullptr; }
     const LLUUID& getLinkedItemID(const LLUUID& id)
     {
@@ -157,9 +182,16 @@ struct LLInventoryModel
     void addChangedMask(int, LLUUID) {}
     void collectDescendentsIf(int, cat_array_t&, item_array_t& out, int, LLIsType)
     {
-        for (auto id : cof) out.push_back(getItem(id));
+        for (auto id : cof) if (getItem(id)) out.push_back(getItem(100 + id.n));
     }
 } gInventory;
+void remove_inventory_item(LLUUID link, std::nullptr_t)
+{
+    const LLUUID id = gInventory.getLinkedItemID(link);
+    assert(id != link);
+    gInventory.unlinkRequests.push_back(id);
+    gInventory.cof.erase(id);
+}
 struct LLAppearanceMgr
 {
     static LLAppearanceMgr& instance() { static LLAppearanceMgr a; return a; }
@@ -189,7 +221,7 @@ struct LLAppearanceMgr
         gInventory.links.emplace(id, cb);
     }
     void mAttachmentsChangeSignal(LLUUID id) { gInventory.signals.push_back(id); }
-    void registerAttachment(const LLUUID&);
+    void registerAttachment(const LLUUID&, bool late = false);
     void unregisterAttachment(const LLUUID&);
 };
 enum { NVT_STRING, NVT_OTHER, NVC_READ_ONLY };
@@ -213,6 +245,7 @@ struct DeletePairedPointer
     template<class T> void operator()(T& pair) const { delete pair.second; }
 };
 struct LLMessageSystem;
+struct LLAgent;
 enum { OUT_FULL, OUT_FULL_COMPRESSED };
 class LLViewerObject
 {
@@ -236,13 +269,26 @@ public:
     const LLUUID& getAttachmentItemID() const;
     void setAttachmentItemID(const LLUUID&);
     const LLUUID& extractAttachmentItemID();
-    void setNameValueList(const std::string&);
+    bool applyPendingAttachmentIdentity();
+    LLUUID getAttachmentItemIDFromNV() const;
+    static void applyAttachmentPair(LLMessageSystem*, const LLUUID&, LLViewerObject*, const std::string&, bool);
+    const LLAgent* getRegion() const;
+    bool removeNVPair(const std::string& key)
+    {
+        auto it = mNameValuePairs.find(key);
+        if (it == mNameValuePairs.end()) return false;
+        delete it->second;
+        mNameValuePairs.erase(it);
+        return true;
+    }
+    void setNameValueList(const std::string&, bool protect_attachment = false);
     void addNVPair(const std::string&);
     bool isTempAttachment() const;
     bool isDead() const { return dead; }
     bool isAnimatedObject() const { return false; }
     void markDead();
-    U32 mLatestRecvPacketID = 0;
+    U32 mLatestRecvPacketID = LLAttachmentIdentity::NONE;
+    U32 mAttachmentMetadataPacket = LLAttachmentIdentity::NONE;
     bool readFull(LLMessageSystem*);
     bool permYouOwner() const { return true; }
     void addChild(LLViewerObject* obj) { obj->parent = this; }
@@ -266,6 +312,8 @@ struct ObjectLookup
 } gObjectList;
 struct LLViewerJointAttachment
 {
+    bool getIsHUDAttachment() const { return false; }
+    std::string getName() const { return "test"; }
     using attachedobjs_vec_t = std::vector<Ref<LLViewerObject>>;
     attachedobjs_vec_t mAttachedObjects;
     bool isObjectAttached(const LLViewerObject*) const;
@@ -298,6 +346,13 @@ struct LLVOAvatar : LLViewerObject
 struct Camera { int getCameraMode() const { return 0; } } gAgentCamera;
 struct LLVOAvatarSelf : LLVOAvatar
 {
+    int rigUpdates = 0;
+    void updateLODRiggedAttachments() { ++rigUpdates; }
+    enum { ACTION_ATTACH };
+    using Signal = void (*)(LLViewerObject*, const LLViewerJointAttachment*, int);
+    Signal mAttachmentSignal = nullptr;
+    void resolveAttachmentIdentity(LLViewerObject*);
+    void registerBoundAttachment(LLViewerObject*, const LLViewerJointAttachment*, bool);
     void updateAttachmentVisibility(int) {}
     const LLViewerJointAttachment* attachObject(LLViewerObject*) override;
     LLViewerObject* getWornAttachment(const LLUUID&);
@@ -328,8 +383,11 @@ struct LLAgent
     const auto* getRegion() const { return this; }
     double getRegionChangeStartTime() const { return 0; }
 } gAgent;
+const LLAgent* LLViewerObject::getRegion() const { return gAgent.getRegion(); }
+constexpr const char* FS_BRIDGE_ATTACHMENT_POINT_NAME = "bridge";
 struct FSLSLBridge
 {
+    void processAttach(LLViewerObject*, const LLViewerJointAttachment*) { assert(false); }
     static FSLSLBridge& instance() { static FSLSLBridge b; return b; }
     LLViewerInventoryItem* getBridge() const { return nullptr; }
     std::string currentFullName() const { return {}; }
@@ -338,13 +396,22 @@ struct FSLSLBridge
 using ERlvWearMask = int;
 enum { RLV_LOCK_ANY, RLV_WEAR_ADD, RLV_WEAR_REPLACE, RLV_LOCK_REMOVE };
 #define RLV_ASSERT assert
-struct RlvActions { static bool isRlvEnabled() { return false; } static bool isEnabled() { return false; } };
+struct RlvActions
+{
+    static inline bool enabled = false;
+    static bool isRlvEnabled() { return enabled; }
+    static bool isEnabled() { return enabled; }
+};
 using rlv_handler_t = RlvActions;
 struct RlvAttachPtLookup { static U8 getAttachPointIndex(LLViewerJointAttachment*) { return 0; } };
 struct RlvAttachmentLockWatchdog
 {
     static RlvAttachmentLockWatchdog& instance() { static RlvAttachmentLockWatchdog w; return w; }
     void onWearAttachment(const LLInventoryItem*, int) {}
+    int registered = 0;
+    void onAttach(LLViewerObject*, const LLViewerJointAttachment*) { ++registered; }
+    bool hasLockedHUD() const { return false; }
+    void updateLockedHUD() {}
     bool hasLockedAttachmentPoint(int) { return false; }
     bool isLockedAttachment(const LLViewerObject*) const { return false; }
     bool canDetach(const LLInventoryItem*) { return true; }
@@ -378,6 +445,8 @@ struct LLMessageSystem
     U32 packet = 0;
     std::string names;
     U32 getCurrentRecvPacketID() const { return packet; }
+    int sender = 2;
+    int getSender() const { return sender; }
     int getNumberOfBlocksFast(Field field) const { assert(field == _PREHASH_NameValueData); return 1; }
     void getUUIDFast(Field block, Field field, LLUUID& id) const
     {
@@ -396,8 +465,6 @@ struct LLMessageSystem
         value = names;
     }
     uuid_vec_t adds, detaches;
-    int emptyAdds = 0;
-    bool expectMissingBase = false;
     std::vector<int> objectDetaches, localIDs;
     Field message{};
     LLUUID item;
@@ -432,12 +499,7 @@ struct LLMessageSystem
             objectDetaches.insert(objectDetaches.end(), localIDs.begin(), localIDs.end());
             return;
         }
-        if (item.isNull())
-        {
-            assert(expectMissingBase && message == _PREHASH_RezMultipleAttachmentsFromInv);
-            ++emptyAdds;
-            return;
-        }
+        assert(item.notNull());
         if (message == _PREHASH_DetachAttachmentIntoInv) detaches.push_back(item);
         else
         {
@@ -462,7 +524,7 @@ void LLViewerObject::markDead()
             LLUUID id = getAttachmentItemID();
             joint->removeObject(this);
             setAttachmentItemID({});
-            LLAppearanceMgr::instance().unregisterAttachment(id);
+            if (id.notNull()) LLAppearanceMgr::instance().unregisterAttachment(id);
         }
     }
     parent = nullptr;
@@ -481,15 +543,21 @@ struct Scene
     Scene(int count = 2, int stale = 1, bool shared_point = true) : shared(shared_point)
     {
         LLTimer::now = 0;
-        LLAttachmentsMgr::current = &mgr;
+        LLAttachmentsMgr::instancePtr = &mgr;
         LLNotificationsUtil::notices.clear();
         wire = {};
         gAgent = {};
         gInventory = {};
         gObjectList = {};
+        LLAttachmentIdentity::pending<LLUUID>() = {};
         avatar.mAttachmentPoints.clear();
         avatar.mPendingAttachment.clear();
         avatar.loaded = false;
+        avatar.rigUpdates = 0;
+        avatar.mAttachmentSignal = nullptr;
+        RlvActions::enabled = false;
+        gRlvHandler = {};
+        RlvAttachmentLockWatchdog::instance().registered = 0;
         LLAppearanceMgr::instance().version = 1;
         LLAgentWearables::mInitialAttachmentsRequested = false;
         LLSelfAttachmentTrace::session() = {};
@@ -503,6 +571,12 @@ struct Scene
             attach(id, id > stale);
         }
         mgr.onTeleportFinished(true);
+    }
+
+    ~Scene()
+    {
+        gInventory.links.clear();
+        LLAttachmentsMgr::instancePtr = nullptr;
     }
 
     void attach(int id, bool fresh = true)
@@ -588,7 +662,7 @@ void self_registration_trace()
     assert(s.mgr.addAttachmentRequest(2, 0, true));
     s.idle(0);
     s.arrive(1);
-    s.arrive(2); // Already worn before dispatch. Preserve and expose the existing stale send.
+    s.arrive(2); // Explicit Add remains a separate action even if the simulator restores it.
     s.idle(0.25);
     assert(s.mgr.isReallyWorn(2) && s.mgr.mAttachmentRequests.contains(2));
     s.idle(31);
@@ -757,7 +831,7 @@ void out_of_band_swap()
 {
     Scene s;
     s.joints.at(1).mAttachedObjects.erase(s.joints.at(1).mAttachedObjects.begin());
-    assert(s.mgr.addAttachmentRequest(1, 0, true));
+    assert(s.mgr.addAttachmentRestore(1));
     s.idle(0);
     gInventory.cof.erase(1); // inventory changed without a local removal command
     s.arrive(1);

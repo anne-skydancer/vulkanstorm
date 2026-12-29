@@ -155,17 +155,24 @@ public:
 
     // Order pending child announcements and removals on this region's circuit.
     bool acceptCachePacket(U32 packet_id, bool cancel_child = false);
-    void setValid(bool valid = true) {mValid = valid; if (!valid) mPairPacket = U32_MAX;}
+    void setValid(bool valid = true)
+    {
+        mValid = valid;
+        if (!valid) mPairPacket = mContentPacket = U32_MAX;
+    }
     bool isValid() const {return mValid;}
     // A disk entry alone cannot authorize a request. This marker belongs to
     // the current region visit and never changes cache admission or ordering.
     bool hasCurrentPair() const { return mValid && mPairPacket != U32_MAX; }
     U32 getPairPacket() const { return mPairPacket; }
     void confirmPair(U32 packet) { mPairPacket = packet; }
+    // CRC-only hits confirm an address, never the age of its packed bytes.
+    U32 getContentPacket() const { return mContentPacket; }
+    void recordContentPacket(U32 packet) { mContentPacket = packet; }
     void invalidatePair(U32 packet)
     {
         const U32 behind = (mPairPacket - packet) & 0x00ffffffu;
-        if (!behind || behind >= 65536u) mPairPacket = U32_MAX;
+        if (!behind || behind >= 65536u) mPairPacket = mContentPacket = U32_MAX;
     }
 
     void setUpdateFlags(U32 flags) {mUpdateFlags = flags;}
@@ -202,10 +209,11 @@ protected:
 
     bool                        mValid; //if set, this entry is valid, otherwise it is invalid and will be removed.
 
-    // Transient only. Neither field is part of the on-disk object cache.
+    // Transient only. These fields are not part of the on-disk object cache.
     bool                        mCancelledChild = false;
     U32                         mLastCachePacket = U32_MAX;
     U32                         mPairPacket = U32_MAX;
+    U32                         mContentPacket = U32_MAX;
 
     LLVector4a                  mBSphereCenter; //bounding sphere center
     F32                         mBSphereRadius; //bounding sphere radius

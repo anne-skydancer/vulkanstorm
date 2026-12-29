@@ -176,7 +176,10 @@ bool LLViewerJointAttachment::addObject(LLViewerObject* object)
 {
 
     // Same object reattached
-    if (isObjectAttached(object))
+    const bool own_root = gAgentAvatarp.notNull() && object->getParent() == gAgentAvatarp.get();
+    const bool reconnecting = isObjectAttached(object);
+    const LLUUID previous = own_root && reconnecting ? object->getAttachmentItemID() : LLUUID::null;
+    if (reconnecting)
     {
         LL_INFOS() << "(same object re-attached)" << LL_ENDL;
         removeObject(object);
@@ -184,10 +187,18 @@ bool LLViewerJointAttachment::addObject(LLViewerObject* object)
         // re-connect object to the joint correctly
     }
 
-    object->extractAttachmentItemID();
-    const bool own_root = gAgentAvatarp.notNull() && object->getParent() == gAgentAvatarp.get();
+    if (previous.notNull()) object->setAttachmentItemID(previous);
+    else object->extractAttachmentItemID();
     if (own_root)
     {
+        // A new drawable can finish after a crossing. Its old name/value
+        // must not take ownership of an item or detach a current root.
+        // Reconnecting an already worn drawable preserves its known identity.
+        if (previous.isNull() && !LLAttachmentsMgr::isAnnouncedByCurrentRegion(object))
+        {
+            object->removeNVPair("AttachItemID");
+            object->setAttachmentItemID(LLUUID::null);
+        }
         LLSelfAttachmentTrace::record(LLSelfAttachmentTrace::Event::Joint, object->getAttachmentItemID(),
                                       object->getID(), ATTACHMENT_ID_FROM_STATE(object->getAttachmentState()));
     }
@@ -195,7 +206,10 @@ bool LLViewerJointAttachment::addObject(LLViewerObject* object)
     // Two instances of the same inventory item attached --
     // Request detach, and kill the object in the meantime.
 // [SL:KB] - Patch: Appearance-PhantomAttach | Checked: Catznip-5.0
-    if (LLViewerObject* pAttachObj = getAttachedObject(object->getAttachmentItemID()))
+    const LLUUID item_id = object->getAttachmentItemID();
+    // Two unidentified self roots may be different items on the same point.
+    // Do not turn the missing ID into a duplicate key.
+    if (LLPointer<LLViewerObject> pAttachObj = (own_root && item_id.isNull()) ? nullptr : getAttachedObject(item_id))
     {
         if (own_root)
         {
@@ -203,10 +217,16 @@ bool LLViewerJointAttachment::addObject(LLViewerObject* object)
                                           pAttachObj->getAttachmentItemID(), pAttachObj->getID());
         }
         LL_INFOS() << "(same object re-attached)" << LL_ENDL;
-        pAttachObj->markDead();
+        {
+            // markDead synchronously unregisters the old root, before this
+            // joint publishes its replacement. Keep the link across that gap.
+            LLAttachmentsMgr::Replacement replacing(own_root && LLAttachmentsMgr::isAnnouncedByCurrentRegion(object)
+                                                    ? item_id : LLUUID::null);
+            pAttachObj->markDead();
+        }
         // Only an object the current region announced after the last teleport has a local ID the region
         // knows.  A phantom's stale ID may belong to another of our attachments there: drop it locally only.
-        if (pAttachObj->permYouOwner() && LLAttachmentsMgr::isAnnouncedByCurrentRegion(pAttachObj))
+        if (pAttachObj->permYouOwner() && LLAttachmentsMgr::isAnnouncedByCurrentRegion(pAttachObj.get()))
         {
             gMessageSystem->newMessage("ObjectDetach");
             gMessageSystem->nextBlockFast(_PREHASH_AgentData);

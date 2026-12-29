@@ -171,7 +171,7 @@ class LLVOCacheEntry
 {
 public:
     bool mValid = true;
-    U32 mPairPacket = U32_MAX;
+    U32 mPairPacket = U32_MAX, mContentPacket = U32_MAX;
 #include "pair.inc"
     LLDataPackerBinaryBuffer packed;
     U32 local = 0, parent = 0;
@@ -965,17 +965,20 @@ static void testExistingPairs()
     add(500, 101);
     add(501, 102).parent = 9;
     auto& stale = add(502, 103);
+    stale.recordContentPacket(24);
     stale.setValid(false);
     stale.setValid();
+    assert(stale.getContentPacket() == U32_MAX);
     assert(!stale.hasCurrentPair()); // disk/validity alone does not confirm the UUID
     add(503, 104);
     local[host | 503] = 999;
     add(504, 105).packed.local = 700;
     auto& conflict = add(505, 106);
+    conflict.recordContentPacket(23);
     checkCacheSlot(&region, 505, 24, nullptr);
-    assert(conflict.hasCurrentPair());
+    assert(conflict.hasCurrentPair() && conflict.getContentPacket() == 23);
     checkCacheSlot(&region, 505, 26, nullptr);
-    assert(!conflict.hasCurrentPair());
+    assert(!conflict.hasCurrentPair() && conflict.getContentPacket() == U32_MAX);
     auto& reused = add(506,107);
     LLDataPackerBinaryBuffer alias{777};
     checkCacheSlot(&region, 506, 26, &alias);

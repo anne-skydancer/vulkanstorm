@@ -334,6 +334,7 @@ public:
     LLViewerJointAttachment* getWornAttachmentPoint(const LLUUID& inv_item_id) const;
 // [/RLVa:KB]
     /*virtual*/ const LLViewerJointAttachment *attachObject(LLViewerObject *viewer_object);
+    void resolveAttachmentIdentity(LLViewerObject* object);
     /*virtual*/ bool    detachObject(LLViewerObject *viewer_object);
     static bool         detachAttachmentIntoInventory(const LLUUID& item_id);
 
@@ -351,6 +352,7 @@ public:
     // HUDs
     //--------------------------------------------------------------------
 private:
+    void registerBoundAttachment(LLViewerObject* object, const LLViewerJointAttachment* attachment, bool late);
     LLViewerJoint*      mScreenp; // special purpose joint for HUD attachments
 
 /**                    Attachments

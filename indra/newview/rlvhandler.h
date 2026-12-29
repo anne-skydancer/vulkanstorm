@@ -172,6 +172,7 @@ public:
     void cleanup();
     void onActiveGroupChanged();
     void onAttach(const LLViewerObject* pAttachObj, const LLViewerJointAttachment* pAttachPt);
+    void onAttachmentItem(const LLViewerObject* pAttachObj);
     void onDetach(const LLViewerObject* pAttachObj, const LLViewerJointAttachment* pAttachPt);
     void onExperienceAttach(const LLSD& sdExperience, const std::string& strObjName);
     void onExperienceEvent(const LLSD& sdEvent);

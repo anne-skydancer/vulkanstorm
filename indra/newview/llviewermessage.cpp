@@ -150,6 +150,8 @@
 #include "fsmoneytracker.h"
 #include "llattachmentsmgr.h"
 #include "llselfattachmenttrace.h"
+#include "llattachmentidentity.h"
+#include "llvocache.h"
 #include "llattachmentdelivery.h"
 #include "llattachmenttraffic.h"
 #include "lleconomy.h"
@@ -4718,7 +4720,19 @@ void process_kill_object(LLMessageSystem *mesgsys, void **user_data)
             // when the simulator removes it, before local ID registration.
             if (delete_object && regionp)
             {
+                // Only an accepted cache cancellation names this early
+                // pair's root. An unmapped local ID alone is insufficient.
+                auto& pending = LLAttachmentIdentity::pending<LLUUID>();
+                LLUUID cached_root;
+                if (!pending.empty() && regionp == gAgent.getRegion())
+                {
+                    if (auto* entry = regionp->getCacheEntry(local_id);
+                        entry && entry->hasCurrentPair() && entry->getDP())
+                        LLViewerObject::unpackUUID(entry->getDP(), cached_root, "ID");
+                }
                 regionp->cancelPendingChild(local_id, mesgsys->getCurrentRecvPacketID());
+                if (cached_root.notNull() && !regionp->getCacheEntry(local_id))
+                    pending.remember(cached_root, mesgsys->getCurrentRecvPacketID(), {});
             }
             LL_DEBUGS("Messaging") << "Unknown kill for local " << local_id << LL_ENDL;
             continue;
@@ -5704,21 +5718,19 @@ void process_name_value(LLMessageSystem *mesgsys, void **user_data)
 
     LLViewerObject* object = gObjectList.findObject(id);
 
-    if (object)
+    num_blocks = mesgsys->getNumberOfBlocksFast(_PREHASH_NameValueData);
+    for (i = 0; i < num_blocks; i++)
     {
-        num_blocks = mesgsys->getNumberOfBlocksFast(_PREHASH_NameValueData);
-        for (i = 0; i < num_blocks; i++)
+        mesgsys->getStringFast(_PREHASH_NameValueData, _PREHASH_NVPair, temp_str, i);
+        if (LLAttachmentIdentity::isItemField(temp_str))
         {
-            mesgsys->getStringFast(_PREHASH_NameValueData, _PREHASH_NVPair, temp_str, i);
+            LLViewerObject::applyAttachmentPair(mesgsys, id, object, temp_str, false);
+        }
+        else if (object)
+        {
             LL_INFOS("Messaging") << "Added to object Name Value: " << temp_str << LL_ENDL;
             object->addNVPair(temp_str);
-            if (temp_str.starts_with("AttachItemID"))
-                LLSelfAttachmentTrace::metadata(*object, LLSelfAttachmentTrace::Event::Pair);
         }
-    }
-    else
-    {
-        LL_INFOS("Messaging") << "Can't find object " << id << " to add name value pair" << LL_ENDL;
     }
 }
 
@@ -5732,21 +5744,19 @@ void process_remove_name_value(LLMessageSystem *mesgsys, void **user_data)
 
     LLViewerObject* object = gObjectList.findObject(id);
 
-    if (object)
+    num_blocks = mesgsys->getNumberOfBlocksFast(_PREHASH_NameValueData);
+    for (i = 0; i < num_blocks; i++)
     {
-        num_blocks = mesgsys->getNumberOfBlocksFast(_PREHASH_NameValueData);
-        for (i = 0; i < num_blocks; i++)
+        mesgsys->getStringFast(_PREHASH_NameValueData, _PREHASH_NVPair, temp_str, i);
+        if (LLAttachmentIdentity::isItemField(temp_str))
         {
-            mesgsys->getStringFast(_PREHASH_NameValueData, _PREHASH_NVPair, temp_str, i);
+            LLViewerObject::applyAttachmentPair(mesgsys, id, object, temp_str, true);
+        }
+        else if (object)
+        {
             LL_INFOS("Messaging") << "Removed from object Name Value: " << temp_str << LL_ENDL;
             object->removeNVPair(temp_str);
-            if (temp_str.starts_with("AttachItemID"))
-                LLSelfAttachmentTrace::metadata(*object, LLSelfAttachmentTrace::Event::RemovePair);
         }
-    }
-    else
-    {
-        LL_INFOS("Messaging") << "Can't find object " << id << " to remove name value pair" << LL_ENDL;
     }
 }
 
