@@ -3,6 +3,7 @@
 #include "llfirstmesh.h"
 #include "llmeshstream.h"
 #include "llmeshretry.h"
+#include <array>
 #include <chrono>
 #include <condition_variable>
 #include <mutex>
@@ -19,6 +20,7 @@
 #include <map>
 #include <optional>
 #include <set>
+#include <tuple>
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
@@ -43,6 +45,7 @@ struct LLUUID
 template<> struct std::hash<LLUUID> { std::size_t operator()(const LLUUID& id) const { return std::hash<int>()(id.value); } };
 template<class T> T llmax(T a, T b) { return std::max(a, b); }
 template<class T> T llmin(T a, T b) { return std::min(a, b); }
+template<class T> T llclamp(T a, T lo, T hi) { return std::clamp(a, lo, hi); }
 using S32 = int;
 using U32 = unsigned;
 using F32 = float;
@@ -95,10 +98,15 @@ struct LLVolumeParams
 {
     LLUUID id = 0;
     int type = LL_SCULPT_TYPE_MESH;
+    int path = 0; // the same asset can have several independent volume groups
     LLUUID getSculptID() const { return id; }
     int getSculptType() const { return id > 0 ? type : 0; }
     bool isMeshSculpt() const { return getSculptType() == LL_SCULPT_TYPE_MESH; }
-    bool operator==(const LLVolumeParams& rhs) const { return id == rhs.id && type == rhs.type; }
+    bool operator==(const LLVolumeParams&) const = default;
+    bool operator<(const LLVolumeParams& rhs) const
+    {
+        return std::tie(id, type, path) < std::tie(rhs.id, rhs.type, rhs.path);
+    }
 };
 struct LLVolumeLODGroup
 {
@@ -112,23 +120,25 @@ struct LLVolume
     LLVolumeParams params;
     int detail = 3, copies = 0, vertices = 3;
     bool loaded = false, missing = false;
+    std::vector<U8> geometry{};
     const LLVolumeParams& getParams() const { return params; }
     int getDetail() const { return detail; }
     int getNumVolumeFaces() const { return 1; }
+    U32 getNumTriangles() const { return loaded ? 1u : 0u; }
     Face getVolumeFace(int) const { return {vertices, 3}; }
     void setMeshAssetLoaded(bool on) { loaded = on; if (on) missing = false; }
     void setMeshAssetUnavaliable(bool on) { if (!loaded) missing = on; }
     bool isMeshAssetUnavaliable() const { return missing; }
     bool isMeshAssetLoaded() const { return loaded; }
-    void copyVolumeFaces(LLVolume*) { ++copies; }
+    void copyVolumeFaces(const LLVolume* source) { ++copies; geometry = source->geometry; }
 };
 struct LLPrimitive
 {
-    std::map<std::pair<int, int>, LLVolume> cache;
+    std::map<std::pair<LLVolumeParams, int>, LLVolume> cache;
     static LLPrimitive* getVolumeManager() { static LLPrimitive manager; return &manager; }
     LLVolume* refVolume(const LLVolumeParams& params, int detail)
     {
-        auto& volume = cache[{params.id, detail}];
+        auto& volume = cache[{params, detail}];
         volume.params = params;
         volume.detail = detail;
         return &volume;
@@ -138,7 +148,8 @@ struct LLPrimitive
 struct LLViewerStatsRecorder
 {
     static LLViewerStatsRecorder& instance() { static LLViewerStatsRecorder recorder; return recorder; }
-    void meshLoaded() {}
+    int published = 0;
+    void meshLoaded() { ++published; }
 };
 struct LLMeshSkinInfo
 {
@@ -147,6 +158,13 @@ struct LLMeshSkinInfo
     unsigned sizeBytes() const { return 64; }
 };
 struct LLModel { struct Decomposition { unsigned sizeBytes() const { return 32; } }; };
+constexpr S32 MAX_MESH_VERSION = 999;
+struct LLMeshHeader
+{
+    bool m404 = false;
+    S32 mVersion = 1;
+    std::array<S32, LLVolumeLODGroup::NUM_LODS> mLodSize = {1, 1, 1, 1};
+};
 static bool meshLock = false, resultLock = false;
 struct LLVOVolume
 {
@@ -154,7 +172,6 @@ struct LLVOVolume
     int refs = 0;
     bool heap = false;
     LLPointer<LLVolume> mVolumep;
-    LLPointer<LLVolume>& volume = mVolumep;
     float urgency = 1.f;
     int requested = 3, loaded = 0, skins = 0, missing = 0, retried = 0;
     int skinPending = -1;
@@ -173,8 +190,11 @@ struct LLVOVolume
         mVolumep = &next;
     }
     bool isDead() const { return dead; }
-    LLVolume* getVolume() const { return volume; }
-    int getMeshID() const { return volume->params.id; }
+    bool isSculpted() const { return mVolumep->params.id != 0; }
+    bool isMesh() const { return mVolumep->params.isMeshSculpt(); }
+    U32 getLODTriangleCount(S32 lod);
+    LLVolume* getVolume() const { return mVolumep; }
+    int getMeshID() const { return mVolumep->params.id; }
     int getLOD() const { return requested; }
     bool isAttachment() const { return worn; }
     bool isAnimatedObject() const { return false; }
@@ -220,9 +240,10 @@ struct LLMeshRepository
     struct LLMeshRepoThread* mThread = nullptr;
     void unregisterMesh(LLVOVolume*, const LLVolumeParams&, S32);
     void unregisterSkinInfo(const LLUUID&, LLVOVolume*);
-    S32 loadMesh(LLVOVolume*, const LLVolumeParams&, S32, S32);
+    S32 loadMesh(LLVOVolume*, const LLVolumeParams&, S32, S32 = -1);
     const LLMeshSkinInfo* getSkinInfo(const LLUUID&, LLVOVolume*);
     void dispatch(S32 active_count, S32 request_high_water);
+    void finishWorker();
     void notifyMeshLoaded(const LLVolumeParams&, LLVolume*, int);
     void notifyMeshUnavailable(const LLVolumeParams&, int, int, MeshDemand);
     void notifySkinInfoReceived(LLMeshSkinInfo*);
@@ -231,17 +252,23 @@ struct LLMeshRepository
     bool isAskedFor(const LLVOVolume&) const;
     void retryGivenUp(LLVOVolume* object) { ++object->retried; }
     bool headerGaveUp(int) const { return false; }
-    int getActualMeshLOD(const LLVolumeParams&, int requested) const { return requested; }
+    std::map<LLUUID, LLMeshHeader> headers;
+    static S32 getActualMeshLOD(LLMeshHeader&, S32);
+    int getActualMeshLOD(const LLVolumeParams& params, int requested)
+    {
+        auto it = headers.find(params.id);
+        return it == headers.end() ? requested : getActualMeshLOD(it->second, requested);
+    }
     static void metricsProgress(int) {}
     // true when the object was not on the list
     bool add(LLVOVolume& object, int lod = 3)
     {
         auto& loads = lod < 0 ? mLoadingSkins : mLoadingMeshes[lod];
         const LLUUID id = object.getMeshID();
-        const std::size_t before = loads.count(id) ? loads.at(id).mVolumes.size() : 0;
+        const bool present = loads.count(id) && loads.at(id).mVolumes.contains(&object);
         if (lod < 0) getSkinInfo(id, &object);
         else loadMesh(&object, object.getVolume()->getParams(), lod, -1);
-        return loads.count(id) && loads.at(id).mVolumes.size() > before;
+        return !present && loads.count(id) && loads.at(id).mVolumes.contains(&object);
     }
     void remove(LLVOVolume& object, int lod = 3)
     {
@@ -325,6 +352,10 @@ void LLMeshRepository::dispatch(S32 active_count, S32 request_high_water)
 {
 #include "dispatch.inc"
 }
+void LLMeshRepository::finishWorker()
+{
+#include "stop.inc"
+}
 
 struct Wearer
 {
@@ -345,6 +376,428 @@ struct Wearer
     }
 };
 
+// The volume manager keys on the whole parameter set. Transport and the decode
+// worker may share the bytes, but one published group cannot stand in for another.
+static LLVolume* groupFor(int id, int path, int lod = 2)
+{
+    return LLPrimitive::getVolumeManager()->refVolume({id, LL_SCULPT_TYPE_MESH, path}, lod);
+}
+
+static void sharedDestinations(int groups, bool failed, bool reverse)
+{
+    constexpr int size = 72;
+    const int id = 300000 + groups + 10 * failed + 100 * reverse;
+    auto& repo = gMeshRepo;
+    LLMeshRepoThread worker;
+    repo.mThread = &worker;
+    std::vector<LLVOVolume> crowd(size);
+    for (int i = 0; i < size; ++i)
+    {
+        auto& obj = crowd[reverse ? size - 1 - i : i];
+        obj.mVolumep = groupFor(id, i % groups);
+        obj.requested = 2;
+    }
+    LLVolume decoded{crowd.front().mVolumep->params, 2};
+    // Give the stand-in real bytes to copy, using the stream's face estimate.
+    decoded.vertices = 4096;
+    decoded.geometry.assign(4096 * 64 + 3 * 2, 0x5a);
+    if (failed) repo.headers[id].mLodSize[2] = 0;
+
+    // Check publication order on the first callback without assuming hash order.
+    int callbacks = 0, published = 0;
+    for (auto& obj : crowd)
+    {
+        obj.changed = [&]()
+        {
+            if (++callbacks != 1) return;
+            for (const auto& peer : crowd)
+                published += failed ? peer.mVolumep->missing : peer.mVolumep->loaded;
+        };
+    }
+
+    // Repeat the acquisition with and without destination storage. Clocks cover
+    // main-thread delivery only. The worker has already produced a decoded result.
+    using Clock = std::chrono::steady_clock;
+    constexpr int repeats = 21;
+    std::array<double, repeats> cold{}, warm{};
+    for (int round = 0; round < (failed ? 1 : repeats * 2); ++round)
+    {
+        for (int path = 0; path < groups; ++path)
+        {
+            auto* target = groupFor(id, path);
+            target->copies = 0;
+            target->loaded = false;
+            if (round % 2 == 0) std::vector<U8>().swap(target->geometry);
+            else target->geometry.clear();
+        }
+        worker.asked.clear();
+        callbacks = published = 0;
+        for (auto& obj : crowd)
+        {
+            obj.missing = obj.loaded = 0;
+            assert(repo.add(obj, 2));
+        }
+        assert(repo.sLODPending == 1);
+        repo.dispatch(0, 100);
+        assert(worker.asked.size() == 1 && worker.asked.front().first == 2);
+        if (failed) worker.fail(decoded);
+        else worker.complete(decoded);
+        const auto start = Clock::now();
+        worker.notifyLoadedMeshes();
+        (round % 2 ? warm : cold)[round / 2] =
+            std::chrono::duration<double, std::micro>(Clock::now() - start).count();
+
+        int copies = 0, served = 0;
+        std::size_t bytes = 0;
+        for (int path = 0; path < groups; ++path)
+        {
+            const auto* target = groupFor(id, path);
+            copies += target->copies;
+            bytes += target->geometry.size();
+            if (target->copies) assert(target->geometry == decoded.geometry);
+        }
+        for (const auto& obj : crowd)
+        {
+            assert(!repo.isAskedFor(obj));
+            served += failed ? obj.missing == 1 && !obj.loaded && obj.mVolumep->missing
+                             : obj.loaded == 1 && !obj.missing && obj.mVolumep->loaded;
+        }
+        if (!round)
+            std::printf("groups=%d failed=%d reverse=%d notified=%d served=%d ready_before_first=%d copies=%d bytes=%zu\n",
+                        groups, failed, reverse, callbacks, served, published, copies, bytes);
+        assert(callbacks == size && published == size && served == size);
+        assert(copies == (failed ? 0 : groups) && bytes == decoded.geometry.size() * copies);
+        assert(!repo.mLoadingMeshes[2].count(id) && worker.mStream.size() == 0);
+    }
+    if (!failed)
+    {
+        std::sort(cold.begin(), cold.end());
+        std::sort(warm.begin(), warm.end());
+        std::printf("72 subscribers groups=%d reverse=%d median delivery us fresh=%.2f reused=%.2f\n",
+                    groups, reverse, cold[repeats / 2], warm[repeats / 2]);
+    }
+    repo.headers.erase(id);
+    repo.mThread = nullptr;
+}
+
+static void replacements()
+{
+    auto& repo = gMeshRepo;
+    LLMeshRepoThread worker;
+    repo.mThread = &worker;
+    std::vector<LLVOVolume> crowd(72);
+    LLVolume decoded{{300200}, 2};
+    for (std::size_t i = 0; i < crowd.size(); ++i)
+    {
+        if (i) repo.remove(crowd[i - 1], 2);
+        auto& obj = crowd[i];
+        obj.mVolumep = groupFor(300200, static_cast<int>(i % 4));
+        assert(repo.add(obj, 2));
+        repo.dispatch(0, 100);
+        if (!i) worker.complete(decoded); // already decoded, yet to be applied
+    }
+    worker.notifyLoadedMeshes();
+    std::printf("71 replacements before delivery dispatched=%zu\n", worker.asked.size());
+    assert(worker.asked.size() == 1 && !repo.mLoadingMeshes[2].count(300200));
+    for (const auto& obj : crowd) assert(!obj.missing && obj.loaded == (&obj == &crowd.back()));
+    assert(crowd.back().mVolumep->loaded && !crowd.front().mVolumep->loaded);
+    repo.mThread = nullptr;
+}
+
+static void geometryOwnership()
+{
+    auto& repo = gMeshRepo;
+    LLMeshRepoThread worker;
+    repo.mThread = &worker;
+    LLVOVolume old(groupFor(300201, 0)), next(groupFor(300201, 1));
+    auto& requests = repo.mLoadingMeshes[2];
+
+    // Last cancellation before dispatch leaves no live owner and costs no slot.
+    assert(repo.add(old, 2));
+    repo.remove(old, 2);
+    assert(!requests.count(300201));
+    repo.dispatch(0, 1);
+    assert(worker.asked.empty() && !repo.sLODPending);
+
+    // Cancel after dispatch. A replacement waits for the result, but a stale
+    // failure has authority over the issued generation alone.
+    assert(repo.add(old, 2));
+    repo.dispatch(0, 1);
+    const auto first = worker.asked.at(0).second;
+    repo.remove(old, 2);
+    assert(requests.at(300201).mIssued == first && !repo.isAskedFor(old));
+    assert(repo.add(next, 2));
+    const auto second = repo.demand(300201, 2);
+    assert(second != first && requests.at(300201).mIssued == first);
+    repo.dispatch(0, 1);
+    assert(worker.asked.size() == 1);
+    auto stale = LLMeshRepoThread::LODRequest(old.getVolume()->params, 2, first);
+    worker.mUnavailableQ.push_back(stale);
+    worker.mUnavailableQ.push_back(stale);
+    worker.notifyLoadedMeshes();
+    assert(!old.missing && !next.missing && !next.getVolume()->missing && repo.isAskedFor(next));
+    assert(repo.mPendingRequests.size() == 1 && repo.sLODPending == 1);
+    repo.dispatch(0, 1);
+    assert(worker.asked.size() == 2 && worker.asked.back().second == second);
+    worker.mUnavailableQ.push_back(stale);
+    worker.notifyLoadedMeshes();
+    assert(requests.at(300201).mIssued == second && !next.missing && !repo.sLODPending);
+    LLVolume valid{next.getVolume()->params, 2};
+    worker.complete(valid);
+    worker.notifyLoadedMeshes();
+    assert(next.loaded == 1 && !next.missing && !old.loaded && !requests.count(300201));
+
+    // A canceled result can already have entered the main-thread stream.
+    LLVOVolume empty(groupFor(300202, 0));
+    LLVolume orphan{empty.getVolume()->params, 2};
+    assert(repo.add(empty, 2));
+    repo.dispatch(0, 1);
+    LLFrameTimer::held = true;
+    worker.complete(orphan);
+    worker.notifyLoadedMeshes();
+    assert(worker.mStream.size() == 1);
+    repo.remove(empty, 2);
+    LLFrameTimer::held = false;
+    worker.notifyLoadedMeshes();
+    assert(worker.mStream.size() == 0 && !requests.count(300202) && !empty.loaded);
+
+    // A terminal failure must also reclaim an abandoned owner.
+    assert(repo.add(empty, 2));
+    repo.dispatch(0, 1);
+    worker.fail(orphan);
+    repo.remove(empty, 2);
+    worker.notifyLoadedMeshes();
+    assert(!requests.count(300202) && !empty.missing && !empty.getVolume()->missing);
+
+    // markDead can precede unregistering by many frames. A retained corpse
+    // cannot tie the next wearer to an exhausted retry chain.
+    LLVOVolume departing(groupFor(300212, 0)), replacement(groupFor(300212, 1));
+    assert(repo.add(departing, 2));
+    repo.dispatch(0, 1);
+    const auto retired = repo.demand(300212, 2);
+    departing.dead = true;
+    assert(repo.add(replacement, 2) && repo.demand(300212, 2) != retired);
+    assert(requests.at(300212).mVolumes.size() == 1 && !repo.isAskedFor(departing));
+    worker.mUnavailableQ.emplace_back(departing.getVolume()->params, 2, retired);
+    worker.notifyLoadedMeshes();
+    assert(!replacement.missing && !replacement.getVolume()->missing);
+    assert(repo.isAskedFor(replacement) && repo.sLODPending == 1);
+    repo.remove(departing, 2);
+    repo.dispatch(0, 1);
+    LLVolume ready{replacement.getVolume()->params, 2};
+    worker.complete(ready);
+    worker.notifyLoadedMeshes();
+    assert(!departing.loaded && replacement.loaded == 1 && requests.empty());
+    repo.mThread = nullptr;
+}
+
+static void liveDestinations()
+{
+    auto& repo = gMeshRepo;
+    LLMeshRepoThread worker;
+    repo.mThread = &worker;
+    LLVOVolume a(groupFor(300203, 0)), b(groupFor(300203, 1)), gone(groupFor(300203, 2));
+    assert(repo.add(a, 2) && repo.add(b, 2) && repo.add(gone, 2));
+    repo.dispatch(0, 1);
+    LLVolume decoded{a.getVolume()->params, 2};
+    worker.complete(decoded);
+    a.change(*groupFor(300203, 3)); // new path on the same mesh
+    b.change(*groupFor(300204, 0)); // new mesh
+    gone.dead = true;
+    worker.notifyLoadedMeshes();
+    assert(a.loaded == 1 && a.getVolume()->copies == 1 && !b.loaded && !gone.loaded);
+    for (int path = 0; path < 3; ++path) assert(!groupFor(300203, path)->copies);
+    assert(!b.getVolume()->copies && !repo.mLoadingMeshes[2].count(300203));
+
+    // The first callback changes all remaining subscriptions. Every original
+    // group is published first, but no stale callback may act on a new shape.
+    for (bool failed : {false, true})
+    {
+        const int id = 300205 + failed;
+        std::vector<LLVOVolume> peers(4);
+        int callbacks = 0;
+        for (int i = 0; i < 4; ++i)
+        {
+            auto& obj = peers[i];
+            obj.mVolumep = groupFor(id, i);
+            obj.changed = [&]()
+            {
+                assert(++callbacks == 1);
+                for (auto& peer : peers)
+                {
+                    assert(peer.refs > 0);
+                    assert(failed ? peer.getVolume()->missing : peer.getVolume()->loaded);
+                    if (peer.loaded || peer.missing) continue;
+                    const int path = peer.getVolume()->params.path;
+                    peer.change(*groupFor(id, path + 4));
+                    assert(repo.add(peer, 2));
+                }
+            };
+            assert(repo.add(obj, 2));
+        }
+        repo.dispatch(0, 1);
+        LLVolume data{peers.front().getVolume()->params, 2};
+        if (failed) worker.fail(data);
+        else worker.complete(data);
+        worker.notifyLoadedMeshes();
+        assert(callbacks == 1);
+        assert(repo.mLoadingMeshes[2].at(id).mVolumes.size() == 3);
+        for (auto& obj : peers)
+        {
+            obj.changed = nullptr;
+            if (obj.loaded || obj.missing) continue;
+            assert(repo.isAskedFor(obj) && !obj.getVolume()->missing && !obj.getVolume()->loaded);
+        }
+        repo.dispatch(0, 1);
+        worker.complete(data);
+        worker.notifyLoadedMeshes();
+        assert(!repo.mLoadingMeshes[2].count(id));
+        for (const auto& obj : peers) assert(obj.loaded + obj.missing == 1);
+    }
+    repo.mThread = nullptr;
+}
+
+static void destinationBudget()
+{
+    auto& repo = gMeshRepo;
+    LLMeshRepoThread worker;
+    repo.mThread = &worker;
+    LLVOVolume near(groupFor(300207, 0)), far(groupFor(300208, 0)), joined(groupFor(300208, 1));
+    near.urgency = 10.f;
+    assert(repo.add(near, 2) && repo.add(far, 2));
+    repo.dispatch(0, 2);
+    LLVolume first{near.getVolume()->params, 2}, second{far.getVolume()->params, 2};
+    first.vertices = second.vertices = 100000; // about 6.4 MB per destination, 16 MiB per tick
+    LLFrameTimer::held = true;
+    worker.notifyLoadedMeshes();
+    worker.complete(first);
+    worker.complete(second);
+    worker.notifyLoadedMeshes();
+    assert(worker.mStream.size() == 2);
+    assert(repo.add(joined, 2)); // joins after intake but before the stream is played
+    ++LLFrameTimer::count;
+    worker.notifyLoadedMeshes();
+    assert(near.loaded == 1 && !far.loaded && !joined.loaded && worker.mStream.size() == 1);
+    worker.notifyLoadedMeshes();
+    assert(!far.loaded && !joined.loaded);
+    LLFrameTimer::held = false;
+    worker.notifyLoadedMeshes();
+    assert(far.loaded == 1 && joined.loaded == 1 && !worker.mStream.size());
+    assert(worker.asked.size() == 2 && !repo.sLODPending);
+
+    // The nearest callback removes the middle piece after the stream's
+    // initial drop pass. Only the two live destinations spend the budget.
+    LLVOVolume a(groupFor(3002111, 0)), b(groupFor(3002112, 0)), c(groupFor(3002113, 0));
+    a.urgency = 9.f;
+    b.urgency = 6.f;
+    c.urgency = 3.f;
+    a.changed = [&]() { repo.remove(b, 2); };
+    assert(repo.add(a, 2) && repo.add(b, 2) && repo.add(c, 2));
+    repo.dispatch(0, 3);
+    LLVolume pieces[] = {{a.getVolume()->params, 2}, {b.getVolume()->params, 2}, {c.getVolume()->params, 2}};
+    for (auto& piece : pieces)
+    {
+        piece.vertices = 100000;
+        worker.complete(piece);
+    }
+    const int before = LLViewerStatsRecorder::instance().published;
+    worker.notifyLoadedMeshes();
+    assert(a.loaded && !b.loaded && c.loaded && !b.getVolume()->copies);
+    assert(LLViewerStatsRecorder::instance().published == before + 2);
+    assert(!worker.mStream.size() && repo.mLoadingMeshes[2].empty());
+    repo.mThread = nullptr;
+}
+
+// The same header can settle several LODs and paths. Only a missing authored
+// level redirects a loaded substitute. A triangle query still needs its exact
+// level to be marked, even if no drawable ever selects it.
+static void authoredLevels()
+{
+    auto& repo = gMeshRepo;
+    LLMeshRepoThread worker;
+    repo.mThread = &worker;
+    for (int selected : {1, 3})
+    {
+        const int id = 300220 + selected;
+        LLVOVolume placeholder(groupFor(id, 0)), substitute(groupFor(id, 1, 0));
+        LLVOVolume resident(groupFor(id, 2, selected)), query(groupFor(id, 3, 0));
+        for (auto* object : {&substitute, &resident, &query})
+            object->getVolume()->setMeshAssetLoaded(true);
+        for (auto* object : {&placeholder, &substitute, &resident})
+        {
+            object->requested = 2;
+            assert(repo.add(*object, 2));
+        }
+        query.requested = 0;
+        assert(query.getLODTriangleCount(2) == 0 && repo.isAskedFor(query));
+        repo.dispatch(0, 10);
+        assert(worker.asked.size() == 1 && worker.asked.front().first == 2);
+        // The header arrived after registration. Exercise the production
+        // selector and simulate the two setVolume callbacks asking for it.
+        repo.headers[id].mLodSize = {0, selected == 1 ? 1 : 0, 0, 1};
+        for (auto* object : {&placeholder, &substitute})
+        {
+            object->changed = [&, object]()
+            {
+                if (object->loaded) return;
+                const auto& params = object->getVolume()->getParams();
+                const auto lod = repo.getActualMeshLOD(params, object->getLOD());
+                assert(lod == selected && repo.add(*object, lod));
+            };
+        }
+        worker.fail(*placeholder.getVolume());
+        worker.notifyLoadedMeshes();
+        assert(placeholder.missing == 1 && substitute.missing == 1 && !resident.missing && !query.missing);
+        for (int path = 0; path < 4; ++path) assert(groupFor(id, path)->missing);
+        assert(!repo.mLoadingMeshes[2].count(id) && !repo.isAskedFor(query));
+        assert(query.getLODTriangleCount(2) == 0 && !repo.isAskedFor(query));
+        assert(query.getLODTriangleCount(0) == 1 && !repo.isAskedFor(query));
+        repo.dispatch(0, 10);
+        assert(worker.asked.size() == 2 && worker.asked.back().first == selected);
+        // The header supplied the parameters of an unrelated group.
+        LLVolume decoded{query.getVolume()->params, selected};
+        worker.complete(decoded);
+        worker.notifyLoadedMeshes();
+        assert(placeholder.loaded == 1 && substitute.loaded == 1 && !resident.loaded && !query.loaded);
+        for (int path = 0; path < 4; ++path) assert(groupFor(id, path, selected)->copies == (path < 2));
+        assert(!repo.mLoadingMeshes[selected].count(id) && !repo.sLODPending);
+        assert(placeholder.getLODTriangleCount(selected) == 1 && !repo.isAskedFor(placeholder));
+        repo.headers.erase(id);
+        worker.asked.clear();
+    }
+
+    // A genuine failure on an authored level does not displace a loaded lower
+    // level or redirect the exact query to a fallback.
+    LLVOVolume lower(groupFor(300225, 0, 0));
+    lower.requested = 2;
+    lower.getVolume()->setMeshAssetLoaded(true);
+    repo.headers[300225].mLodSize = {1, 1, 1, 1};
+    assert(repo.add(lower, 2));
+    repo.dispatch(0, 10);
+    worker.fail(*groupFor(300225, 0));
+    worker.notifyLoadedMeshes();
+    assert(!lower.loaded && !lower.missing && lower.getVolume()->loaded);
+    assert(groupFor(300225, 0)->missing && lower.getLODTriangleCount(2) == 0);
+    assert(!repo.isAskedFor(lower) && !repo.sLODPending);
+    repo.headers.erase(300225);
+    repo.mThread = nullptr;
+}
+
+static void geometryShutdown()
+{
+    auto& repo = gMeshRepo;
+    repo.mThread = new LLMeshRepoThread;
+    LLVOVolume first(groupFor(300209, 0)), second(groupFor(300210, 0)), third(groupFor(300211, 0));
+    assert(repo.add(first, 2) && repo.add(second, 2));
+    repo.dispatch(0, 2);
+    repo.remove(first, 2);
+    assert(repo.add(third, 2));
+    assert(repo.sLODPending == 1 && repo.mLoadingMeshes[2].size() == 3);
+    repo.finishWorker();
+    assert(!repo.mThread && !repo.sLODPending && repo.mPendingRequests.empty());
+    assert(repo.mLoadingMeshes[2].empty() && !repo.isAskedFor(second) && !repo.isAskedFor(third));
+}
+
 // A crowd arrives in one go: one share per frame, person by person, the nearest first, and nobody is left out.
 static void stream()
 {
@@ -357,7 +810,7 @@ static void stream()
     {
         meshes[i].params.id = 200000 + i;
         meshes[i].vertices = 32000;
-        crowd[i].volume = &meshes[i];
+        crowd[i].mVolumep = &meshes[i];
         crowd[i].urgency = 1.f + (i * 7) % PEOPLE; // the pieces of all people mixed
         assert(repo.add(crowd[i]));
     }
@@ -442,7 +895,7 @@ static void intake()
     for (unsigned i = 0; i < meshes.size(); ++i) meshes[i].params.id = 1000 + i;
     for (unsigned i = 0; i < crowd.size(); ++i)
     {
-        crowd[i].volume = &meshes[i % meshes.size()];
+        crowd[i].mVolumep = &meshes[i % meshes.size()];
         assert(repo.add(crowd[i]) && !repo.add(crowd[i]));
     }
     crowd[1].dead = true; // still registered
@@ -479,12 +932,12 @@ static void askAgain()
     for (unsigned i = 0; i < more.size(); ++i)
     {
         more[i].params.id = 20000 + i;
-        askers[i].volume = &more[i];
+        askers[i].mVolumep = &more[i];
     }
     unsigned next = 0;
     for (auto& obj : crowd)
     {
-        obj.volume = &mesh;
+        obj.mVolumep = &mesh;
         obj.changed = [&repo, &askers, &next, &obj]()
         {
             for (int i = 0; i < 100; ++i) assert(repo.add(askers[next++])); // the lists grow and move
@@ -650,7 +1103,7 @@ static void asked()
     body.skinPending = 3;
     assert(wearer.inspect(body).waiting == 1 && body.requested == 3);
     body.skin = &skin;
-    body.volume = high;
+    body.mVolumep = high;
     assert(wearer.inspect(body).failed == 1 && !wearer.inspect(body).waiting); // nothing at all to show
     high->loaded = true;
     high->missing = false;
@@ -711,7 +1164,7 @@ static void dispatch()
     for (unsigned i = 0; i < crowd.size(); ++i)
     {
         meshes[i].params.id = 100000 + i;
-        crowd[i].volume = &meshes[i];
+        crowd[i].mVolumep = &meshes[i];
         crowd[i].urgency = static_cast<F32>(i % 100);
         assert(repo.add(crowd[i]));
     }
@@ -768,7 +1221,7 @@ static void skinJobs()
     std::vector<LLVOVolume> crowd(80);
     for (auto& obj : crowd)
     {
-        obj.volume = &one;
+        obj.mVolumep = &one;
         assert(repo.add(obj, -1));
     }
     repo.dispatch(0, 1);
@@ -928,6 +1381,17 @@ static void workerWake()
 
 int main()
 {
+    for (int groups : {1, 2, 4})
+        for (bool reverse : {false, true})
+            for (bool failed : {false, true})
+                sharedDestinations(groups, failed, reverse);
+    replacements();
+    geometryOwnership();
+    liveDestinations();
+    destinationBudget();
+    authoredLevels();
+    geometryShutdown();
+    std::puts("PASS shared geometry, current groups, stale ownership, authored LODs, exact queries, byte budget and shutdown");
     stream();
     intake();
     askAgain();

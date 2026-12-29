@@ -45,11 +45,15 @@ def extract(work):
     (work / 'intake.inc').write_text(license_text + section(
         source, 'void LLMeshRepoThread::notifyLoadedMeshes()', 'S32 LLMeshRepoThread::getActualMeshLOD('
     ) + section(
+        source, 'S32 LLMeshRepository::getActualMeshLOD(LLMeshHeader&', '// Handle failed or successful requests'
+    ) + section(
         source, '// The volumes that wait for a request which is answered now', 'void LLMeshRepository::notifyDecompositionReceived('
     ) + section(
         source, 'void LLMeshRepository::notifyMeshLoaded(', 'S32 LLMeshRepository::getActualMeshLOD('
     ), encoding='utf-8')
     (work / 'asking.inc').write_text(license_text + section(
+        source, 'static bool wants_mesh(', '// Thread: main, without a lock: the objects told'
+    ) + section(
         source, 'MeshDemand PendingRequestBase::demand() const', 'LLViewerFetchedTexture* LLMeshUploadThread::FindViewerTexture'
     ) + section(
         source, 'void LLMeshRepository::unregisterMesh(', '// Lots of dead objects make expensive calls'
@@ -61,6 +65,10 @@ def extract(work):
     (work / 'dispatch.inc').write_text(license_text + section(
         source, '        if (active_count < request_high_water)\n', '        //send decomposition requests'
     ), encoding='utf-8')
+    (work / 'stop.inc').write_text(license_text + section(
+        source[source.index('void LLMeshRepository::shutdown()'):],
+        '    delete mThread;', '    for (U32 i = 0; i < mUploads.size();'
+    ), encoding='utf-8')
     volume = (VIEWER / 'llvovolume.cpp').read_text(encoding='utf-8-sig')
     (work / 'score.inc').write_text(license_text + section(
         source, 'F32 calculate_score(LLVOVolume* object)', 'MeshDemand PendingRequestBase::demand()'
@@ -70,6 +78,8 @@ def extract(work):
     ) + '}\n', encoding='utf-8')
     (work / 'leaving.inc').write_text(volume[:volume.index('*/') + 2] + '\n' + section(
         volume, 'void LLVOVolume::unregisterOldMeshAndSkin()', '\n}'
+    ) + '}\n' + section(
+        volume, 'U32 LLVOVolume::getLODTriangleCount(', '\n}'
     ) + '}\n', encoding='utf-8')
     (work / 'change.inc').write_text(volume[:volume.index('*/') + 2] + '\n' + section(
         volume, '    // A mesh that cannot be used gets a plain shape', '    if ((LLPrimitive::setVolume(volume_params, lod,'

@@ -49,8 +49,8 @@ public:
 
     // One frame's share. The first piece always goes, however big. Pieces of one person that arrived together are
     // equally urgent and go together; a piece that waits becomes more urgent, so someone far away gets a turn too.
-    template<class Clock, class Urgency, class Give>
-    void play(const Pace& pace, Clock clock, Urgency urgency, Give give)
+    template<class Clock, class Urgency, class Copies, class Give>
+    void play(const Pace& pace, Clock clock, Urgency urgency, Copies copies, Give give)
     {
         if (mPieces.empty())
         {
@@ -62,13 +62,20 @@ public:
             piece.urgency = (std::max(urgency(piece.what), 0.f) + 0.01f) * (1.f + (float)(begin - piece.since));
         }
         std::stable_sort(mPieces.begin(), mPieces.end(), [](const Piece& a, const Piece& b) { return a.urgency > b.urgency; });
-        std::size_t count = 0, bytes = 0;
-        do
+        std::size_t count = 0, remaining = pace.bytes;
+        while (count < mPieces.size())
         {
-            bytes += mPieces[count].bytes;
-            give(mPieces[count].what);
+            const auto& piece = mPieces[count];
+            if (count && (piece.bytes > remaining || clock() - begin >= pace.seconds)) break;
+            // Subscribers can join or leave while buffered, even from the
+            // preceding callback. Charge each destination at admission time.
+            const auto n = copies(piece.what);
+            const bool fits = !piece.bytes || n <= remaining / piece.bytes;
+            if (count && !fits) break;
+            remaining = fits ? remaining - n * piece.bytes : 0;
+            give(piece.what);
             ++count;
-        } while (count < mPieces.size() && bytes + mPieces[count].bytes <= pace.bytes && clock() - begin < pace.seconds);
+        }
         mPieces.erase(mPieces.begin(), std::next(mPieces.begin(), (std::ptrdiff_t)count));
     }
 

@@ -342,6 +342,7 @@ public:
     }
 
     EMeshRequestType getRequestType() const override { return MESH_REQUEST_LOD; }
+    MeshDemand markIssued();
 };
 
 class PendingRequestUUID : public PendingRequestBase
@@ -376,6 +377,10 @@ public:
     {
         mVolumes.insert(vol);
         mDemand = demand;
+        track(request);
+    }
+    void track(const std::shared_ptr<PendingRequestBase>& request)
+    {
         request->trackData(this);
         mRequest = request;
     }
@@ -387,9 +392,11 @@ public:
             request->setScoreDirty();
         }
     }
-    // One entry is one request: it is erased with the answer, or when nothing waits for it any more.
     std::unordered_set<LLVOVolume*> mVolumes;
     MeshDemand mDemand = 0;
+    // Geometry only, main thread. A submitted decode can outlive its last
+    // subscriber. Keep its generation until delivery, even across a vacancy.
+    MeshDemand mIssued = 0;
 private:
     std::weak_ptr<PendingRequestBase> mRequest;
 };

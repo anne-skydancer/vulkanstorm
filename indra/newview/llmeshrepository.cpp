@@ -90,7 +90,10 @@
 #include <boost/iostreams/device/array.hpp>
 #include <boost/iostreams/stream.hpp>
 
+#include <map>
+#include <optional>
 #include <random>
+#include <set>
 // </FS:Beq pp Rye>
 
 #ifndef LL_WINDOWS
@@ -643,6 +646,12 @@ F32 calculate_score(LLVOVolume* object)
 MeshDemand PendingRequestBase::demand() const
 {
     return mTrackedData->mDemand;
+}
+
+MeshDemand PendingRequestLOD::markIssued()
+{
+    mTrackedData->mIssued = demand();
+    return mTrackedData->mIssued;
 }
 
 void PendingRequestBase::updateScore()
@@ -3735,6 +3744,12 @@ void LLMeshUploadThread::onCompleted(LLCore::HttpHandle handle, LLCore::HttpResp
 }
 
 
+// A dead volume stays registered until it is deleted.
+static bool wants_mesh(const LLVOVolume* vobj, const LLUUID& mesh_id)
+{
+    return !vobj->isDead() && vobj->getVolume() && vobj->getVolume()->getParams().isMeshSculpt() && vobj->getMeshID() == mesh_id;
+}
+
 // Thread: main, without a lock: the objects told of their meshes may ask for others.
 // Meshes are streamed (llmeshstream.h): each frame hands over a share of what has arrived, the most urgent first. Of one
 // mesh the success goes before the failure. Skins and all other failures go at once.
@@ -3797,7 +3812,15 @@ void LLMeshRepoThread::notifyLoadedMeshes()
     {
         mStreamFrame = tick;
         // a teleport, or somebody who left: without anybody who waits it would only take up a share
-        mStream.drop([](const LoadedMesh& mesh) { return !gMeshRepo.mLoadingMeshes[mesh.mLOD].count(mesh.mMeshParams.getSculptID()); });
+        mStream.drop([](const LoadedMesh& mesh)
+        {
+            auto& waiting = gMeshRepo.mLoadingMeshes[mesh.mLOD];
+            const auto it = waiting.find(mesh.mMeshParams.getSculptID());
+            if (it == waiting.end()) return true;
+            if (!it->second.mVolumes.empty()) return false;
+            if (it->second.mIssued == mesh.mDemand) waiting.erase(it);
+            return true;
+        });
         // as when it was asked for: as urgent as the most urgent of the objects that wait for it
         auto urgency = [](const LoadedMesh& mesh)
         {
@@ -3812,6 +3835,28 @@ void LLMeshRepoThread::notifyLoadedMeshes()
             }
             return score;
         };
+        auto copies = [](const LoadedMesh& mesh) -> size_t
+        {
+            const auto& waiting = gMeshRepo.mLoadingMeshes[mesh.mLOD];
+            const auto& id = mesh.mMeshParams.getSculptID();
+            const auto it = waiting.find(id);
+            if (it == waiting.end()) return 0;
+            // The common case of identical parameters needs no allocation.
+            const LLVolumeParams* first = nullptr;
+            std::optional<std::set<LLVolumeParams>> others;
+            for (const LLVOVolume* object : it->second.mVolumes)
+            {
+                if (!wants_mesh(object, id)) continue;
+                const auto& params = object->getVolume()->getParams();
+                if (!first) first = &params;
+                else if (*first != params)
+                {
+                    if (!others) others.emplace();
+                    others->insert(params);
+                }
+            }
+            return (first ? 1 : 0) + (others ? others->size() : 0);
+        };
         auto give = [](const LoadedMesh& mesh)
         {
             if (mesh.mVolume->getNumVolumeFaces() > 0)
@@ -3824,7 +3869,8 @@ void LLMeshRepoThread::notifyLoadedMeshes()
                                                 LLVolumeLODGroup::getVolumeDetailFromScale(mesh.mVolume->getDetail()), mesh.mDemand);
             }
         };
-        mStream.play(llmeshstream::Pace::after(gFrameIntervalSeconds.value()), [] { return LLTimer::getTotalSeconds(); }, urgency, give);
+        mStream.play(llmeshstream::Pace::after(gFrameIntervalSeconds.value()),
+                     [] { return LLTimer::getTotalSeconds(); }, urgency, copies, give);
     }
 
     unavil_queue.insert(unavil_queue.begin(), mHeldUnavailable.begin(), mHeldUnavailable.end());
@@ -4700,6 +4746,9 @@ void LLMeshRepository::shutdown()
     }
     delete mThread;
     mThread = NULL;
+    for (auto& lod : mLoadingMeshes) lod.clear();
+    mPendingRequests.clear();
+    sLODPending = 0;
     mSkinInFlight.clear();
 
     for (U32 i = 0; i < mUploads.size(); ++i)
@@ -4763,7 +4812,7 @@ void LLMeshRepository::unregisterMesh(LLVOVolume* vobj, const LLVolumeParams& me
     if (param_iter != lod.end())
     {
         param_iter->second.mVolumes.erase(vobj);
-        if (param_iter->second.mVolumes.empty())
+        if (param_iter->second.mVolumes.empty() && !param_iter->second.mIssued)
         {
             lod.erase(param_iter);
         }
@@ -4884,9 +4933,19 @@ S32 LLMeshRepository::loadMesh(LLVOVolume* vobj, const LLVolumeParams& mesh_para
         mesh_load_map::iterator iter = mLoadingMeshes[new_lod].find(mesh_id);
         if (iter != mLoadingMeshes[new_lod].end())
         { //request pending for this mesh, append volume id to list
-            auto it = iter->second.mVolumes.find(vobj);
-            if (it == iter->second.mVolumes.end()) {
-                iter->second.addVolume(vobj);
+            auto& data = iter->second;
+            if (!data.mVolumes.contains(vobj))
+            {
+                // A dead object can remain registered until its destructor.
+                // With no live subscriber, a replacement can use the issued
+                // result but must not inherit the previous demand's failure.
+                if (data.mIssued && std::none_of(data.mVolumes.begin(), data.mVolumes.end(),
+                    [&](const LLVOVolume* other) { return wants_mesh(other, mesh_id); }))
+                {
+                    data.mVolumes.clear();
+                    data.mDemand = ++mLastDemand;
+                }
+                data.addVolume(vobj);
             }
         }
         else
@@ -5268,7 +5327,7 @@ void LLMeshRepository::notifyLoadedMeshes()
                 case MESH_REQUEST_LOD:
                     {
                         PendingRequestLOD* lod = (PendingRequestLOD*)req_p.get();
-                        mThread->loadMeshLOD(lod->mMeshParams, lod->mLOD, lod->demand());
+                        mThread->loadMeshLOD(lod->mMeshParams, lod->mLOD, lod->markIssued());
                         LLMeshRepository::sLODPending--;
                         break;
                     }
@@ -5316,10 +5375,74 @@ static std::vector<LLPointer<LLVOVolume>> end_request(std::unordered_map<LLUUID,
     return volumes;
 }
 
-// a dead volume stays registered until it is deleted
-static bool wants_mesh(const LLVOVolume* vobj, const LLUUID& mesh_id)
+// Main thread. One decode belongs to an asset and LOD, but the volume
+// manager indexes destinations by the complete path, profile and sculpt
+// parameters. The header's first requester need no longer be among them.
+static bool publish_geometry(LLMeshRepository::mesh_load_map& waiting,
+                             LLMeshRepository::mesh_load_map::iterator entry,
+                             LLVolume* decoded, S32 detail, S32 selected)
 {
-    return !vobj->isDead() && vobj->getVolume() && vobj->getVolume()->getParams().isMeshSculpt() && vobj->getMeshID() == mesh_id;
+    const LLUUID id = entry->first;
+    std::map<LLVolumeParams, std::vector<LLPointer<LLVOVolume>>> groups;
+    for (LLVOVolume* object : entry->second.mVolumes)
+    {
+        if (wants_mesh(object, id))
+        {
+            groups[object->getVolume()->getParams()].emplace_back(object);
+        }
+    }
+    waiting.erase(entry);
+
+    // Publish every group before the first callback can re-enter the loader.
+    auto* manager = LLPrimitive::getVolumeManager();
+    bool published = false;
+    for (auto& [params, objects] : groups)
+    {
+        LLVolume* target = manager->refVolume(params, detail);
+        if (!target)
+        {
+            LL_WARNS(LOG_MESH) << "Couldn't find system volume for mesh " << id << LL_ENDL;
+            objects.clear();
+            continue;
+        }
+        if (decoded)
+        {
+            target->copyVolumeFaces(decoded);
+            target->setMeshAssetLoaded(true);
+        }
+        else
+        {
+            target->setMeshAssetUnavaliable(true);
+        }
+        manager->unrefVolume(target);
+        published = true;
+    }
+
+    for (const auto& [params, objects] : groups)
+    {
+        for (LLVOVolume* object : objects)
+        {
+            if (!wants_mesh(object, id)) continue;
+            const auto* current = object->getVolume();
+            if (current->getParams() != params) continue;
+            if (decoded)
+            {
+                object->notifyMeshLoaded();
+                continue;
+            }
+
+            // A triangle-count query needs the exact level marked missing.
+            // Only switch a displayed placeholder or a substitute whose
+            // desired level the new header redirects to another authored LOD.
+            const S32 displayed = LLVolumeLODGroup::getVolumeDetailFromScale(current->getDetail());
+            if ((displayed == detail && !current->isMeshAssetLoaded()) ||
+                (selected >= 0 && selected != detail && selected != displayed && object->getLOD() == detail))
+            {
+                object->setVolume(params, detail);
+            }
+        }
+    }
+    return published;
 }
 
 void LLMeshRepository::notifySkinInfoReceived(LLMeshSkinInfo* info)
@@ -5407,80 +5530,55 @@ void LLMeshRepository::notifyDecompositionReceived(LLModel::Decomposition* decom
 }
 
 void LLMeshRepository::notifyMeshLoaded(const LLVolumeParams& mesh_params, LLVolume* volume, S32 lod)
-{ //called from main thread
+{
+    auto& waiting = mLoadingMeshes[lod];
+    const auto entry = waiting.find(mesh_params.getSculptID());
+    if (!volume || entry == waiting.end()) return;
 
-    //get list of objects waiting to be notified this mesh is loaded
-    const auto& mesh_id = mesh_params.getSculptID();
-    mesh_load_map::iterator obj_iter = mLoadingMeshes[lod].find(mesh_id);
-
-    if (volume && obj_iter != mLoadingMeshes[lod].end())
+    // Success for this immutable asset and level also serves new subscribers.
+    const S32 detail = LLVolumeLODGroup::getVolumeDetailFromScale(volume->getDetail());
+    if (publish_geometry(waiting, entry, volume, detail, detail))
     {
-        //make sure target volume is still valid
-        if (volume->getNumVolumeFaces() <= 0)
-        {
-            LL_WARNS(LOG_MESH) << "Mesh loading returned empty volume.  ID:  " << mesh_id
-                               << LL_ENDL;
-        }
-
-        { //update system volume
-            S32 detail = LLVolumeLODGroup::getVolumeDetailFromScale(volume->getDetail());
-            LLVolume* sys_volume = LLPrimitive::getVolumeManager()->refVolume(mesh_params, detail);
-            if (sys_volume)
-            {
-                sys_volume->copyVolumeFaces(volume);
-                sys_volume->setMeshAssetLoaded(true);
-                LLPrimitive::getVolumeManager()->unrefVolume(sys_volume);
-            }
-            else
-            {
-                LL_WARNS(LOG_MESH) << "Couldn't find system volume for mesh " << mesh_id
-                                   << LL_ENDL;
-            }
-        }
-
-        //notify waiting LLVOVolume instances that their requested mesh is available
-        for (LLVOVolume* vobj : end_request(mLoadingMeshes[lod], obj_iter))
-        {
-            if (wants_mesh(vobj, mesh_id))
-            {
-                vobj->notifyMeshLoaded();
-            }
-        }
-
         LLViewerStatsRecorder::instance().meshLoaded();
     }
 }
 
 void LLMeshRepository::notifyMeshUnavailable(const LLVolumeParams& mesh_params, S32 request_lod, S32 volume_lod,
                                              MeshDemand demand)
-{ //called from main thread
-    //get list of objects waiting to be notified this mesh is loaded
-    const auto& mesh_id = mesh_params.getSculptID();
-    mesh_load_map::iterator obj_iter = mLoadingMeshes[request_lod].find(mesh_id);
-    if (obj_iter != mLoadingMeshes[request_lod].end() && obj_iter->second.mDemand == demand)
-    {
-        LLVolume* sys_volume = LLPrimitive::getVolumeManager()->refVolume(mesh_params, volume_lod);
-        if (sys_volume)
-        {
-            sys_volume->setMeshAssetUnavaliable(true);
-            LLPrimitive::getVolumeManager()->unrefVolume(sys_volume);
-        }
+{
+    auto& waiting = mLoadingMeshes[request_lod];
+    const auto entry = waiting.find(mesh_params.getSculptID());
+    if (entry == waiting.end()) return;
 
-        const F32 detail = LLVolumeLODGroup::getVolumeScaleFromDetail(volume_lod);
-        for (LLVOVolume* vobj : end_request(mLoadingMeshes[request_lod], obj_iter))
+    auto& data = entry->second;
+    if ((data.mIssued ? data.mIssued : data.mDemand) != demand) return;
+    if (data.mDemand != demand)
+    {
+        // The last subscriber left after dispatch. Only a successful decode
+        // could have served its replacement. Return one new request to the
+        // normal priority queue, with the replacement's own retry lifetime.
+        for (LLVOVolume* object : data.mVolumes)
         {
-            if (wants_mesh(vobj, mesh_id))
-            {
-                LLVolume* obj_volume = vobj->getVolume();
-                if (!obj_volume->isMeshAssetLoaded() &&
-                    obj_volume->getDetail() == detail &&
-                    obj_volume->getParams() == mesh_params)
-                { //should force volume to find most appropriate LOD
-                    vobj->setVolume(obj_volume->getParams(), volume_lod);
-                }
-            }
+            if (!wants_mesh(object, entry->first)) continue;
+            LLMutexLock lock(mMeshMutex);
+            auto request = std::make_shared<PendingRequestLOD>(object->getVolume()->getParams(), request_lod);
+            mPendingRequests.emplace_back(request);
+            data.mIssued = 0;
+            data.track(request);
+            ++sLODPending;
+            return;
         }
+        waiting.erase(entry);
+        return;
     }
+
+    if (data.mVolumes.empty())
+    {
+        waiting.erase(entry);
+        return;
+    }
+    const S32 selected = getActualMeshLOD(mesh_params, volume_lod);
+    publish_geometry(waiting, entry, nullptr, volume_lod, selected);
 }
 
 // Thread: main.  True while a request for this volume's mesh or skin is running or in the waits of llmeshretry.h.
