@@ -61,18 +61,11 @@ endif()
 # RelWithDebInfo), as in CI; -DUSE_LTO:BOOL=OFF disables it.
 set(USE_LTO ON CACHE BOOL "Enable Link Time Optimization")
 if(USE_LTO)
-  # <FS:PP> (revised by Beq to allow flto=auto on Linux/GCC to re-enable parallel builds with LTO enabled.)
   if(NOT MSVC)
-    if(LINUX AND CMAKE_C_COMPILER_ID STREQUAL "GNU")
-      set(CMAKE_C_COMPILE_OPTIONS_IPO "-flto=auto")
-      set(CMAKE_C_LINK_OPTIONS_IPO "-flto=auto")
-    else()
-      set(CMAKE_C_COMPILE_OPTIONS_IPO "-flto")
-      set(CMAKE_C_LINK_OPTIONS_IPO "-flto")
-    endif()
+    set(CMAKE_C_COMPILE_OPTIONS_IPO "-flto")
+    set(CMAKE_C_LINK_OPTIONS_IPO "-flto")
     set(CMAKE_XCODE_ATTRIBUTE_LLVM_LTO "YES")
   endif()
-  # </FS:PP>
   set(CMAKE_INTERPROCEDURAL_OPTIMIZATION ON)
   add_compile_definitions(USE_LTO) # <FS:PP> LTO indicator
 endif()
@@ -139,16 +132,11 @@ if (WINDOWS)
           /permissive-
       )
 
-  # clang-cl ignores /MP and reports it under /WX; MSBuild still builds in parallel.
-  if (CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
-    foreach(_warning IN LISTS _ll_warnings)
-      add_compile_options("/clang:${_warning}")
-    endforeach()
-    # Keep multiply and add separately rounded, even when AVX2 enables FMA.
-    add_compile_options(/clang:-ffp-contract=off)
-  else()
-    add_compile_options(/MP /fp:precise)
-  endif()
+  foreach(_warning IN LISTS _ll_warnings)
+    add_compile_options("/clang:${_warning}")
+  endforeach()
+  # Keep multiply and add separately rounded, even when AVX2 enables FMA.
+  add_compile_options(/clang:-ffp-contract=off)
 
   # <FS:Ansariel> AVX/AVX2 support
   if (USE_AVX_OPTIMIZATION)
@@ -200,9 +188,6 @@ if (LINUX)
    add_definitions(-D_FORTIFY_SOURCE=2)
   endif()
 
-  # gcc 4.3 and above don't like the LL boost and also
-  # cause warnings due to our use of deprecated headers
-
   add_definitions(
       -D_REENTRANT
       )
@@ -239,14 +224,8 @@ if (LINUX)
     elseif (USE_AVX2_OPTIMIZATION)
       add_compile_options(-march=x86-64-v3)
     endif ()
-    # x86-64-v3 includes FMA, and GCC fuses a*b+c into one rounding by
-    # default (-ffp-contract=fast). That changes floating-point results
-    # bit for bit, unlike MSVC /arch:AVX2 under /fp:precise and unlike the
-    # Rust crates, and breaks the recorded parity corpora (llvolume).
-    # Keep separate rounding of multiply and add, as without AVX2.
-    if (USE_AVX_OPTIMIZATION OR USE_AVX2_OPTIMIZATION OR CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
-      add_compile_options(-ffp-contract=off)
-    endif ()
+    # Preserve separate multiply and add rounding for the llvolume parity corpus.
+    add_compile_options(-ffp-contract=off)
   endif ()
 
   # this stops us requiring a really recent glibc at runtime
@@ -283,15 +262,10 @@ endif(DARWIN)
 if (LINUX OR DARWIN)
   add_compile_options(${_ll_warnings})
 
-  if (CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
-    add_compile_options(-Wno-stringop-truncation -Wno-parentheses -Wno-maybe-uninitialized)
-  endif()
-
-  if (NOT GCC_DISABLE_FATAL_WARNINGS AND NOT CLANG_DISABLE_FATAL_WARNINGS)
+  if (NOT CLANG_DISABLE_FATAL_WARNINGS)
     add_compile_options(-Werror)
   endif ()
 
-  add_compile_options(${GCC_WARNINGS})
   add_compile_options(-m${ADDRESS_SIZE})
 endif (LINUX OR DARWIN)
 

@@ -18,6 +18,28 @@ def get_map(node, key):
 
 
 class CompilerSelection(unittest.TestCase):
+    def test_viewer_compiler_policy(self):
+        policy = ROOT / 'indra/cmake/ViewerCompiler.cmake'
+        for system, frontend, retired in (('Windows', 'MSVC', 'MSVC'),
+                                          ('Linux', 'GNU', 'GNU')):
+            other = 'GNU' if frontend == 'MSVC' else 'MSVC'
+            for lang in ('C', 'CXX'):
+                for compiler, driver, accepted in (('Clang', frontend, True),
+                                                   (retired, frontend, False),
+                                                   ('Clang', other, False)):
+                    with self.subTest(system=system, lang=lang, compiler=compiler, driver=driver):
+                        args = ['cmake', f'-DCMAKE_SYSTEM_NAME={system}']
+                        for key in ('C', 'CXX'):
+                            prefix = f'-DCMAKE_{key}_COMPILER'
+                            args.append(f'{prefix}_ID={compiler if key == lang else "Clang"}')
+                            args.append(f'{prefix}_FRONTEND_VARIANT={driver if key == lang else frontend}')
+                        run = subprocess.run([*args, '-P', str(policy)], capture_output=True, text=True)
+                        if accepted:
+                            self.assertEqual(run.returncode, 0, run.stderr)
+                        else:
+                            self.assertNotEqual(run.returncode, 0)
+                            self.assertIn(f'{system} requires Clang', run.stderr)
+
     def test_direct_autobuild_configurations(self):
         root = ET.parse(ROOT / 'autobuild.xml').getroot().find('map')
         platforms = get_map(get_map(root, 'package_description'), 'platforms')
