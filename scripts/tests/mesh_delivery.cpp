@@ -92,8 +92,8 @@ struct LLVolumeParams
 struct LLVolumeLODGroup
 {
     static constexpr int NUM_LODS = 4;
-    static int getVolumeDetailFromScale(int detail) { return detail; }
-    static int getVolumeScaleFromDetail(int detail) { return detail; }
+    static int getVolumeDetailFromScale(F32 detail) { return static_cast<int>(detail); }
+    static F32 getVolumeScaleFromDetail(int detail) { return static_cast<F32>(detail); }
 };
 struct LLVolume
 {
@@ -102,7 +102,7 @@ struct LLVolume
     int detail = 3, copies = 0, vertices = 3;
     bool loaded = false, missing = false;
     const LLVolumeParams& getParams() const { return params; }
-    int getDetail() const { return detail; }
+    F32 getDetail() const { return static_cast<F32>(detail); }
     int getNumVolumeFaces() const { return 1; }
     Face getVolumeFace(int) const { return {vertices, 3}; }
     void setMeshAssetLoaded(bool on) { loaded = on; if (on) missing = false; }
@@ -308,7 +308,7 @@ static void stream()
         meshes[i].params.id = 200000 + i;
         meshes[i].vertices = 32000;
         crowd[i].volume = &meshes[i];
-        crowd[i].urgency = 1.f + (i * 7) % PEOPLE; // the pieces of all people mixed
+        crowd[i].urgency = static_cast<F32>(1 + (i * 7) % PEOPLE); // the pieces of all people mixed
         assert(repo.add(crowd[i]));
     }
     for (auto& mesh : meshes) worker.complete(mesh);
@@ -321,7 +321,8 @@ static void stream()
         worker.notifyLoadedMeshes();
         worker.notifyLoadedMeshes(); // the shadow passes of the same frame take nothing
         gFrameCount.held = false;
-        for (auto& obj : crowd) assert(obj.loaded == (obj.urgency > PEOPLE - 2 * frame) && !obj.missing);
+        const auto cutoff = static_cast<F32>(PEOPLE - 2 * frame);
+        for (auto& obj : crowd) assert(obj.loaded == static_cast<int>(obj.urgency > cutoff) && !obj.missing);
         assert((int)worker.mStream.size() == (PEOPLE - 2 * frame) * PIECES);
     }
     assert(worker.mHeldUnavailable.empty() && repo.mLoadingMeshes[3].empty());
@@ -672,9 +673,9 @@ static void dispatch()
     std::vector<LLVOVolume> crowd(10000);
     for (unsigned i = 0; i < crowd.size(); ++i)
     {
-        meshes[i].params.id = 100000 + i;
+        meshes[i].params.id = 100000 + static_cast<int>(i);
         crowd[i].volume = &meshes[i];
-        crowd[i].urgency = i % 100;
+        crowd[i].urgency = static_cast<F32>(i % 100);
         assert(repo.add(crowd[i]));
     }
     crowd[9999].urgency = 1000;

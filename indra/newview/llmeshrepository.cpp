@@ -5488,12 +5488,12 @@ const LLMeshSkinInfo* LLMeshRepository::getSkinInfo(const LLUUID& mesh_id, LLVOV
         {
             LLMutexLock lock(mMeshMutex);
             //add volume to list of loading meshes
-            skin_load_map::iterator iter = mLoadingSkins.find(mesh_id);
-            if (iter != mLoadingSkins.end())
+            auto loading = mLoadingSkins.find(mesh_id);
+            if (loading != mLoadingSkins.end())
             { //request pending for this mesh (or started by the repo thread), append volume id to list
-                auto it = iter->second.mVolumes.find(requesting_obj);
-                if (it == iter->second.mVolumes.end()) {
-                    iter->second.addVolume(requesting_obj);
+                auto it = loading->second.mVolumes.find(requesting_obj);
+                if (it == loading->second.mVolumes.end()) {
+                    loading->second.addVolume(requesting_obj);
                 }
             }
             else
