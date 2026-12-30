@@ -19,6 +19,15 @@ These come before the main path.
 - [ ] **OpenGL 4.6 as the minimum, macOS removed.** Delete the paths that let the viewer run below 4.6: the Intel downgrade to 3.3, the GL3 and pre-3.0 feature masks, the version ladder in `llgl.cpp`, the compatibility-context option, the `glVertexAttribPointer` fallback and the GL3 shader retries. Delete the dead terrain code (`renderFull4TU`, `renderFull2TU`) and all macOS code and build branches. The exact deletion list is approved before any code changes.
 - [ ] **Slang only.** Convert the hybrid Slang/GLSL shaders to pure Slang and retire the handwritten GLSL.
 - [x] **Migrate to Clang.** Build with Clang on every platform, in place of MSVC on Windows and GCC on Linux. Done on 2026-12-30 (#731, #732): Clang 23.1.7 with ThinLTO on both.
+- [ ] **Dead code clean-up with Clang** (the owner's, 2026-12-30). What to watch for:
+  - **Our build hides part of it.** `indra/cmake/00-Common.cmake` switches off `-Wunused-variable`, `-Wunused-but-set-variable` and, for Clang, `-Wunused-local-typedef`. `-Wunused-member-function`, `-Wunused-template` and `-Wunreachable-code` are not part of `-Wall` and have to be asked for. Warnings stop the build, so list them first in a build where they do not.
+  - **Clang looks at one file at a time.** It does not report a function that other files could call, even when none does. `-Wmissing-prototypes` lists the ones that could be private to their file; once they are, Clang reports them. The linker's list is no proof on its own: a function missing from it may only have been inlined.
+  - **Unused in one build is not unused.** Code can be needed only on Windows or only on Linux, only by an assert (`llassert` is empty in Release), only with Tracy or another build option, or only by a test. Remove what every one of them calls unused.
+  - **Called by name.** Menus and interface files (more than a thousand places), region messages and LEAP find functions by name. Clang counts these as used even when nothing asks for the name any more, so look for the name in the XUI files and settings too.
+  - **Registered, never mentioned.** 162 static objects only register an interface element, such as `Register<LLButton> r("button")`. If the file sits in one of our libraries and nothing else refers to it, the linker leaves the whole file out: no error, the element is just missing in the viewer. `llui.cpp` and `lllistview.cpp` have notes about this. Removing the last real reference to such a file has the same effect.
+  - **The value is unused, the call is not.** In `bool ok = send();` only `ok` can go. Locks and other guards do their work by existing.
+  - **A lost call looks like dead code.** Before deleting a function, look up in git when its last caller went, and whether that was meant.
+  - **Check after each batch:** both platforms build, the tests pass, and the viewer still opens its menus and windows, because a missing name only shows when the viewer runs.
 - [ ] **C++20.** Rewrite old-style code in modern C++20, module by module. The build already compiles as C++20; this step changes the code, not the language setting.
 
 ## Third-party libraries
