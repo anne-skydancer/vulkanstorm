@@ -8,24 +8,41 @@ failed or skipped platform never holds back another.
 
 ## Platforms
 
-One workflow per platform: `build-windows.yaml` (Build Windows) and
-`build-linux.yaml` (Build Linux).
-Each run has three jobs: `checks` (the repository checks of
-`.github/actions/ci-checks`, and the plan of
-`scripts/ci_publish_latest.cjs` `planPlatform()`), the build itself (check
-`windows` or `linux`, running the shared build steps,
-`.github/actions/viewer-build`), and, when the plan gives the run a tag,
-`publish`. A platform publishes the moment its own build finishes,
-whatever the other platforms' workflows do. `.github/build-platforms.json`
-holds the platform data (runner, compiler, packages, tags). The shared build
-steps are a composite action rather than a reusable workflow, so that each
-build's check is named exactly `windows` or `linux`.
+**Build Viewer** (`build-viewer.yaml`) runs two independent job chains on
+eligible pushes and pull requests. The checks can start at the same time.
 
-One run per pull request or line: a new push cancels the previous run of the
-same workflow. vkstorm-release pushes (they publish) never cancel,
-and every dispatch has a group of its own; each publish job also holds its
-tag's lock. Pushes build the vkstorm-* lines; a feature branch builds through
-its pull request; no tag triggers a build.
+| Platform | Checks | Build | Publish when eligible |
+|---|---|---|---|
+| Windows | `checks-windows` | `windows` | `publish-windows` |
+| Linux | `checks-linux` | `linux` | `publish-linux` |
+
+Each checks job runs the common repository tests and its platform's compiler
+checks, then plans that platform with `planPlatform()` in
+`scripts/ci_publish_latest.cjs`. Each build waits only for its own checks.
+The publisher waits only for its platform and locks its own tag.
+`.github/build-platforms.json` holds the runners, compilers, packages and tags.
+When one build succeeds and the other fails checks or compilation, the run
+summary names both outcomes under **Action required**. The failed job stays
+red. Neither publisher waits for the summary.
+
+**Build Windows** (`build-windows.yaml`) and **Build Linux** (`build-linux.yaml`)
+are independent manual entry points. Each calls Build Viewer for just its
+own platform. Cancelling an automatic run stops both platforms. A newer
+push supersedes the previous run for the same PR or development line.
+Release pushes queue behind an active release run. Manual runs have their
+own concurrency groups. Feature branches build through their pull requests.
+Tags never trigger builds.
+
+### Reading build progress
+
+`Scheduled` announces work. `Completed` counts a Clang job once its object
+exists, is nonempty and has changed during the build. Clean targets show
+completed objects against the target total. Incremental targets show the
+number rebuilt because the build system can skip unchanged inputs.
+Archiving, linking and packaging are separate from compilation.
+After a minute without output, the log reports the number of completions,
+time since the last object and, when available, runner CPU usage, available
+memory and tool process counts. These are runner-wide samples.
 
 A CI change is validated as a CI change: **CI lint** (`ci-lint.yaml`) runs on
 pull requests that touch `.github/`, the CI scripts or `autobuild.xml`
@@ -54,11 +71,9 @@ refuses to install (silent installs too). The Linux launcher (`firestorm`
 wrapper script) checks it the same way. The Windows installer also needs
 Windows 10 or newer; Windows 7, 8 and 8.1 are no longer supported.
 
-Pull requests run Build Windows and Build Linux as RelWithDebInfo
-qualification builds, never published. Pushes run Build Windows and Build
-Linux. A FreeBSD build, `freebsd-latest` with
-`experimental-freebsd-latest` and `preview-freebsd-latest`, is planned. It
-will be one more entry in `build-platforms.json` and one more workflow.
+Pull requests build RelWithDebInfo for qualification and never publish.
+A FreeBSD build with `freebsd-latest`, `experimental-freebsd-latest` and
+`preview-freebsd-latest` is planned.
 
 ## PR readiness
 
@@ -67,7 +82,7 @@ sets a commit status named **PR readiness** on every open pull request's head
 and keeps one sticky comment on it (marker `<!-- pr-readiness -->`, edited in
 place by the bot, never a new comment per run). It reruns on the events that
 can change the answer: PR open, push, reopen, ready for review and base
-change; reviews and review comments; the end of a Build Windows, Build Linux,
+change; reviews and review comments; the end of a Build Viewer, Build Windows, Build Linux,
 Check PR, CI lint, CodeQL, FreeBSD runner image or PR review event run; and a
 push to a `vkstorm-*` line, which can make an open PR conflict. One run per PR
 at a time.
@@ -75,7 +90,7 @@ at a time.
 - `success`: ready. The builds `windows` and `linux` are green (a
   skipped viewer job is not green), no other check is running or failed, and
   no review thread is open. A PR that changes only CI files and documentation
-  (the build workflows' `paths` list, read from the PR's base line) builds
+  (the automatic workflow's `paths` list, read from the PR's base line) builds
   no viewer and needs no builds.
 - `pending`: waiting for builds or other checks, open review threads (the
   comment lists them with their P0-P3 badge), or GitHub's mergeability.
@@ -109,7 +124,7 @@ and the GitHub plumbing offline and runs in CI lint.
 | `experimental-windows`, `experimental-linux-latest` | vkstorm-canary, one per platform, pre-releases | on demand: the platform's Build workflow with `publish` |
 | `preview-windows`, `preview-linux-latest` | vkstorm-devel, one per platform, pre-releases | on demand: the platform's Build workflow with `publish` |
 
-Dispatch the platform's workflow (Build Windows or Build Linux). With `publish` set, it builds a Release package and publishes it to
+Dispatch Build Windows or Build Linux to run only that platform. With `publish` set, it builds a Release package and publishes it to
 that line's tag for the platform. Without it, it only builds.
 
 On vkstorm-canary (Vulkanstorm on upstream Firestorm `master`, 7.3.x), a push

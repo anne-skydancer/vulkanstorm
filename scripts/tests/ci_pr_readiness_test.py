@@ -16,7 +16,7 @@ def run(name, status="completed", conclusion="success", id_=1, workflow=1):
             "details_url": f"https://github.com/o/r/actions/runs/{workflow}/job/{id_}"}
 
 
-GREEN = [run("windows", id_=1), run("linux", id_=2), run("checks", id_=4)]
+GREEN = [run("windows", id_=1), run("linux", id_=2), run("checks-windows", id_=3), run("checks-linux", id_=4)]
 CODEX_P1 = {"nodes": [{"isResolved": False, "comments": {"nodes": [{
     "author": {"login": "chatgpt-codex-connector"}, "path": "indra/newview/a.cpp", "line": 42,
     "body": "**<sub><sub>![P1 Badge](https://img/p1.svg)</sub></sub>  Guard the null face**\n\nDetails here.",
@@ -258,6 +258,17 @@ class Plumbing(unittest.TestCase):
                     pr_readiness.publish(*args)
             else:
                 pr_readiness.publish(*args)
+
+    def test_legacy_filter_only_when_combined_workflow_is_absent(self):
+        class Legacy(FakeGithub):
+            def raw(self, path):
+                if "build-viewer.yaml" in path:
+                    raise urllib.error.HTTPError(path, self.routes, "error", {}, None)
+                if path.endswith("build-windows.yaml?ref=vkstorm-x"):
+                    return "on: {pull_request: {paths: ['**', '!doc/**']}}"
+                raise AssertionError(path)
+        self.assertEqual(pr_readiness.base_patterns(Legacy(404), "vkstorm-x", {}), ["**", "!doc/**"])
+        self.assertEqual(pr_readiness.base_patterns(Legacy(503), "vkstorm-x", {}), [])
 
     def test_missing_filter_on_the_base_means_builds_required(self):
         class NoFile(FakeGithub):
