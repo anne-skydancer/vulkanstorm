@@ -27,7 +27,7 @@ class ViewerLoadingBounds(unittest.TestCase):
             compiler = os.environ.get("CXX") or shutil.which("cl.exe") or "c++"
             includes = [str(REPO / "indra" / d) for d in ("llcorehttp", "llmessage", "newview")]
             if Path(compiler).stem.lower() in ("cl", "clang-cl"):
-                command = [compiler, "/nologo", "/std:c++20", "/EHsc", "/W4", "/WX",
+                command = [compiler, "/nologo", "/std:c++20", "/permissive-", "/EHsc", "/W4", "/WX",
                            *[f"/I{p}" for p in includes], "test.cpp", "/Fetest.exe"]
             else:
                 command = [compiler, "-std=c++20", "-Wall", "-Wextra", "-Werror",
@@ -89,11 +89,11 @@ struct LLPacketBuffer {
     LLPacketBuffer(LLHost, std::nullptr_t, int) {}
     int getSize() const { return 1; }
 };
-template <class A, class B> auto llmin(A a, B b) { return std::min<int>(a, b); }
+""" + section("indra/llcommon/lldefs.h", "template <typename T>\nconstexpr auto llmin", "template <typename A, typename MIN") + r"""
 #define llassert assert
 #define LL_LLPACKETBUFFER_H
 #include "llpacketring.h"
-""" + section("indra/llmessage/llpacketring.cpp", "constexpr S16 MAX_BUFFER_RING_SIZE",
+""" + section("indra/llmessage/llpacketring.cpp", "constexpr size_t MAX_BUFFER_RING_SIZE",
               "F32 LLPacketRing::getBufferLoadRate") + r"""
 int main() {
     LLPacketRing ring;
@@ -128,7 +128,6 @@ int main() {
 using S32 = int;
 using F32 = float;
 int dispatches = 0;
-bool socket_backlogged = false;
 bool offer_work = true;
 struct LLMessageSystem {
     struct ReceiveClock {
@@ -164,8 +163,10 @@ int gFrameCount = 0;
 void* gServicePump = nullptr;
 bool gDoDisconnect = false;
 """ + cap + r"""
-void frame() {
+bool frame() {
+    bool socket_backlogged = false;
 """ + loop + r"""
+    return socket_backlogged;
 }
 int main() {
     using Clock = LLMessageSystem::ReceiveClock;
@@ -173,18 +174,18 @@ int main() {
     for (int frame_id = 0; frame_id < 300; ++frame_id) {
         const auto start = Clock::now();
         const int before = dispatches;
-        frame();
+        const bool backlogged = frame();
         assert(dispatches > before);
         assert(Clock::now() - start >= std::chrono::milliseconds(20));
         assert(Clock::now() - start < std::chrono::microseconds(22800));
-        assert(socket_backlogged);
-        throttle.setBufferLoadRate(0.f, socket_backlogged);
+        assert(backlogged);
+        throttle.setBufferLoadRate(0.f, backlogged);
         assert(throttle.mBufferLoadRate >= HIGH_BUFFER_LOAD_TRESHOLD);
     }
     offer_work = false;
-    frame();
-    assert(!socket_backlogged);
-    throttle.setBufferLoadRate(0.f, socket_backlogged);
+    const bool backlogged = frame();
+    assert(!backlogged);
+    throttle.setBufferLoadRate(0.f, backlogged);
     assert(throttle.mBufferLoadRate >= HIGH_BUFFER_LOAD_TRESHOLD); // retain pressure until timer samples it
 }
 """)

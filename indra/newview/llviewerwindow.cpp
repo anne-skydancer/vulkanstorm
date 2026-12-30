@@ -770,10 +770,14 @@ public:
                 addText(xpos, ypos, llformat("%.3f/%.3f MB Mesh Cache Read/Write ", LLMeshRepository::sCacheBytesRead/(1024.f*1024.f), LLMeshRepository::sCacheBytesWritten/(1024.f*1024.f)));
                 ypos += y_inc;
 
-                addText(xpos, ypos, llformat("%.3f/%.3f MB Mesh Skins/Decompositions Memory", LLMeshRepository::sCacheBytesSkins / (1024.f*1024.f), LLMeshRepository::sCacheBytesDecomps / (1024.f*1024.f)));
+                constexpr F64 BYTES_PER_MIB = 1024.0 * 1024.0;
+                addText(xpos, ypos, llformat("%.3f/%.3f MB Mesh Skins/Decompositions Memory",
+                                             static_cast<F64>(LLMeshRepository::sCacheBytesSkins) / BYTES_PER_MIB,
+                                             static_cast<F64>(LLMeshRepository::sCacheBytesDecomps) / BYTES_PER_MIB));
                 ypos += y_inc;
 
-                addText(xpos, ypos, llformat("%.3f MB Mesh Headers Memory", LLMeshRepository::sCacheBytesHeaders.load(std::memory_order_relaxed) / (1024.f*1024.f)));
+                addText(xpos, ypos, llformat("%.3f MB Mesh Headers Memory",
+                                             static_cast<F64>(LLMeshRepository::sCacheBytesHeaders.load(std::memory_order_relaxed)) / BYTES_PER_MIB));
 
                 ypos += y_inc;
             }
