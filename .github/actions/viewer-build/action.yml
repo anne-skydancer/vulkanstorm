@@ -160,11 +160,15 @@ runs:
         cmake --build "$probe" --config Release --parallel 3
         "$probe/Release/probe_cxx.exe"
         "$probe/Release/probe_c.exe"
+        "$probe/Release/probe_shadow.exe"
         python - "$probe" <<'PYCODE'
         import pathlib, sys
         objects = list(pathlib.Path(sys.argv[1]).rglob('library.obj'))
         if len(objects) != 1 or objects[0].read_bytes()[:4] not in (b'BC\xc0\xde', b'\xde\xc0\x17\x0b'):
             raise SystemExit('Clang probe did not produce an LTO bitcode object')
+        objects = [p for p in pathlib.Path(sys.argv[1]).rglob('main.obj') if 'probe_c.dir' in p.parts]
+        if len(objects) != 1 or objects[0].read_bytes()[:4] not in (b'BC\xc0\xde', b'\xde\xc0\x17\x0b'):
+            raise SystemExit('Clang C probe did not produce an LTO bitcode object')
         PYCODE
 
     # A toy built with the toolchain file proves the compile and link against the sysroot (and the
@@ -356,6 +360,21 @@ runs:
     - name: Build viewer and stage runtime
       shell: bash
       run: cmake --build ${{ inputs.directory }} --config ${{ env.VIEWER_BUILD_TYPE }} --parallel 3
+
+    - name: Verify Windows viewer LTO
+      if: runner.os == 'Windows'
+      shell: bash
+      env:
+        BUILD_DIRECTORY: ${{ inputs.directory }}
+      run: |
+        python - <<'PYCODE'
+        import os, pathlib
+        build = pathlib.Path(os.environ['BUILD_DIRECTORY']) / 'newview'
+        objects = [p for p in build.rglob('llappviewer.obj') if 'vulkanstorm-bin.dir' in p.parts]
+        if len(objects) != 1 or objects[0].read_bytes()[:4] not in (b'BC\xc0\xde', b'\xde\xc0\x17\x0b'):
+            raise SystemExit(f'Viewer compilation did not produce an LTO bitcode object: {objects}')
+        print(f'Viewer LTO bitcode verified: {objects[0]}')
+        PYCODE
 
     # The exe's entry point (llcpucheck_win.cpp) must run on any x86-64 processor.
     - name: Check the CPU-check object holds no AVX2 code

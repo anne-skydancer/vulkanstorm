@@ -76,6 +76,7 @@ if(USE_LTO)
   set(CMAKE_INTERPROCEDURAL_OPTIMIZATION ON)
   add_compile_definitions(USE_LTO) # <FS:PP> LTO indicator
 endif()
+include(ClangCLLTO)
 
 # Don't bother with a MinSizeRel or Debug builds.
 set(CMAKE_CONFIGURATION_TYPES "RelWithDebInfo;Release" CACHE STRING "Supported build types." FORCE)
@@ -126,7 +127,6 @@ if (WINDOWS)
           /Oy-
           /Oi
           /Ot
-          /fp:precise
           /permissive-
       )
 
@@ -135,7 +135,7 @@ if (WINDOWS)
     # Keep multiply and add separately rounded, even when AVX2 enables FMA.
     add_compile_options(/clang:-ffp-contract=off)
   else()
-    add_compile_options(/MP)
+    add_compile_options(/MP /fp:precise)
   endif()
 
   # <FS:Ansariel> AVX/AVX2 support
