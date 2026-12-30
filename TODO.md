@@ -27,6 +27,16 @@ These come before the main path.
   - Check the actual archives and bundled sources against the versions in `autobuild.xml` and CMake. For example, the SDL2 entry says 2.24.1 but the Linux archive is 2.28.0.
   - Fix Autobuild as needed so each platform fetches the intended archive, verifies its checksum and installs the right files. Check that the staged viewer loads the updated libraries.
 
+- [ ] **Remove Boost.** Decided by the owner on 2026-12-13, as two projects of their own. They start after the C++ clean-up, which includes the owner's dead code clean-up with Clang (2026-12-30), and its debugging. On 2026-12-30, 311 files include Boost.
+  - **First, replace three libraries.** `boost::regex` (51 files, chat links and keyword alerts among them) becomes PCRE2, with match limits for chat text. `boost::json` (glTF, translation, voice and others) becomes yyjson. `boost::url` (one class, `LLUriParser`, for links in text) becomes libcurl's URL API, which already ships. PCRE2 and yyjson go into the audit in `doc/licensing.md`.
+  - **Then remove the rest.** It starts with a feasibility check and a survey.
+    - `boost::bind`, about 4,700 uses, becomes lambdas. Clang's own tool can rewrite the simple ones (`clang-tidy`, check `modernize-avoid-bind`); to be tried in the survey.
+    - `boost::signals2`, 82 files (event pumps, interface callbacks), becomes a signal type of our own. It needs a design study first.
+    - Boost.Asio, under websocketpp and in `llprocess.cpp`: standalone Asio is the likely replacement.
+    - The COLLADA import package is built against Boost and has to be rebuilt without it.
+    - Boost.Wave, the LSL preprocessor of the script editor: open, the owner decides what replaces it.
+  - **Already done, but only on `release-clean`:** Boost.Fiber replaced by C++20 coroutines (#615 to #617).
+
 ## Networking
 
 - [ ] **Investigate the feasibility of using HTTP/2 for data transport.** Identify which services support HTTP/2, what changes the viewer would need and how throughput and latency would compare with the current transport.
