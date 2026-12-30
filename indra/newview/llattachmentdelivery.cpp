@@ -70,7 +70,7 @@ struct Session
         nextChildBatch = {};
     }
 
-    bool validateChild(LLViewerRegion& region, U32 id, ChildMiss& miss)
+    bool validateChild(LLViewerRegion& region, U32 id, const ChildMiss& miss)
     {
         const auto* root = gObjectList.findObject(miss.root);
         if (!root || root->isDead() || !root->isAttachment() || root->isHUDAttachment() ||
@@ -78,16 +78,8 @@ struct Session
             gObjectList.isAttachmentBlocked(miss.root, false)) return false;
 
         const auto* wearer = attachmentWearer(*root);
-        if (wearer)
-        {
-            if ((miss.wearer.notNull() && wearer->getID() != miss.wearer) ||
-                gObjectList.isAttachmentBlocked(wearer->getID(), true)) return false;
-            miss.wearer = wearer->getID();
-        }
-        else if (miss.wearer.notNull() || !root->isOrphaned())
-        {
-            return false;
-        }
+        if (!wearer || wearer->getID() != miss.wearer ||
+            gObjectList.isAttachmentBlocked(miss.wearer, true)) return false;
 
         // Reject invalidated, reparented or since restored cache entries.
         auto* entry = region.getCacheEntry(id, false);
@@ -128,7 +120,7 @@ struct Session
                 it = deferredChildren.erase(it);
                 continue;
             }
-            if (it->second.wearer.isNull() || childMisses.size() >= max_pending || !remaining)
+            if (childMisses.size() >= max_pending || !remaining)
             {
                 ++it;
                 continue;
@@ -319,8 +311,7 @@ bool recoverCachedChild(const LLViewerObject& root, U32 child_id)
     const LLUUID wearer_id = wearer ? wearer->getID() : LLUUID::null;
     const auto same_child = [&](const Session::ChildMiss& miss)
     {
-        return miss.root == root.getID() && miss.rootLocalID == root.getLocalID() &&
-               (miss.wearer.isNull() || wearer_id.isNull() || miss.wearer == wearer_id);
+        return miss.root == root.getID() && miss.rootLocalID == root.getLocalID() && miss.wearer == wearer_id;
     };
     const auto sent = session->childMisses.find(child_id);
     if (sent != session->childMisses.end())
@@ -335,8 +326,9 @@ bool recoverCachedChild(const LLViewerObject& root, U32 child_id)
         session->deferredChildren.erase(waiting);
     }
 
-    // Keep waiting candidates separate from the outstanding request limit.
-    if (session->deferredChildren.size() >= Session::max_deferred) return false;
+    // A filtered avatar may never arrive. Leave its children in the region's
+    // orphan list until addChild revisits the root with a known wearer.
+    if (wearer_id.isNull() || session->deferredChildren.size() >= Session::max_deferred) return false;
     session->deferredChildren.try_emplace(child_id, Session::ChildMiss{ root.getID(), wearer_id, root.getLocalID() });
     return true;
 }
