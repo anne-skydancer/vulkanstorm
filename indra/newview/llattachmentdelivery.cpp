@@ -32,7 +32,7 @@ struct Wearer
 
 const LLViewerObject* attachmentWearer(const LLViewerObject& root)
 {
-    if (root.isDead() || !root.isAttachment() || root.isHUDAttachment()) return nullptr;
+    if (root.isOrphaned()) return nullptr;
     const auto* parent = static_cast<const LLViewerObject*>(root.getParent());
     return parent && parent->isAvatar() && !parent->isDead() && parent->getRegion() == root.getRegion()
         ? parent : nullptr;
@@ -52,18 +52,53 @@ struct Session
         LLUUID root;
         LLUUID wearer;
         U32 rootLocalID;
-        Clock::time_point expires;
-        bool sent = false;
+        Clock::time_point expires{};
     };
+    static constexpr size_t max_pending = 64;
+    static constexpr size_t max_deferred = 256;
     LLViewerRegion* childRegion = nullptr;
     Clock::time_point nextChildBatch{};
+    std::map<U32, ChildMiss> deferredChildren;
     std::map<U32, ChildMiss> childMisses;
 
     void clearChildRequests()
     {
         childRegion = nullptr;
+        deferredChildren.clear();
         childMisses.clear();
         nextChildBatch = {};
+    }
+
+    bool validateChild(LLViewerRegion& region, U32 id, ChildMiss& miss)
+    {
+        const auto* root = gObjectList.findObject(miss.root);
+        if (!root || root->isDead() || !root->isAttachment() || root->isHUDAttachment() ||
+            root->getRegion() != &region || root->getLocalID() != miss.rootLocalID ||
+            gObjectList.isAttachmentBlocked(miss.root, false)) return false;
+
+        const auto* wearer = attachmentWearer(*root);
+        if (wearer)
+        {
+            if ((miss.wearer.notNull() && wearer->getID() != miss.wearer) ||
+                gObjectList.isAttachmentBlocked(wearer->getID(), true)) return false;
+            miss.wearer = wearer->getID();
+        }
+        else if (miss.wearer.notNull() || !root->isOrphaned())
+        {
+            return false;
+        }
+
+        // Reject invalidated, reparented or since restored cache entries.
+        auto* entry = region.getCacheEntry(id, false);
+        if (entry && (!entry->isValid() || entry->getParentID() != miss.rootLocalID || entry->getEntry()))
+        {
+            return false;
+        }
+
+        const auto& host = region.getHost();
+        LLUUID child;
+        gObjectList.getUUIDFromLocal(child, id, host.getAddress(), host.getPort());
+        return child.isNull() || (!gObjectList.findObject(child) && !gObjectList.isAttachmentBlocked(child, false));
     }
 
     void checkChildren(LLViewerRegion& region, Clock::time_point now)
@@ -73,49 +108,36 @@ struct Session
             clearChildRequests();
             return;
         }
-        if (childRegion != &region || childMisses.empty() || now < nextChildBatch || !region.isAlive()) return;
+        if (childRegion != &region || (childMisses.empty() && deferredChildren.empty()) ||
+            now < nextChildBatch || !region.isAlive()) return;
         nextChildBatch = now + std::chrono::seconds(1);
-        std::erase_if(childMisses, [&](const auto& entry) { return entry.second.expires <= now; });
-        unsigned remaining = 4;
+
         for (auto it = childMisses.begin(); it != childMisses.end();)
         {
-            const U32 id = it->first;
-            auto& miss = it->second;
-            const auto* root = gObjectList.findObject(miss.root);
-            if (!root || root->getRegion() != childRegion || root->getLocalID() != miss.rootLocalID)
-            {
+            if (it->second.expires <= now || !validateChild(region, it->first, it->second))
                 it = childMisses.erase(it);
+            else
+                ++it;
+        }
+
+        unsigned remaining = 4;
+        for (auto it = deferredChildren.begin(); it != deferredChildren.end();)
+        {
+            if (!validateChild(region, it->first, it->second))
+            {
+                it = deferredChildren.erase(it);
                 continue;
             }
-            const auto* wearer = attachmentWearer(*root);
-            if (!wearer || wearer->getID() != miss.wearer || gObjectList.isAttachmentBlocked(miss.wearer, true) ||
-                gObjectList.isAttachmentBlocked(root->getID(), false))
+            if (it->second.wearer.isNull() || childMisses.size() >= max_pending || !remaining)
             {
-                it = childMisses.erase(it);
+                ++it;
                 continue;
             }
 
-            // Reject invalidated, reparented or since restored cache entries.
-            auto* entry = region.getCacheEntry(id, false);
-            if (entry && (!entry->isValid() || entry->getParentID() != miss.rootLocalID || entry->getEntry()))
-            {
-                it = childMisses.erase(it);
-                continue;
-            }
-
-            const auto& host = childRegion->getHost();
-            LLUUID child;
-            gObjectList.getUUIDFromLocal(child, id, host.getAddress(), host.getPort());
-            if (child.notNull() && (gObjectList.findObject(child) || gObjectList.isAttachmentBlocked(child, false)))
-            {
-                it = childMisses.erase(it);
-                continue;
-            }
-            if (miss.sent) { ++it; continue; }
-            childRegion->addCacheMissFull(id);
-            miss.sent = true;
-            ++it;
-            if (--remaining == 0) break;
+            region.addCacheMissFull(it->first);
+            it->second.expires = now + std::chrono::seconds(30);
+            childMisses.insert(deferredChildren.extract(it++));
+            --remaining;
         }
     }
 
@@ -282,31 +304,44 @@ void crossing(LLVOAvatar& avatar)
 void recoverCachedChild(const LLViewerObject& root, U32 child_id)
 {
     auto* region = root.getRegion();
-    if (!session || !region || region != gAgent.getRegion() || !child_id || child_id == root.getLocalID()) return;
+    if (!session || !region || region != gAgent.getRegion() || !child_id || child_id == root.getLocalID() ||
+        root.isDead() || !root.isAttachment() || root.isHUDAttachment()) return;
     const auto* wearer = attachmentWearer(root);
-    if (!wearer) return;
+    if (!wearer && !root.isOrphaned()) return;
     if (session->childRegion != region)
     {
         session->clearChildRequests();
         session->childRegion = region;
     }
-    constexpr size_t max_pending = 64;
-    const auto existing = session->childMisses.find(child_id);
-    if (existing != session->childMisses.end())
+
+    const LLUUID wearer_id = wearer ? wearer->getID() : LLUUID::null;
+    const auto same_child = [&](const Session::ChildMiss& miss)
     {
-        if (existing->second.root == root.getID() && existing->second.rootLocalID == root.getLocalID() &&
-            existing->second.wearer == wearer->getID()) return;
-        session->childMisses.erase(existing);
+        return miss.root == root.getID() && miss.rootLocalID == root.getLocalID() &&
+               (miss.wearer.isNull() || wearer_id.isNull() || miss.wearer == wearer_id);
+    };
+    const auto sent = session->childMisses.find(child_id);
+    if (sent != session->childMisses.end())
+    {
+        if (same_child(sent->second)) return;
+        session->childMisses.erase(sent);
     }
-    if (session->childMisses.size() >= max_pending) return;
-    session->childMisses.try_emplace(child_id,
-        Session::ChildMiss{ root.getID(), wearer->getID(), root.getLocalID(),
-                            Session::Clock::now() + std::chrono::seconds(30) });
+    const auto waiting = session->deferredChildren.find(child_id);
+    if (waiting != session->deferredChildren.end())
+    {
+        if (same_child(waiting->second)) return;
+        session->deferredChildren.erase(waiting);
+    }
+
+    // Keep waiting candidates separate from the outstanding request limit.
+    if (session->deferredChildren.size() >= Session::max_deferred) return;
+    session->deferredChildren.try_emplace(child_id, Session::ChildMiss{ root.getID(), wearer_id, root.getLocalID() });
 }
 
 void forgetCachedChild(const LLViewerRegion& region, U32 child_id)
 {
     if (!session || session->childRegion != &region) return;
+    session->deferredChildren.erase(child_id);
     session->childMisses.erase(child_id);
 }
 
