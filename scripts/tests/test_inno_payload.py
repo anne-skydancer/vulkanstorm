@@ -2,13 +2,42 @@
 # Copyright (C) 2026, Anne Skydancer (Vulkanstorm)
 """Check the installer payload against staged files, including excluded artifacts."""
 from pathlib import Path
+import tarfile
 import sys
 import tempfile
 import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'indra/newview'))
-from viewer_manifest import Windows_x86_64_Manifest
+from viewer_manifest import Linux_x86_64_Manifest, Windows_x86_64_Manifest
 
 class InnoPayloadTest(unittest.TestCase):
+    def test_development_installer_name(self):
+        manifest = object.__new__(Windows_x86_64_Manifest)
+        manifest.args = dict(channel='Vulkanstorm-Development', version=['1', '0', '1', '123'],
+                             viewer_flavor='hvk', avx2='ON')
+        self.assertEqual(manifest.fs_installer_basename(), 'Vulkanstorm-Development_AVX2-1-0-1-123')
+        self.assertEqual(manifest.final_exe(), 'Vulkanstorm-Development.exe')
+
+    @unittest.skipUnless(sys.platform.startswith('linux'), 'Linux archive requires GNU tar and find')
+    def test_development_linux_archive(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            stage = root / 'packaged'
+            noise = stage / 'app_settings/clouds/cloud_noise.vkcn'
+            noise.parent.mkdir(parents=True)
+            noise.write_bytes(b'noise')
+            manifest = Linux_x86_64_Manifest(dict(
+                source=directory, artwork=directory, build=directory, dest=str(stage),
+                channel='Vulkanstorm-Development', version=['1', '0', '1', '123'],
+                architecture='x86_64', arch='x86_64', viewer_flavor='hvk', avx2='ON',
+                buildtype='RelWithDebInfo', configuration='RelWithDebInfo'))
+            manifest.actions = ['package']
+            manifest.fs_save_breakpad_symbols = lambda _platform: None
+            manifest.package_finish()
+            name = 'Vulkanstorm-Development_AVX2-1-0-1-123'
+            with tarfile.open(root / (name + '.tar.xz')) as archive:
+                self.assertEqual(archive.getmember(name + '/app_settings/clouds/cloud_noise.vkcn').size, 5)
+            self.assertTrue(noise.exists())
+
     def test_release_channel_without_qualifier(self):
         manifest = object.__new__(Windows_x86_64_Manifest)
         for channel, expected in [('Vulkanstorm', 'release'),

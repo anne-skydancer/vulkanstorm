@@ -67,6 +67,7 @@ jobs:
       base_sha: ${{ steps.merge.outputs.base_sha }}
       entry: ${{ steps.plan.outputs.entry }}
       release: ${{ steps.plan.outputs.release }}
+      package: ${{ steps.plan.outputs.package }}
       tag: ${{ steps.plan.outputs.tag }}
     steps: &check-steps
       - uses: actions/checkout@v7
@@ -110,6 +111,7 @@ jobs:
             });
             core.setOutput('entry', JSON.stringify(result.entry));
             core.setOutput('release', String(result.release));
+            core.setOutput('package', String(result.package));
             core.setOutput('tag', result.tag);
             core.info(JSON.stringify(result, null, 2));
       # The builds use neo-j2k (USE_NEOJ2K, on by default) and need the released 3p-neoj2k package named in
@@ -131,7 +133,7 @@ jobs:
     env:
       BASE_SHA: ${{ needs.checks-windows.outputs.base_sha }}
       VIEWER_BUILD_TYPE: ${{ needs.checks-windows.outputs.release == 'true' && 'Release' || 'RelWithDebInfo' }}
-      VIEWER_PACKAGE: ${{ needs.checks-windows.outputs.release == 'true' && 'ON' || 'OFF' }}
+      VIEWER_PACKAGE: ${{ needs.checks-windows.outputs.package == 'true' && 'ON' || 'OFF' }}
       AUTOBUILD_ADDRSIZE: 64
       AUTOBUILD_CONFIGURATION: ReleaseFS_open
       AUTOBUILD_VSVER: "180"
@@ -168,7 +170,7 @@ jobs:
     env:
       BASE_SHA: ${{ needs.checks-linux.outputs.base_sha }}
       VIEWER_BUILD_TYPE: ${{ needs.checks-linux.outputs.release == 'true' && 'Release' || 'RelWithDebInfo' }}
-      VIEWER_PACKAGE: ${{ needs.checks-linux.outputs.release == 'true' && 'ON' || 'OFF' }}
+      VIEWER_PACKAGE: ${{ needs.checks-linux.outputs.package == 'true' && 'ON' || 'OFF' }}
       AUTOBUILD_ADDRSIZE: 64
       AUTOBUILD_CONFIGURATION: ReleaseFS_open
       AUTOBUILD_VSVER: "180"
@@ -191,7 +193,7 @@ jobs:
   publish-windows:
     name: publish-windows
     needs: [checks-windows, windows]
-    if: needs.checks-windows.outputs.tag != '' && needs.checks-windows.outputs.release == 'true'
+    if: needs.checks-windows.outputs.tag != '' && needs.checks-windows.outputs.package == 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -226,7 +228,7 @@ jobs:
   publish-linux:
     name: publish-linux
     needs: [checks-linux, linux]
-    if: needs.checks-linux.outputs.tag != '' && needs.checks-linux.outputs.release == 'true'
+    if: needs.checks-linux.outputs.tag != '' && needs.checks-linux.outputs.package == 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: write

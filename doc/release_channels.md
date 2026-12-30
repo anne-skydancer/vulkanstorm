@@ -6,6 +6,30 @@ Every published viewer build is a GitHub release on a tag of its own, one per
 platform. A platform's tag advances only when its own build succeeds, so a
 failed or skipped platform never holds back another.
 
+## Download editions
+
+| Edition | Source | Configuration | Windows installer | Linux archive |
+|---|---|---|---|---|
+| Standard | `vkstorm-release` | `Release` | `windows-latest` | `linux-latest` |
+| Development | `vkstorm-devel` | `RelWithDebInfo` | `preview-windows` | `preview-linux-latest` |
+
+Both editions set `LL_RELEASE=1`. Standard adds `LL_RELEASE_FOR_DOWNLOAD=1`.
+Development adds `LL_RELEASE_WITH_DEBUG_INFO=1`, which enables assertions and
+extra diagnostics. Each edition leaves the other macro undefined. Only
+Development compiles `llwindebug.cpp` on Windows. The CI build checks the
+generated viewer compiler settings before compilation.
+
+Standard retains its existing installer identity and file names. Development
+uses the `Vulkanstorm-Development` channel, its own Windows installer ID and
+a separate default Linux installation directory and menu entry. Windows
+debug symbols are excluded from the installer. Development Linux binaries
+keep debug information. Both editions use Clang, AVX2 and ThinLTO.
+
+Standard packages are built on release pushes. To stage Development packages,
+dispatch Build Windows and Build Linux on `vkstorm-devel` with `publish`
+selected. Both run the RelWithDebInfo regression targets. Pushes to devel
+and pull requests continue to qualify the viewer without packaging it.
+
 ## Platforms
 
 **Build Viewer** (`build-viewer.yaml`) runs two independent job chains on
@@ -57,7 +81,7 @@ viewer builds, because they decide how the viewer is compiled:
 | `windows` | windows-2025, ClangCL and lld-link with the Microsoft runtime and SDK, Inno Setup installer | `*_Setup.exe` | Windows 10 (64-bit) |
 | `linux` | GitHub's `ubuntu-latest` with Clang and LLD against the Ubuntu 24.04 sysroot (`scripts/ci/linux-sysroot/`), GCC 14 runtime libraries and the packages of `autobuild.xml` | `*-linux.tar.xz` | glibc 2.39, GLIBCXX_3.4.33 and CXXABI_1.3.15, enforced by CI for Ubuntu 24.04 and newer |
 
-The Release packages are Release, AVX2 and ThinLTO builds. They no longer bundle
+The packages no longer bundle
 the Mesa/Zink runtime (`USE_MESAZINK` off): Zink was withdrawn from the
 viewer, a Vulkan build will supersede it, and its code is kept (tag
 `archive/zink/2026-10-29`).
@@ -124,7 +148,7 @@ and the GitHub plumbing offline and runs in CI lint.
 | `experimental-windows`, `experimental-linux-latest` | vkstorm-canary, one per platform, pre-releases | on demand: the platform's Build workflow with `publish` |
 | `preview-windows`, `preview-linux-latest` | vkstorm-devel, one per platform, pre-releases | on demand: the platform's Build workflow with `publish` |
 
-Dispatch Build Windows or Build Linux to run only that platform. With `publish` set, it builds a Release package and publishes it to
+Dispatch Build Windows or Build Linux to run only that platform. With `publish` set, it builds the corresponding package and sends it to
 that line's tag for the platform. Without it, it only builds.
 
 On vkstorm-canary (Vulkanstorm on upstream Firestorm `master`, 7.3.x), a push
@@ -174,6 +198,9 @@ Every step uploads before it replaces, so a rerun continues where a failed
 run stopped. Edit the stable release notes by hand afterwards.
 
 ## Hiding downloads
+
+Keep downloads hidden until avatar display in crowded regions is reliable.
+Successful builds alone do not authorize a visibility change.
 
 While the repository Actions variable `VKSTORM_DOWNLOADS_HIDDEN` is `true`, the
 publish jobs of the Windows and Linux builds still upload the new

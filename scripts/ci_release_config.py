@@ -6,7 +6,12 @@ import sys
 
 cache = pathlib.Path(sys.argv[1])
 windows = sys.argv[2] == "Windows"
-development = len(sys.argv) > 3 and sys.argv[3] == "--development"
+mode = sys.argv[3] if len(sys.argv) > 3 else "Release"
+if mode not in ("Release", "RelWithDebInfo", "--development"):
+    raise SystemExit(f"Unknown configuration {mode}")
+unpackaged = mode == "--development"
+development = mode != "Release"
+channel = "Vulkanstorm-Development" if development else "Vulkanstorm-Release"
 values = {}
 for line in cache.read_text(encoding="utf-8").splitlines():
     if line and not line.startswith(("#", "//")) and ":" in line and "=" in line:
@@ -22,10 +27,10 @@ disabled = {"OPENSIM", "USE_KDU", "INSTALL_PROPRIETARY", "USE_OPENAL",
             # The bundled Mesa/Zink runtime is not shipped (Zink is withdrawn;
             # a Vulkan build supersedes it). The code stays.
             "USE_MESAZINK"}
-if development:
+if unpackaged:
     enabled -= {"PACKAGE"}
     disabled |= {"PACKAGE"}
-if windows and not development:
+if windows and not unpackaged:
     enabled.add("USE_INNOSETUP")
 else:
     disabled.add("USE_INNOSETUP")
@@ -36,7 +41,7 @@ for key in sorted(enabled | disabled):
     if actual not in valid:
         errors.append(f"{key}: expected {'ON' if key in enabled else 'OFF'}, got {actual}")
 for key, expected in {"CMAKE_BUILD_TYPE": "RelWithDebInfo" if development else "Release", "ADDRESS_SIZE": "64",
-                      "VIEWER_CHANNEL": "Vulkanstorm-RelWithDebInfo" if development else "Vulkanstorm-Release", "BUGSPLAT_DB": ""}.items():
+                      "VIEWER_CHANNEL": "Vulkanstorm-RelWithDebInfo" if unpackaged else channel, "BUGSPLAT_DB": ""}.items():
     if values.get(key) != expected:
         errors.append(f"{key}: expected {expected}, got {values.get(key)}")
 if errors:
