@@ -2050,7 +2050,6 @@ if (WINDOWS)
          growlnotifierwin.cpp
          llappviewerwin32.cpp
          llvelopack.cpp
-         "$<$<CONFIG:RelWithDebInfo>:llwindebug.cpp>"
          )
     # CPU check run as the exe entry point (/ENTRY:vkstormEntry), before the
     # CRT and any static initialiser: it must contain no AVX2 code.
@@ -2381,6 +2380,12 @@ add_executable(${VIEWER_BINARY_NAME}
     MACOSX_BUNDLE
     ${viewer_SOURCE_FILES}
     )
+
+if (WINDOWS)
+  # Keep this after the CPU-check object. Otherwise the Visual Studio
+  # generator omits ExcludedFromBuild for llwindebug.cpp in Release.
+  target_sources(${VIEWER_BINARY_NAME} PRIVATE "$<$<CONFIG:RelWithDebInfo>:llwindebug.cpp>")
+endif()
 
 # add package files
 file(GLOB EVENT_HOST_SCRIPT_GLOB_LIST
