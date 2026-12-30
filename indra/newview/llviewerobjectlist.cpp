@@ -2461,7 +2461,7 @@ void LLViewerObjectList::findOrphans(LLViewerObject* objectp, U32 ip, U32 port)
     //search object cache to get orphans
     if(objectp->getRegion())
     {
-        objectp->getRegion()->findOrphans(objectp->getLocalID());
+        objectp->getRegion()->findOrphans(*objectp);
     }
 
     // See if we are a parent of an orphan.

@@ -27,6 +27,7 @@
 #ifndef LL_MESSAGE_H
 #define LL_MESSAGE_H
 
+#include <chrono>
 #include <cstring>
 #include <functional>
 #include <set>
@@ -468,11 +469,15 @@ public:
     bool addCircuitCode(U32 code, const LLUUID& session_id);
 
     bool    poll(F32 seconds); // Number of seconds that we want to block waiting for data, returns if data was received
-    bool    checkMessages(LockMessageChecker&, S64 frame_count = 0 );
+    using ReceiveClock = std::chrono::steady_clock;
+    using ReceiveDeadline = ReceiveClock::time_point;
+    bool    checkMessages(LockMessageChecker&, S64 frame_count = 0,
+                          ReceiveDeadline deadline = ReceiveDeadline::max());
     void    processAcks(LockMessageChecker&, F32 collect_time = 0.f);
 
     // returns total number of buffered packets after the drain
-    S32     drainUdpSocket();
+    S32     drainUdpSocket(ReceiveDeadline deadline = ReceiveClock::now() + std::chrono::milliseconds(2),
+                           S32 packet_limit = 64);
 
     // Inbound Packet-loss simulation controls
     void dropPackets(U32 num_to_drop);
@@ -889,7 +894,8 @@ public:
         const LLSD& data);
 
     // Check UDP messages and pump http_pump to receive HTTP messages.
-    bool checkAllMessages(LockMessageChecker&, S64 frame_count, LLPumpIO* http_pump);
+    bool checkAllMessages(LockMessageChecker&, S64 frame_count, LLPumpIO* http_pump,
+                          ReceiveDeadline deadline = ReceiveDeadline::max());
 
     // Moved to allow access from LLTemplateMessageDispatcher
     void clearReceiveState();

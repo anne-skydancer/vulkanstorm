@@ -6774,10 +6774,6 @@ void LLAppViewer::idleNameCache()
 //
 
 
-constexpr F32 CHECK_MESSAGES_DEFAULT_MAX_TIME = 0.020f; // 50 ms = 50 fps (just for messages!)
-#define CHECK_MESSAGES_MAX_TIME_LIMIT 1.0f // 1 second, a long time but still able to stay connected
-static F32 CheckMessagesMaxTime = CHECK_MESSAGES_DEFAULT_MAX_TIME;
-
 static LLTrace::BlockTimerStatHandle FTM_IDLE_NETWORK("Idle Network");
 static LLTrace::BlockTimerStatHandle FTM_MESSAGE_ACKS("Message Acks");
 static LLTrace::BlockTimerStatHandle FTM_RETRANSMIT("Retransmit");
@@ -6793,70 +6789,33 @@ void LLAppViewer::idleNetwork()
     gObjectList.mNumNewObjects = 0;
 
     static LLCachedControl<bool> speed_test(gSavedSettings, "SpeedTest", false);
+    bool socket_backlogged = false;
     if (!speed_test())
     {
         LL_PROFILE_ZONE_NAMED_CATEGORY_NETWORK("idle network"); //LL_RECORD_BLOCK_TIME(FTM_IDLE_NETWORK); // decode
 
-        LLTimer check_message_timer;
-        const S64 frame_count = gFrameCount;  // U32->S64
-        S32 total_decoded = 0;
-        bool left_loop_early = false; // <Vulkanstorm> time box or per-frame cap hit
+        using Clock = LLMessageSystem::ReceiveClock;
+        const auto start = Clock::now();
+        const auto deadline = start + std::chrono::milliseconds(20);
+        static bool buffer_next_frame = false;
+        if (buffer_next_frame || gMessageSystem->getNumBufferedPackets() > 0)
+        {
+            // Use only a small part of the same frame budget to classify incoming
+            // traffic; leave the rest for dispatch from both priority queues.
+            gMessageSystem->drainUdpSocket(start + std::chrono::milliseconds(2));
+        }
 
-        // Process packets from network
         LockMessageChecker lmc(gMessageSystem);
-        while (lmc.checkAllMessages(frame_count, gServicePump))
+        S32 decoded = 0;
+        while (!gDoDisconnect && decoded < MESSAGE_MAX_PER_FRAME && Clock::now() < deadline &&
+               lmc.checkAllMessages(gFrameCount, gServicePump, deadline))
         {
-            ++total_decoded;
-
-            // Time-box processing of network packets to prevent framerate catastrophe
-            if (check_message_timer.getElapsedTimeF32() >= CheckMessagesMaxTime)
-            {
-                // Drain the socket buffer so we know how many messages remain to process
-                S32 num_buffered_packets = gMessageSystem->drainUdpSocket();
-                if (num_buffered_packets > total_decoded)
-                {
-                    // Grow CheckMessagesMaxTime until we process more packets each frame than arrive.
-                    // This might spiral out of control on very slow computers on fast networks when
-                    // the bandwidth settings are too high.  There is a mechanism for providing backpressure
-                    // to network bandwidth but it may be inadequate for the task
-                    // (see LLViewerThrottle::updateDynamicThrottle() for more details).
-                    // <Vulkanstorm> clamped to the (previously unused) limit
-                    CheckMessagesMaxTime = llmin(CheckMessagesMaxTime * 1.035f, CHECK_MESSAGES_MAX_TIME_LIMIT); // 3.5% ~= 2x in 20 frames, ~8x in 60 frames
-                    // </Vulkanstorm>
-                }
-                else if (num_buffered_packets == 0)
-                {
-                    // Reset CheckMessagesMaxTime to default value
-                    CheckMessagesMaxTime = CHECK_MESSAGES_DEFAULT_MAX_TIME;
-                }
-                left_loop_early = true;
-                break;
-            }
-
-            if (total_decoded > MESSAGE_MAX_PER_FRAME)
-            {
-                // MESSAGE_MAX_PER_FRAME is very high (400)
-                // We expect to run out of time before reaching here, but just in case...
-                gMessageSystem->drainUdpSocket();
-                left_loop_early = true;
-                break;
-            }
-
-            if (gDoDisconnect)
-            {
-                // We're disconnecting so no need to process packets.
-                break;
-            }
+            ++decoded;
         }
-
-        // <Vulkanstorm> The loop ended because it ran dry (not on the time box or the per-frame
-        // cap): if nothing is buffered either, return to the default time box, as release's
-        // old loop did. Without this the grown limit would stay for the rest of the session.
-        if (!left_loop_early && gMessageSystem->getNumBufferedPackets() == 0)
-        {
-            CheckMessagesMaxTime = CHECK_MESSAGES_DEFAULT_MAX_TIME;
-        }
-        // </Vulkanstorm>
+        buffer_next_frame = decoded == MESSAGE_MAX_PER_FRAME || Clock::now() >= deadline;
+        // A bounded drain can leave the application queues empty while the
+        // kernel still has packets. Sample readiness without reading or waiting.
+        socket_backlogged = buffer_next_frame && !gDoDisconnect && gMessageSystem->poll(0.f);
 
         // Handle per-frame message system processing.
 
@@ -6871,7 +6830,7 @@ void LLAppViewer::idleNetwork()
         gXferManager->retransmitUnackedPackets();
     }
     gAssetStorage->checkForTimeouts();
-    gViewerThrottle.setBufferLoadRate(gMessageSystem->getBufferLoadRate());
+    gViewerThrottle.setBufferLoadRate(gMessageSystem->getBufferLoadRate(), socket_backlogged);
     gViewerThrottle.updateDynamicThrottle();
 
     // Check that the circuit between the viewer and the agent's current

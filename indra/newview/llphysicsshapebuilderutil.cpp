@@ -43,9 +43,9 @@ bool LLPhysicsVolumeParams::hasDecomposition() const
         return false;
     }
 
-    LLModel::Decomposition* decomp = gMeshRepo.getDecomposition(mesh_id);
+    auto decomp = gMeshRepo.getDecomposition(mesh_id);
 
-    return decomp != NULL;
+    return static_cast<bool>(decomp);
 }
 
 /* static */

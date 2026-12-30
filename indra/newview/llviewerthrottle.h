@@ -71,7 +71,7 @@ public:
     void updateDynamicThrottle();
     void resetDynamicThrottle();
 
-    void setBufferLoadRate(F32 rate) { mBufferLoadRate = llmax(mBufferLoadRate, rate); }
+    void setBufferLoadRate(F32 rate, bool socket_backlogged);
 
     LLViewerThrottleGroup getThrottleGroup(const F32 bandwidth_kbps);
 

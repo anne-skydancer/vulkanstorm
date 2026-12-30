@@ -7,6 +7,7 @@
 #include "llviewerjointattachment.h"
 #include "llviewerobjectlist.h"
 #include "llviewerregion.h"
+#include "llvocache.h"
 #include "llvoavatar.h"
 #include "llvoavatarself.h"
 
@@ -29,6 +30,14 @@ struct Wearer
     Outfit outfit;
 };
 
+const LLViewerObject* attachmentWearer(const LLViewerObject& root)
+{
+    if (root.isOrphaned()) return nullptr;
+    const auto* parent = static_cast<const LLViewerObject*>(root.getParent());
+    return parent && parent->isAvatar() && !parent->isDead() && parent->getRegion() == root.getRegion()
+        ? parent : nullptr;
+}
+
 struct Session
 {
     // LLFrameTimer is advanced by the viewer, so measure stalls with a
@@ -37,6 +46,93 @@ struct Session
     LLViewerRegion* interestRegion = nullptr; // current visit only, cleared on departure
     Clock::time_point nextInterestCheck{};
     std::map<LLUUID, Wearer> people;
+
+    struct ChildMiss
+    {
+        LLUUID root;
+        LLUUID wearer;
+        U32 rootLocalID;
+        Clock::time_point expires{};
+    };
+    static constexpr size_t max_pending = 64;
+    static constexpr size_t max_deferred = 256;
+    LLViewerRegion* childRegion = nullptr;
+    Clock::time_point nextChildBatch{};
+    std::map<U32, ChildMiss> deferredChildren;
+    std::map<U32, ChildMiss> childMisses;
+
+    void clearChildRequests()
+    {
+        if (childRegion) childRegion->clearDeferredAttachmentOrphans();
+        childRegion = nullptr;
+        deferredChildren.clear();
+        childMisses.clear();
+        nextChildBatch = {};
+    }
+
+    bool validateChild(LLViewerRegion& region, U32 id, const ChildMiss& miss)
+    {
+        const auto* root = gObjectList.findObject(miss.root);
+        if (!root || root->isDead() || !root->isAttachment() || root->isHUDAttachment() ||
+            root->getRegion() != &region || root->getLocalID() != miss.rootLocalID ||
+            gObjectList.isAttachmentBlocked(miss.root, false)) return false;
+
+        const auto* wearer = attachmentWearer(*root);
+        if (!wearer || wearer->getID() != miss.wearer ||
+            gObjectList.isAttachmentBlocked(miss.wearer, true)) return false;
+
+        // Reject invalidated, reparented or since restored cache entries.
+        auto* entry = region.getCacheEntry(id, false);
+        if (entry && (!entry->isValid() || entry->getParentID() != miss.rootLocalID || entry->getEntry()))
+        {
+            return false;
+        }
+
+        const auto& host = region.getHost();
+        LLUUID child;
+        gObjectList.getUUIDFromLocal(child, id, host.getAddress(), host.getPort());
+        return child.isNull() || (!gObjectList.findObject(child) && !gObjectList.isAttachmentBlocked(child, false));
+    }
+
+    bool checkChildren(LLViewerRegion& region, Clock::time_point now)
+    {
+        if (childRegion != gAgent.getRegion())
+        {
+            clearChildRequests();
+            return false;
+        }
+        if (childRegion != &region || now < nextChildBatch || !region.isAlive()) return false;
+        nextChildBatch = now + std::chrono::seconds(1);
+
+        for (auto it = childMisses.begin(); it != childMisses.end();)
+        {
+            if (it->second.expires <= now || !validateChild(region, it->first, it->second))
+                it = childMisses.erase(it);
+            else
+                ++it;
+        }
+
+        unsigned remaining = 4;
+        for (auto it = deferredChildren.begin(); it != deferredChildren.end();)
+        {
+            if (!validateChild(region, it->first, it->second))
+            {
+                it = deferredChildren.erase(it);
+                continue;
+            }
+            if (childMisses.size() >= max_pending || !remaining)
+            {
+                ++it;
+                continue;
+            }
+
+            region.addCacheMissFull(it->first);
+            it->second.expires = now + std::chrono::seconds(30);
+            childMisses.insert(deferredChildren.extract(it++));
+            --remaining;
+        }
+        return deferredChildren.size() < max_deferred;
+    }
 
     // Check delivery against the live scene. Decloud can time out with a
     // bare avatar, and local baking can continue after every root arrived.
@@ -198,10 +294,64 @@ void crossing(LLVOAvatar& avatar)
     }
 }
 
+// Return false only when the caller should keep the child in its orphan list.
+bool recoverCachedChild(const LLViewerObject& root, U32 child_id)
+{
+    auto* region = root.getRegion();
+    if (!session || !region || region != gAgent.getRegion() || !child_id || child_id == root.getLocalID() ||
+        root.isDead() || !root.isAttachment() || root.isHUDAttachment()) return true;
+    const auto* wearer = attachmentWearer(root);
+    if (!wearer && !root.isOrphaned()) return true;
+    if (session->childRegion != region)
+    {
+        session->clearChildRequests();
+        session->childRegion = region;
+    }
+
+    const LLUUID wearer_id = wearer ? wearer->getID() : LLUUID::null;
+    const auto same_child = [&](const Session::ChildMiss& miss)
+    {
+        return miss.root == root.getID() && miss.rootLocalID == root.getLocalID() && miss.wearer == wearer_id;
+    };
+    const auto sent = session->childMisses.find(child_id);
+    if (sent != session->childMisses.end())
+    {
+        if (same_child(sent->second)) return true;
+        session->childMisses.erase(sent);
+    }
+    const auto waiting = session->deferredChildren.find(child_id);
+    if (waiting != session->deferredChildren.end())
+    {
+        if (same_child(waiting->second)) return true;
+        session->deferredChildren.erase(waiting);
+    }
+
+    // A filtered avatar may never arrive. Leave its children in the region's
+    // orphan list until addChild revisits the root with a known wearer.
+    if (wearer_id.isNull() || session->deferredChildren.size() >= Session::max_deferred) return false;
+    session->deferredChildren.try_emplace(child_id, Session::ChildMiss{ root.getID(), wearer_id, root.getLocalID() });
+    return true;
+}
+
+void forgetCachedChild(LLViewerRegion& region, U32 child_id)
+{
+    if (!session || session->childRegion != &region) return;
+    session->deferredChildren.erase(child_id);
+    session->childMisses.erase(child_id);
+    region.forgetDeferredAttachmentOrphan(child_id);
+}
+
+void flushCachedChildren(LLViewerRegion& region)
+{
+    if (session && session->checkChildren(region, Session::Clock::now()))
+        region.retryDeferredAttachmentOrphans();
+}
+
 void leaveRegion(LLViewerRegion* region)
 {
     if (!on_main_thread() || !session || !region) return;
     if (session->interestRegion == region) session->interestRegion = nullptr;
+    if (session->childRegion == region) session->clearChildRequests();
     for (auto& [id, person] : session->people)
     {
         if (person.outfitRegion != region) continue;
@@ -213,6 +363,12 @@ void restartInterestClock()
 {
     // A round trip or an off/on toggle can happen between frames.
     if (session) session->interestRegion = nullptr;
+}
+
+void changeRegion()
+{
+    restartInterestClock();
+    if (session) session->clearChildRequests();
 }
 
 void tick(bool in_world)

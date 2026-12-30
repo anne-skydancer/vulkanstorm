@@ -30,12 +30,12 @@
 
 #include "llerror.h"
 
-constexpr S16 MAX_BUFFER_RING_SIZE     = 8192;
+constexpr size_t MAX_BUFFER_RING_SIZE = 8192;
 
 // DANGER: don't adjust DEFAULT_BUFFER_RING_SIZE unless you know what
 // you're doing.  Its value affects the "buffer load rate" which is used
 // to supply backpressure to an overloaded nework queue.
-constexpr S16 DEFAULT_BUFFER_RING_SIZE = 256;
+constexpr size_t DEFAULT_BUFFER_RING_SIZE = 256;
 
 LLPacketRing::LLPacketRing()
     : mRing(DEFAULT_BUFFER_RING_SIZE, nullptr)
@@ -59,35 +59,17 @@ LLPacketRing::~LLPacketRing()
     mHeadIndex = 0;
 }
 
-void LLPacketRing::pushPacket(const LLPacketBuffer& packet)
+bool LLPacketRing::pushPacket(const LLPacketBuffer& packet)
 {
-    S16 ring_size = (S16)mRing.size();
-    if (mNumBufferedPackets >= ring_size && ring_size < MAX_BUFFER_RING_SIZE)
+    if (static_cast<size_t>(mNumBufferedPackets) >= mRing.size() && !expandRing())
     {
-        expandRing();
-        ring_size = (S16)mRing.size();
+        return false;
     }
-
-    LLPacketBuffer* slot = mRing[mHeadIndex];
-    S32 old_size = slot->getSize();
-
-    *slot = packet;
-
-    mHeadIndex = (mHeadIndex + 1) % ring_size;
-
-    if (mNumBufferedPackets < ring_size)
-    {
-        ++mNumBufferedPackets;
-        mNumBufferedBytes += packet.getSize();
-    }
-    else
-    {
-        // Ring is at maximum capacity; oldest packet was overwritten.
-        // This is VERY BAD because we've already ACKed the packet we're loosing
-        // (if it was "reliable").
-        LL_WARNS("PacketRing") << "buffer overflow at " << mNumBufferedPackets << " packets" << LL_ENDL;
-        mNumBufferedBytes += packet.getSize() - old_size;
-    }
+    *mRing[mHeadIndex] = packet;
+    mHeadIndex = static_cast<S16>((mHeadIndex + 1) % mRing.size());
+    ++mNumBufferedPackets;
+    mNumBufferedBytes += packet.getSize();
+    return true;
 }
 
 bool LLPacketRing::popPacket(LLPacketBuffer& packet)
@@ -97,8 +79,9 @@ bool LLPacketRing::popPacket(LLPacketBuffer& packet)
         return false;
     }
 
-    S16 ring_size  = (S16)mRing.size();
-    S16 tail_index = (mHeadIndex + ring_size - mNumBufferedPackets) % ring_size;
+    const size_t ring_size = mRing.size();
+    const size_t tail_index = (static_cast<size_t>(mHeadIndex) + ring_size -
+                               static_cast<size_t>(mNumBufferedPackets)) % ring_size;
 
     LLPacketBuffer* slot = mRing[tail_index];
     S32 packet_size = slot->getSize();
@@ -110,7 +93,7 @@ bool LLPacketRing::popPacket(LLPacketBuffer& packet)
 
     // <Vulkanstorm> A flood can grow the ring to 8192 slots of 8 KB. Once it has drained,
     // give the extra slots back (an empty ring holds no live data, so any slots can go).
-    if (mNumBufferedPackets == 0 && mRing.size() > (size_t)DEFAULT_BUFFER_RING_SIZE)
+    if (mNumBufferedPackets == 0 && mRing.size() > DEFAULT_BUFFER_RING_SIZE)
     {
         for (size_t i = DEFAULT_BUFFER_RING_SIZE; i < mRing.size(); ++i)
         {
@@ -129,9 +112,9 @@ bool LLPacketRing::popPacket(LLPacketBuffer& packet)
 
 bool LLPacketRing::expandRing()
 {
-    constexpr S16 BUFFER_RING_EXPANSION = 512;
-    S16 old_size = (S16)mRing.size();
-    S16 new_size = llmin(old_size + BUFFER_RING_EXPANSION, MAX_BUFFER_RING_SIZE);
+    constexpr size_t BUFFER_RING_EXPANSION = 512;
+    const size_t old_size = mRing.size();
+    const size_t new_size = llmin(old_size + BUFFER_RING_EXPANSION, MAX_BUFFER_RING_SIZE);
     if (new_size == old_size)
     {
         return false;
@@ -139,14 +122,14 @@ bool LLPacketRing::expandRing()
 
     // Lay existing entries out linearly in FIFO order starting at index 0.
     std::vector<LLPacketBuffer*> new_ring(new_size, nullptr);
-    for (S16 i = 0; i < old_size; ++i)
+    for (size_t i = 0; i < old_size; ++i)
     {
-        S16 j = (mHeadIndex + i) % old_size;
+        const size_t j = (static_cast<size_t>(mHeadIndex) + i) % old_size;
         new_ring[i] = mRing[j];
     }
 
     LLHost invalid_host;
-    for (S16 i = old_size; i < new_size; ++i)
+    for (size_t i = old_size; i < new_size; ++i)
     {
         new_ring[i] = new LLPacketBuffer(invalid_host, nullptr, 0);
     }

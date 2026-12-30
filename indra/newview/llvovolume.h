@@ -513,6 +513,7 @@ private:
     LLPointer<LLRiggedVolume> mRiggedVolume;
 
     bool mSkinInfoUnavaliable;
+    LLUUID mMeshHeaderInUse;
     LLConstPointer<LLMeshSkinInfo> mSkinInfo;
     // statics
 public:

@@ -92,8 +92,8 @@ struct LLVolumeParams
 struct LLVolumeLODGroup
 {
     static constexpr int NUM_LODS = 4;
-    static int getVolumeDetailFromScale(int detail) { return detail; }
-    static int getVolumeScaleFromDetail(int detail) { return detail; }
+    static int getVolumeDetailFromScale(F32 detail) { return static_cast<int>(detail); }
+    static F32 getVolumeScaleFromDetail(int detail) { return static_cast<F32>(detail); }
 };
 struct LLVolume
 {
@@ -102,7 +102,7 @@ struct LLVolume
     int detail = 3, copies = 0, vertices = 3;
     bool loaded = false, missing = false;
     const LLVolumeParams& getParams() const { return params; }
-    int getDetail() const { return detail; }
+    F32 getDetail() const { return static_cast<F32>(detail); }
     int getNumVolumeFaces() const { return 1; }
     Face getVolumeFace(int) const { return {vertices, 3}; }
     void setMeshAssetLoaded(bool on) { loaded = on; if (on) missing = false; }
@@ -194,7 +194,8 @@ struct LLMeshRepository
     mesh_load_map mLoadingMeshes[4], mLoadingSkins;
     using skin_map = std::map<int, LLPointer<LLMeshSkinInfo>>;
     skin_map mSkinMap;
-    std::set<int> mLoadingPhysicsShapes, mLoadingDecompositions;
+    enum class PhysicsAsk { Pending, Terminal };
+    std::map<int, PhysicsAsk> mLoadingPhysicsShapes, mLoadingDecompositions;
     bool* mMeshMutex = &meshLock;
     unsigned sCacheBytesSkins = 0, decomp = 0, physics = 0;
     MeshDemand mLastDemand = 0;
@@ -244,7 +245,7 @@ struct LLMeshRepoThread
     std::vector<std::pair<int, MeshDemand>> asked; // level (-1: skin) and number, in the order of dispatch
     void loadMeshLOD(const LLVolumeParams&, S32 lod, MeshDemand demand) { asked.emplace_back(lod, demand); }
     void loadMeshSkinInfo(const LLUUID&, MeshDemand demand) { asked.emplace_back(-1, demand); }
-    struct FailedAsk { int mId; bool mPhysics; double mAskAgainAt; };
+    struct FailedAsk { int mId; bool mPhysics; double mAskAgainAt; bool mTerminal = false; };
     bool mMutex = true;
     bool* mLoadedMutex = &resultLock;
     std::deque<LoadedMesh> mLoadedQ;
@@ -307,7 +308,7 @@ static void stream()
         meshes[i].params.id = 200000 + i;
         meshes[i].vertices = 32000;
         crowd[i].volume = &meshes[i];
-        crowd[i].urgency = 1.f + (i * 7) % PEOPLE; // the pieces of all people mixed
+        crowd[i].urgency = static_cast<F32>(1 + (i * 7) % PEOPLE); // the pieces of all people mixed
         assert(repo.add(crowd[i]));
     }
     for (auto& mesh : meshes) worker.complete(mesh);
@@ -320,7 +321,8 @@ static void stream()
         worker.notifyLoadedMeshes();
         worker.notifyLoadedMeshes(); // the shadow passes of the same frame take nothing
         gFrameCount.held = false;
-        for (auto& obj : crowd) assert(obj.loaded == (obj.urgency > PEOPLE - 2 * frame) && !obj.missing);
+        const auto cutoff = static_cast<F32>(PEOPLE - 2 * frame);
+        for (auto& obj : crowd) assert(obj.loaded == static_cast<int>(obj.urgency > cutoff) && !obj.missing);
         assert((int)worker.mStream.size() == (PEOPLE - 2 * frame) * PIECES);
     }
     assert(worker.mHeldUnavailable.empty() && repo.mLoadingMeshes[3].empty());
@@ -407,13 +409,26 @@ static void intake()
 
     worker.mFailedAskQ.push_back({1, false, 1.});
     worker.mFailedAskQ.push_back({1, true, 1.});
-    repo.mLoadingDecompositions.insert(1);
-    repo.mLoadingPhysicsShapes.insert(1);
+    repo.mLoadingDecompositions.emplace(1, LLMeshRepository::PhysicsAsk::Pending);
+    repo.mLoadingPhysicsShapes.emplace(1, LLMeshRepository::PhysicsAsk::Pending);
     worker.notifyLoadedMeshes();
     assert(repo.mLoadingDecompositions.size() == 1 && repo.mLoadingPhysicsShapes.size() == 1);
     LLTimer::now = 2.;
     worker.notifyLoadedMeshes();
     assert(repo.mLoadingDecompositions.empty() && repo.mLoadingPhysicsShapes.empty() && worker.mFailedAskQ.empty());
+
+    const auto pending = LLMeshRepository::PhysicsAsk::Pending;
+    const auto terminal = LLMeshRepository::PhysicsAsk::Terminal;
+    repo.mLoadingDecompositions.emplace(2, pending);
+    repo.mLoadingPhysicsShapes.emplace(2, pending);
+    worker.mFailedAskQ.push_back({2, false, 100., true});
+    worker.notifyLoadedMeshes();
+    assert(repo.mLoadingDecompositions.at(2) == terminal);
+    assert(repo.mLoadingPhysicsShapes.at(2) == pending);
+    assert(!repo.mLoadingDecompositions.try_emplace(2, pending).second);
+    worker.mFailedAskQ.push_back({2, false, 0.}); // a late retry notification cannot re-enable a terminal ask
+    worker.notifyLoadedMeshes();
+    assert(repo.mLoadingDecompositions.at(2) == terminal);
 }
 
 // An object that is told of its mesh may ask at once: for others, and for the same one.
@@ -433,7 +448,7 @@ static void askAgain()
     for (auto& obj : crowd)
     {
         obj.volume = &mesh;
-        obj.changed = [&repo, &askers, &next, &obj]()
+        obj.changed = [&askers, &next, &obj]()
         {
             for (int i = 0; i < 100; ++i) assert(repo.add(askers[next++])); // the lists grow and move
             repo.add(obj);
@@ -658,9 +673,9 @@ static void dispatch()
     std::vector<LLVOVolume> crowd(10000);
     for (unsigned i = 0; i < crowd.size(); ++i)
     {
-        meshes[i].params.id = 100000 + i;
+        meshes[i].params.id = 100000 + static_cast<int>(i);
         crowd[i].volume = &meshes[i];
-        crowd[i].urgency = i % 100;
+        crowd[i].urgency = static_cast<F32>(i % 100);
         assert(repo.add(crowd[i]));
     }
     crowd[9999].urgency = 1000;

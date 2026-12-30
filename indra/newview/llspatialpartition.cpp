@@ -2228,7 +2228,7 @@ S32 get_physics_detail(const LLVolumeParams& volume_params, const LLVector3& sca
 void renderMeshBaseHullWithOutline(LLVOVolume* volume, U32 data_mask, LLColor4& color, LLColor4& line_color)
 {
     LLUUID mesh_id = volume->getVolume()->getParams().getSculptID();
-    LLModel::Decomposition* decomp = gMeshRepo.getDecomposition(mesh_id);
+    auto decomp = gMeshRepo.getDecomposition(mesh_id);
 
     const LLVector3 center(0,0,0);
     const LLVector3 size(0.25f,0.25f,0.25f);
@@ -2264,7 +2264,7 @@ void renderMeshBaseHullWithOutline(LLVOVolume* volume, U32 data_mask, LLColor4& 
 void renderMeshBaseHull(LLVOVolume* volume, U32 data_mask, LLColor4& color)
 {
     LLUUID mesh_id = volume->getVolume()->getParams().getSculptID();
-    LLModel::Decomposition* decomp = gMeshRepo.getDecomposition(mesh_id);
+    auto decomp = gMeshRepo.getDecomposition(mesh_id);
 
     const LLVector3 center(0,0,0);
     const LLVector3 size(0.25f,0.25f,0.25f);
@@ -2358,7 +2358,7 @@ void renderPhysicsShape(LLDrawable* drawable, LLVOVolume* volume, bool wireframe
     //<FS:Beq> FIRE-23053 Physics shape display fixes
     //  LLPhysicsShapeBuilderUtil::determinePhysicsShape(physics_params, volume->getScale(), physics_spec);
     LLUUID mesh_id;
-    LLModel::Decomposition* decomp = nullptr;
+    LLMeshRepository::DecompositionPtr decomp;
     bool hasConvexDecomp = false;
 
     // If we are a mesh and the mesh has a hul decomp (is analysed) then set hasDecomp to true
@@ -2383,7 +2383,7 @@ void renderPhysicsShape(LLDrawable* drawable, LLVOVolume* volume, bool wireframe
     {
         //<FS:Beq> FIRE-23053 Physics shape display fixes
         //LLUUID mesh_id = volume->getVolume()->getParams().getSculptID();
-        //LLModel::Decomposition* decomp = gMeshRepo.getDecomposition(mesh_id);
+        //auto decomp = gMeshRepo.getDecomposition(mesh_id);
         //</FS:Beq>
 
         if (decomp)

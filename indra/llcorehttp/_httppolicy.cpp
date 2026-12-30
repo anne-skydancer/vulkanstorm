@@ -368,19 +368,10 @@ bool HttpPolicy::cancel(HttpHandle handle)
     {
         ClassState & state(*mClasses[policy_class]);
 
-        // Scan retry queue
-        HttpRetryQueue::container_type & c1(state.mRetryQueue.get_container());
-        for (HttpRetryQueue::container_type::iterator iter(c1.begin()); c1.end() != iter;)
+        if (auto op = state.mRetryQueue.remove(handle))
         {
-            HttpRetryQueue::container_type::iterator cur(iter++);
-
-            if ((*cur)->getHandle() == handle)
-            {
-                HttpOpRequest::ptr_t op(*cur);
-                c1.erase(cur);                                  // All iterators are now invalidated
-                op->cancel();
-                return true;
-            }
+            op->cancel();
+            return true;
         }
 
         // Scan ready queue

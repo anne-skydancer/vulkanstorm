@@ -52,6 +52,7 @@
 #include "mean_collision_data.h"
 
 #include "llagent.h"
+#include "llattachmentdelivery.h"
 #include "llagentbenefits.h"
 #include "llagentcamera.h"
 #include "llcallingcard.h"
@@ -4700,6 +4701,8 @@ void process_kill_object(LLMessageSystem *mesgsys, void **user_data)
         gObjectList.getUUIDFromLocal(id, local_id, ip, port);
         if (id == LLUUID::null)
         {
+            // A cached child can be awaiting recovery before its UUID is known.
+            if (regionp) LLAttachmentDelivery::forgetCachedChild(*regionp, local_id);
             LL_DEBUGS("Messaging") << "Unknown kill for local " << local_id << LL_ENDL;
             continue;
         }
