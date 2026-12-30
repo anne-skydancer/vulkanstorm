@@ -4,7 +4,7 @@
 # The host-leak guard of the Linux build (doc/release_channels.md): fails when the compile or
 # the link read a header or library of the runner (/usr, /lib) instead of the Ubuntu 24.04
 # sysroot, which would break the glibc / libstdc++ floor without a symbol showing it.
-# usage: check_host_leaks.sh <sysroot> <build-directory> <compiler>   (<compiler>: e.g. clang-18)
+# usage: check_host_leaks.sh <sysroot> <build-directory> <compiler>   (<compiler>: path to clang)
 # Looks at (and only at):
 #   1. CMakeCache.txt: library and include variables (names ending _LIBRARY, _LIBRARIES,
 #      _INCLUDE_DIR, _INCLUDE_DIRS, _LIBDIR, _LIBRARY_DIRS, _LIBRARY_RELEASE): never tool paths;
@@ -51,7 +51,7 @@ while IFS= read -r -d '' file; do
 done < <(find "$build" -name '*.d' -not -path '*/CMakeFiles/CMakeScratch/*' -print0 2>/dev/null)
 
 # Link lines: the library directories and the library and start files named. (The compiler's own
-# path, /usr/bin/clang++-18, is a tool and not looked at.)
+# path is a tool and not looked at.)
 while IFS= read -r -d '' file; do
     tr -s ' \n' '\n\n' < "$file" | grep -E '^-[LB]/(usr|lib|lib64)(/|$)|^/(usr|lib|lib64)/.*(\.so[0-9.]*|\.a|\.o)$' |
         sed "s|^|$file: |" >> "$leaks" || true

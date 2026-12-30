@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Check ClangCL's LTO flag follows each target's CMake IPO settings."""
+"""Check ClangCL's ThinLTO flag follows each target's CMake IPO settings."""
 import json
 from pathlib import Path
 import subprocess
@@ -49,7 +49,9 @@ set_property(TARGET config_on PROPERTY INTERPROCEDURAL_OPTIMIZATION_RELEASE ON)
                                     f'-DGLOBAL_IPO={"ON" if global_ipo else "OFF"}',
                                     f'-DHELPER={HELPER}'], check=True, capture_output=True, text=True)
                     commands = json.loads((build / 'compile_commands.json').read_text())
-                    actual = {Path(c['file']).stem: '/clang:-flto=full' in c['command'] for c in commands}
+                    for command in commands:
+                        self.assertNotIn('/clang:-flto=full', command['command'])
+                    actual = {Path(c['file']).stem: '/clang:-flto=thin' in c['command'] for c in commands}
                     self.assertEqual(actual, {'enabled': global_ipo, 'disabled': False,
                                               'config_off': False, 'config_on': True})
 

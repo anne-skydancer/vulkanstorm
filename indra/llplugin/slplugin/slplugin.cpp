@@ -106,21 +106,16 @@ bool checkExceptionHandler()
 
     if (prev_filter != myWin32ExceptionHandler)
     {
-        LL_WARNS("AppInit") << "Our exception handler (" << (void *)myWin32ExceptionHandler << ") replaced with " << prev_filter << "!" << LL_ENDL;
+        LL_WARNS("AppInit") << "Our exception handler (" << reinterpret_cast<const void*>(myWin32ExceptionHandler)
+                            << ") replaced with " << reinterpret_cast<const void*>(prev_filter) << "!" << LL_ENDL;
         ok = false;
     }
 
     if (prev_filter == nullptr)
     {
         ok = false;
-        if (nullptr == myWin32ExceptionHandler)
-        {
-            LL_WARNS("AppInit") << "Exception handler uninitialized." << LL_ENDL;
-        }
-        else
-        {
-            LL_WARNS("AppInit") << "Our exception handler (" << (void *)myWin32ExceptionHandler << ") replaced with NULL!" << LL_ENDL;
-        }
+        LL_WARNS("AppInit") << "Our exception handler (" << reinterpret_cast<const void*>(myWin32ExceptionHandler)
+                            << ") replaced with NULL!" << LL_ENDL;
     }
 
     return ok;

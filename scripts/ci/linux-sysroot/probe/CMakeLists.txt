@@ -5,6 +5,7 @@
 # uses the same source to check the ClangCL toolset. Not part of the viewer.
 cmake_minimum_required(VERSION 3.20)
 project(vkstorm_sysroot_probe C CXX)
+include(${CMAKE_CURRENT_LIST_DIR}/../../../../indra/cmake/ViewerCompiler.cmake)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_INTERPROCEDURAL_OPTIMIZATION ON)
 include(${CMAKE_CURRENT_LIST_DIR}/../../../../indra/cmake/ClangCLLTO.cmake)

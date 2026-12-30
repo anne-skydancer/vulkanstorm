@@ -17,7 +17,7 @@ inputs:
     required: false
     default: ""
   compiler:
-    description: "Compiler from .github/build-platforms.json: clang-<major> on Linux, ClangCL on Windows."
+    description: "Compiler from .github/build-platforms.json: clang on Linux, ClangCL on Windows."
     required: false
     default: ""
   max_glibc:
@@ -86,26 +86,12 @@ runs:
     - uses: actions/setup-python@v7
       with:
         python-version: "3.15"
-    # The Linux build compiles with the runner's own compiler against the Ubuntu 24.04
-    # sysroot (scripts/ci/linux-sysroot/): the host holds the compiler and the build tools,
-    # no -dev package of the viewer's system libraries.
-    - name: Check the Linux compiler
-      if: runner.os == 'Linux'
+    - name: Install and verify the pinned LLVM toolchain
       shell: bash
       env:
+        VKSTORM_PLATFORM: ${{ inputs.platform }}
         VKSTORM_COMPILER: ${{ inputs.compiler }}
-      run: |
-        set -euo pipefail
-        [[ "$VKSTORM_COMPILER" =~ ^clang-[0-9]+$ ]] || { echo "::error::the platform's compiler '$VKSTORM_COMPILER' is not clang-<major>"; exit 1; }
-        major=${VKSTORM_COMPILER#clang-}
-        if ! command -v "clang-$major" >/dev/null || ! command -v "clang++-$major" >/dev/null || ! command -v "ld.lld-$major" >/dev/null || ! command -v "llvm-ar-$major" >/dev/null || ! command -v "llvm-ranlib-$major" >/dev/null; then
-          sudo apt-get -o Acquire::Retries=3 update
-          sudo apt-get -o Acquire::Retries=3 install -y "clang-$major" "lld-$major" "llvm-$major"
-        fi
-        echo "Linux compiler: $("clang++-$major" --version | head -n 1) on $(. /etc/os-release && echo "$PRETTY_NAME"), against the Ubuntu 24.04 sysroot" >> "$GITHUB_STEP_SUMMARY"
-        echo "CC=clang-$major" >> "$GITHUB_ENV"
-        echo "CXX=clang++-$major" >> "$GITHUB_ENV"
-        echo "VKSTORM_LINUX_COMPILER=$VKSTORM_COMPILER" >> "$GITHUB_ENV"
+      run: python .github/actions/viewer-build/install_llvm.py "$VKSTORM_PLATFORM" "$VKSTORM_COMPILER"
 
     # The sysroot is built once per recipe (scripts/ci/linux-sysroot/make-sysroot.sh and
     # packages.txt) and cached; a restored tarball is checked against the hash recorded
@@ -145,7 +131,7 @@ runs:
         # The limits must be what the sysroot itself provides.
         bash scripts/ci/linux-sysroot/check_sysroot_floor.sh "$root" "$MAX_GLIBC" "$MAX_GLIBCXX" "$MAX_CXXABI"
 
-    # Verify ClangCL and real LTO (including an archive) before the viewer build.
+    # Verify ClangCL and ThinLTO (including an archive) before the viewer build.
     - name: Prove the Windows Clang toolchain
       if: runner.os == 'Windows'
       shell: bash
@@ -161,15 +147,7 @@ runs:
         "$probe/Release/probe_cxx.exe"
         "$probe/Release/probe_c.exe"
         "$probe/Release/probe_shadow.exe"
-        python - "$probe" <<'PYCODE'
-        import pathlib, sys
-        objects = list(pathlib.Path(sys.argv[1]).rglob('library.obj'))
-        if len(objects) != 1 or objects[0].read_bytes()[:4] not in (b'BC\xc0\xde', b'\xde\xc0\x17\x0b'):
-            raise SystemExit('Clang probe did not produce an LTO bitcode object')
-        objects = [p for p in pathlib.Path(sys.argv[1]).rglob('main.obj') if 'probe_c.dir' in p.parts]
-        if len(objects) != 1 or objects[0].read_bytes()[:4] not in (b'BC\xc0\xde', b'\xde\xc0\x17\x0b'):
-            raise SystemExit('Clang C probe did not produce an LTO bitcode object')
-        PYCODE
+        python .github/actions/viewer-build/check_thinlto.py probe "$probe"
 
     # A toy built with the toolchain file proves the compile and link against the sysroot (and the
     # guard that it did not read the runner's /usr) before the viewer's long build starts.
@@ -190,6 +168,7 @@ runs:
         cmake --build "$probe"
         "$probe/probe_cxx"
         "$probe/probe_c"
+        python .github/actions/viewer-build/check_thinlto.py probe "$probe"
         bash scripts/ci_report_glibc.sh "$probe"
         bash scripts/ci/linux-sysroot/check_host_leaks.sh "$VKSTORM_SYSROOT" "$probe" "$CC"
         # The guard must also fail when it should, in each of its three sections: exit code 1 and
@@ -197,7 +176,7 @@ runs:
         bad="$probe/contaminated"
         mkdir -p "$bad/CMakeFiles/x.dir"
         printf 'x.o: /usr/include/stdio.h \\\n /usr/include/c++/14/string\n' > "$bad/CMakeFiles/x.dir/x.o.d"
-        printf '%s\n' '/usr/bin/clang++-18 -L/usr/lib/x86_64-linux-gnu x.o -o x /usr/lib/x86_64-linux-gnu/libc.so' > "$bad/CMakeFiles/x.dir/link.txt"
+        printf '%s\n' "$CXX -L/usr/lib/x86_64-linux-gnu x.o -o x /usr/lib/x86_64-linux-gnu/libc.so" > "$bad/CMakeFiles/x.dir/link.txt"
         printf '%s\n' 'FOO_LIBRARY:FILEPATH=/usr/lib/x86_64-linux-gnu/libfoo.so' > "$bad/CMakeCache.txt"
         status=0
         out=$(bash scripts/ci/linux-sysroot/check_host_leaks.sh "$VKSTORM_SYSROOT" "$bad" "$CC" 2>&1) || status=$?
@@ -277,7 +256,7 @@ runs:
           options+=(-G 'Visual Studio 18 2026' -A x64 -T "$VKSTORM_COMPILER" -DUSE_MESAZINK:BOOL=OFF -DUSE_INNOSETUP:BOOL=ON)
         else
           # Ubuntu 24.04's headers and libraries, through the toolchain file (VKSTORM_SYSROOT and
-          # VKSTORM_LINUX_COMPILER are in the environment); -ffp-contract=off and the other compile
+          # VKSTORM_LLVM_ROOT are in the environment); -ffp-contract=off and the other compile
           # flags are the viewer's own (indra/cmake/00-Common.cmake).
           options+=(-DCMAKE_TOOLCHAIN_FILE:FILEPATH="$GITHUB_WORKSPACE/scripts/ci/linux-sysroot/toolchain.cmake")
           options+=(-DUSE_MESAZINK:BOOL=OFF -DUSE_INNOSETUP:BOOL=OFF)
@@ -361,20 +340,11 @@ runs:
       shell: bash
       run: cmake --build ${{ inputs.directory }} --config ${{ env.VIEWER_BUILD_TYPE }} --parallel 3
 
-    - name: Verify Windows viewer LTO
-      if: runner.os == 'Windows'
+    - name: Verify viewer ThinLTO
       shell: bash
       env:
         BUILD_DIRECTORY: ${{ inputs.directory }}
-      run: |
-        python - <<'PYCODE'
-        import os, pathlib
-        build = pathlib.Path(os.environ['BUILD_DIRECTORY']) / 'newview'
-        objects = [p for p in build.rglob('llappviewer.obj') if 'vulkanstorm-bin.dir' in p.parts]
-        if len(objects) != 1 or objects[0].read_bytes()[:4] not in (b'BC\xc0\xde', b'\xde\xc0\x17\x0b'):
-            raise SystemExit(f'Viewer compilation did not produce an LTO bitcode object: {objects}')
-        print(f'Viewer LTO bitcode verified: {objects[0]}')
-        PYCODE
+      run: python .github/actions/viewer-build/check_thinlto.py viewer "$BUILD_DIRECTORY"
 
     # The exe's entry point (llcpucheck_win.cpp) must run on any x86-64 processor.
     - name: Check the CPU-check object holds no AVX2 code
@@ -500,6 +470,17 @@ runs:
       run: |
         set -euo pipefail
         cmake -S indra -B "${{ inputs.directory }}" -DLL_TESTS:BOOL=ON
+        if [[ "$RUNNER_OS" == Linux ]]; then
+          # llmodel_decomposition links GLU. Expose only its graphics runtimes
+          # to this step, never the sysroot's libc or loader to the host tools.
+          test_libs=$(mktemp -d "$RUNNER_TEMP/test-gl.XXXXXX")
+          for soname in libGLU.so.1 libOpenGL.so.0 libGLdispatch.so.0; do
+            library="$VKSTORM_SYSROOT/usr/lib/x86_64-linux-gnu/$soname"
+            test -f "$library" || { echo "::error::Missing test runtime $library"; exit 1; }
+            ln -s "$library" "$test_libs/$soname"
+          done
+          export LD_LIBRARY_PATH="$test_libs${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+        fi
         cmake --build "${{ inputs.directory }}" --config "$VIEWER_BUILD_TYPE" --parallel 3 \
           --target INTEGRATION_TEST_lltrace INTEGRATION_TEST_llinventory_runtime INTEGRATION_TEST_jsonrpcws INTEGRATION_TEST_wsserver \
           llprimitive_tests INTEGRATION_TEST_llnightsky INTEGRATION_TEST_llmodel_decomposition \
@@ -522,8 +503,8 @@ runs:
             "$exe"
           done
         fi
-        # The credential-store tests stub LLControlGroup and link llui,
-        # which only MSVC's linker resolves; they have never linked on Linux.
+        # The credential-store tests stub LLControlGroup and link llui.
+        # They have never linked on Linux.
         if [ "$RUNNER_OS" = Windows ]; then
           cmake --build "${{ inputs.directory }}" --config "$VIEWER_BUILD_TYPE" --parallel 3 \
             --target INTEGRATION_TEST_llsechandler_basic INTEGRATION_TEST_llsecapi

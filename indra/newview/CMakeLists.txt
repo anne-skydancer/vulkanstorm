@@ -2084,6 +2084,9 @@ if (WINDOWS)
       llappviewerwin32.cpp
       llvelopack.cpp
       PROPERTIES
+      # These version macros differ from the shared viewer PCH. ClangCL
+      # requires matching definitions when it loads a precompiled header.
+      SKIP_PRECOMPILE_HEADERS TRUE
       COMPILE_DEFINITIONS "${VIEWER_CHANNEL_VERSION_DEFINES}"
       )
 

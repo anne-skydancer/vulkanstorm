@@ -151,9 +151,16 @@
 #if LL_LINUX && !defined(__clang__)
 #pragma GCC diagnostic ignored "-Wrestrict"
 #endif
+#elif defined(__clang__)
+// ClangCL sees all the CPU helpers, even though we only use a subset.
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wunused-function"
 #endif
 #define A_CPU 1
 #include "app_settings/shaders/class1/deferred/CASF.glsl" // This is also C++
+#if defined(LL_WINDOWS) && defined(__clang__)
+#pragma clang diagnostic pop
+#endif
 
 extern bool gSnapshot;
 bool gShiftFrame = false;

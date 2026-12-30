@@ -18,6 +18,7 @@
 
 #include "../llexperiencecache.h"
 #include "../llcoproceduremanager.h"
+#include "../llproxy.h"
 
 #include "llcoros.h"
 #include "workqueue.h"
@@ -77,11 +78,14 @@ LLCore::HttpStatus LLCoreHttpUtil::HttpCoroutineAdapter::getStatusFromLLSD(const
     return LLCore::HttpStatus();
 }
 
-LLCore::HttpRequest::HttpRequest()
+// llcorehttp supplies HttpRequest and calls back into llmessage for proxy settings.
+// The stubbed pool never dispatches a request.
+std::string LLProxy::getHTTPProxyForCurl()
 {
+    return {};
 }
 
-LLCore::HttpRequest::~HttpRequest()
+void LLProxy::applyProxySettings(CURL*)
 {
 }
 

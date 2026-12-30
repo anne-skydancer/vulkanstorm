@@ -57,11 +57,14 @@ if(NON_RELEASE_CRASH_REPORTING)
   add_compile_definitions( LL_SEND_CRASH_REPORTS=1)
 endif()
 
-# <Vulkanstorm> LTO is on by default for every build type (Release and
-# RelWithDebInfo), as in CI; -DUSE_LTO:BOOL=OFF disables it.
+# <Vulkanstorm> Windows and Linux use ThinLTO in Release and RelWithDebInfo.
 set(USE_LTO ON CACHE BOOL "Enable Link Time Optimization")
 if(USE_LTO)
-  if(NOT MSVC)
+  if(LINUX)
+    # Apply the same mode to C and C++. LLD reads the summary in each object.
+    set(CMAKE_C_COMPILE_OPTIONS_IPO "-flto=thin")
+    set(CMAKE_CXX_COMPILE_OPTIONS_IPO "-flto=thin")
+  elseif(NOT MSVC)
     set(CMAKE_C_COMPILE_OPTIONS_IPO "-flto")
     set(CMAKE_C_LINK_OPTIONS_IPO "-flto")
     set(CMAKE_XCODE_ATTRIBUTE_LLVM_LTO "YES")
@@ -135,7 +138,7 @@ if (WINDOWS)
   foreach(_warning IN LISTS _ll_warnings)
     add_compile_options("/clang:${_warning}")
   endforeach()
-  # Keep multiply and add separately rounded, even when AVX2 enables FMA.
+  # Keep multiply and add separately rounded under AVX2 and ThinLTO.
   add_compile_options(/clang:-ffp-contract=off)
 
   # <FS:Ansariel> AVX/AVX2 support

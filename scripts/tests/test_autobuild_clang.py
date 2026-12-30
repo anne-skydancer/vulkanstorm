@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Exercise Autobuild's compiler selection without running a viewer build."""
+import json
 import os
 from pathlib import Path
 import subprocess
@@ -18,6 +19,36 @@ def get_map(node, key):
 
 
 class CompilerSelection(unittest.TestCase):
+    def test_pinned_ci_toolchain(self):
+        config = json.loads((ROOT / '.github/build-platforms.json').read_text(encoding='utf-8'))
+        version = config['_llvm']['version']
+        self.assertRegex(version, r'^\d+\.\d+\.\d+$')
+        for platform in ('linux', 'windows'):
+            self.assertRegex(config['_llvm'][platform + '_sha256'], r'^[0-9a-f]{64}$')
+        policy = ROOT / 'indra/cmake/ViewerCompiler.cmake'
+        root = ROOT.as_posix()
+        env = dict(os.environ, VKSTORM_LLVM_ROOT=root, VKSTORM_LLVM_VERSION=version)
+        definitions = {'CMAKE_SYSTEM_NAME': 'Linux', 'CMAKE_LINKER': f'{root}/bin/ld.lld',
+                       'CMAKE_AR': f'{root}/bin/llvm-ar'}
+        for lang, driver in (('C', 'clang'), ('CXX', 'clang++')):
+            key = f'CMAKE_{lang}_COMPILER'
+            definitions.update({key: f'{root}/bin/{driver}', key + '_ID': 'Clang',
+                                key + '_FRONTEND_VARIANT': 'GNU', key + '_VERSION': version})
+        for key in (None, 'CMAKE_C_COMPILER_VERSION', 'CMAKE_CXX_COMPILER_VERSION',
+                    'CMAKE_LINKER', 'CMAKE_AR', 'CMAKE_C_COMPILER', 'CMAKE_CXX_COMPILER'):
+            with self.subTest(key=key):
+                settings = definitions.copy()
+                if key:
+                    settings[key] = '0.0.0' if key.endswith('_VERSION') else '/usr/bin/other'
+                args = [f'-D{k}={v}' for k, v in settings.items()]
+                run = subprocess.run(['cmake', *args, '-P', str(policy)], env=env,
+                                     capture_output=True, text=True)
+                if key:
+                    self.assertNotEqual(run.returncode, 0)
+                    self.assertIn('Expected Clang' if key.endswith('_VERSION') else key, run.stderr)
+                else:
+                    self.assertEqual(run.returncode, 0, run.stderr)
+
     def test_viewer_compiler_policy(self):
         policy = ROOT / 'indra/cmake/ViewerCompiler.cmake'
         for system, frontend, retired in (('Windows', 'MSVC', 'MSVC'),

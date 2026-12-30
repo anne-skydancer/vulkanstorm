@@ -9,7 +9,9 @@ This page describes all necessary steps to build the Firestorm viewer for Window
 > With the [merge of Linden Lab release 6.6.16](https://github.com/FirestormViewer/phoenix-firestorm/commit/b64793e2b0d14e44274335c874660af9f679f7f8) it is **NOT** possible to create 32bit builds anymore! Only 64bit builds are possible going forward!
 
 > [!NOTE]
-> Windows CI uses the Visual Studio 2026 ClangCL toolset and the Microsoft runtime and SDK.
+> Windows CI uses Visual Studio 2026 with ClangCL, lld-link and llvm-lib from LLVM 23.1.7, plus the Microsoft runtime and SDK. Both platforms share the version pin in `.github/build-platforms.json`. CI sets `LLVMInstallDir` and `LLVMToolsVersion` for MSBuild. Local builds use Visual Studio's bundled LLVM unless you set those variables.
+>
+> Both local and CI builds default to ThinLTO in Release and RelWithDebInfo. ClangCL receives `/clang:-ffp-contract=off` to preserve separate multiply and add rounding. The CPU compatibility check stays outside AVX and ThinLTO.
 
 > [!NOTE]
 > When switching an existing build to Clang, clean its build directory and configure it again before building.

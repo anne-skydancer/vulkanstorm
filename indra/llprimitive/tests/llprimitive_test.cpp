@@ -268,5 +268,3 @@ namespace tut
         ensure(new_volume != primitive.getVolume());
     }
 }
-
-#include "llmessagesystem_stub.cpp"

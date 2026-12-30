@@ -19,7 +19,9 @@ This procedure may or may not work on other Linux distributions (or you might ne
 > Building on a system with a glibc version older than 2.34 will likely result in linker errors.
 
 > [!NOTE]
-> Vulkanstorm's CI has one workflow per platform (doc/release_channels.md). Build Linux, `linux-latest` (`*-linux.tar.xz`), runs on GitHub's `ubuntu-latest` runner with Clang 18 and the sysroot's GCC 14 C++ runtime, and compiles and links against an Ubuntu 24.04 sysroot: the headers and libraries of 24.04, in `scripts/ci/linux-sysroot/`. CI fails it if anything needs more than glibc 2.39, GLIBCXX_3.4.33 or CXXABI_1.3.15, or was read from the runner instead of the sysroot, so the package runs on Ubuntu 24.04 and newer.
+> CI uses Clang, LLD, llvm-ar and llvm-ranlib from LLVM 23.1.7. Both platforms share the version pin in `.github/build-platforms.json`. The Linux build uses the Ubuntu 24.04 sysroot in `scripts/ci/linux-sysroot/`, including GCC 14's libstdc++ and libgcc for compatibility with the prebuilt C++ libraries. CI checks for host headers and libraries and enforces the glibc 2.39, GLIBCXX_3.4.33 and CXXABI_1.3.15 limits. The local build commands below still use the distribution's versioned Clang 18 tools.
+>
+> Both local and CI builds default to ThinLTO for C and C++ in Release and RelWithDebInfo.
 
 > [!NOTE]
 > When switching an existing build to Clang, clean its build directory and configure it again before building.
