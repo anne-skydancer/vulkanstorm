@@ -7,6 +7,7 @@
 #include "llviewerjointattachment.h"
 #include "llviewerobjectlist.h"
 #include "llviewerregion.h"
+#include "llvocache.h"
 #include "llvoavatar.h"
 #include "llvoavatarself.h"
 
@@ -31,9 +32,10 @@ struct Wearer
 
 const LLViewerObject* attachmentWearer(const LLViewerObject& root)
 {
-    if (root.isDead() || !root.isAttachment()) return nullptr;
+    if (root.isDead() || !root.isAttachment() || root.isHUDAttachment()) return nullptr;
     const auto* parent = static_cast<const LLViewerObject*>(root.getParent());
-    return parent && parent->isAvatar() ? parent : nullptr;
+    return parent && parent->isAvatar() && !parent->isDead() && parent->getRegion() == root.getRegion()
+        ? parent : nullptr;
 }
 
 struct Session
@@ -48,6 +50,8 @@ struct Session
     struct ChildMiss
     {
         LLUUID root;
+        LLUUID wearer;
+        U32 rootLocalID;
         Clock::time_point expires;
         bool sent = false;
     };
@@ -62,14 +66,14 @@ struct Session
         nextChildBatch = {};
     }
 
-    void checkChildren(Clock::time_point now)
+    void checkChildren(LLViewerRegion& region, Clock::time_point now)
     {
         if (childRegion != gAgent.getRegion())
         {
             clearChildRequests();
             return;
         }
-        if (childMisses.empty() || now < nextChildBatch || !childRegion || !childRegion->isAlive()) return;
+        if (childRegion != &region || childMisses.empty() || now < nextChildBatch || !region.isAlive()) return;
         nextChildBatch = now + std::chrono::seconds(1);
         std::erase_if(childMisses, [&](const auto& entry) { return entry.second.expires <= now; });
         unsigned remaining = 4;
@@ -78,10 +82,15 @@ struct Session
             if (miss.sent) continue;
             miss.sent = true;
             const auto* root = gObjectList.findObject(miss.root);
-            if (!root || root->getRegion() != childRegion) continue;
+            if (!root || root->getRegion() != childRegion || root->getLocalID() != miss.rootLocalID) continue;
             const auto* wearer = attachmentWearer(*root);
-            if (!wearer || wearer->isDead() || gObjectList.isAttachmentBlocked(wearer->getID(), true) ||
+            if (!wearer || wearer->getID() != miss.wearer || gObjectList.isAttachmentBlocked(miss.wearer, true) ||
                 gObjectList.isAttachmentBlocked(root->getID(), false)) continue;
+
+            // Reject invalidated, reparented or since restored cache entries.
+            auto* entry = region.getCacheEntry(id, false);
+            if (entry && (!entry->isValid() || entry->getParentID() != miss.rootLocalID || entry->getEntry()))
+                continue;
 
             const auto& host = childRegion->getHost();
             LLUUID child;
@@ -256,8 +265,9 @@ void crossing(LLVOAvatar& avatar)
 void recoverCachedChild(const LLViewerObject& root, U32 child_id)
 {
     auto* region = root.getRegion();
-    if (!session || !region || region != gAgent.getRegion() || !child_id || child_id == root.getLocalID() ||
-        !attachmentWearer(root)) return;
+    if (!session || !region || region != gAgent.getRegion() || !child_id || child_id == root.getLocalID()) return;
+    const auto* wearer = attachmentWearer(root);
+    if (!wearer) return;
     if (session->childRegion != region)
     {
         session->clearChildRequests();
@@ -266,7 +276,20 @@ void recoverCachedChild(const LLViewerObject& root, U32 child_id)
     constexpr size_t max_pending = 64;
     if (session->childMisses.size() >= max_pending) return;
     session->childMisses.try_emplace(child_id,
-        Session::ChildMiss{ root.getID(), Session::Clock::now() + std::chrono::seconds(30) });
+        Session::ChildMiss{ root.getID(), wearer->getID(), root.getLocalID(),
+                            Session::Clock::now() + std::chrono::seconds(30) });
+}
+
+void forgetCachedChild(const LLViewerRegion& region, U32 child_id)
+{
+    if (!session || session->childRegion != &region) return;
+    const auto it = session->childMisses.find(child_id);
+    if (it != session->childMisses.end()) it->second.sent = true;
+}
+
+void flushCachedChildren(LLViewerRegion& region)
+{
+    if (session) session->checkChildren(region, Session::Clock::now());
 }
 
 void leaveRegion(LLViewerRegion* region)
@@ -297,11 +320,7 @@ void tick(bool in_world)
 {
     if (!session) return;
     const auto at = Session::Clock::now();
-    if (in_world)
-    {
-        session->checkInterest(at);
-        session->checkChildren(at);
-    }
+    if (in_world) session->checkInterest(at);
 }
 
 void finish()

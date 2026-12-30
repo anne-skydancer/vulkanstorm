@@ -309,6 +309,14 @@ void LLViewerThrottle::resetDynamicThrottle()
     mCurrent = getThrottleGroup(mCurrentBandwidth / 1024.0f);
 }
 
+void LLViewerThrottle::setBufferLoadRate(F32 rate, bool socket_backlogged)
+{
+    // Retain the peak pressure until the next throttle update, including a
+    // socket left readable after the frame used its receive budget.
+    if (socket_backlogged) rate = llmax(rate, HIGH_BUFFER_LOAD_TRESHOLD);
+    mBufferLoadRate = llmax(mBufferLoadRate, rate);
+}
+
 void LLViewerThrottle::updateDynamicThrottle()
 {
     // User configurable bandwidth settings are merely vague aspirations.  Translating those

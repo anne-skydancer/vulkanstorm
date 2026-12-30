@@ -34,4 +34,6 @@ void crossing(LLVOAvatar& avatar);
 void leaveRegion(LLViewerRegion* region);
 // This local ID came from the occupied region's cache for this parent.
 void recoverCachedChild(const LLViewerObject& root, U32 child_id);
+void forgetCachedChild(const LLViewerRegion& region, U32 child_id);
+void flushCachedChildren(LLViewerRegion& region);
 }

@@ -610,14 +610,14 @@ public:
     // its way (no LOD wish is attached to it).  Guarded by mPendingMutex.
     std::unordered_set<LLUUID> mPhysicsHeaderWait;
 
-    // Physics shape and decomposition requests that ended without their data and may be asked again, with the time
-    // (LLTimer::getTotalSeconds) from which the main thread forgets the loading mark.  Not in time order (the
-    // wait has jitter).  Guarded by mLoadedMutex.
+    // Failed physics asks. Retriable failures reach the main thread after backoff;
+    // terminal failures reach it immediately to release the header pin. Guarded by mLoadedMutex.
     struct FailedAsk
     {
         LLUUID mId;
         bool mPhysics;
         F64 mAskAgainAt;
+        bool mTerminal = false;
     };
     std::deque<FailedAsk> mFailedAskQ;
 
@@ -1090,14 +1090,15 @@ public:
     typedef std::unordered_map<LLUUID, MeshLoadData > skin_load_map;
     skin_load_map mLoadingSkins;
 
-    //list of mesh ids awaiting decompositions
-    std::unordered_set<LLUUID> mLoadingDecompositions;
+    enum class PhysicsAsk { Pending, Terminal };
+    using physics_asks_t = std::unordered_map<LLUUID, PhysicsAsk>;
+    // A terminal ask suppresses further requests this session but no longer pins a header.
+    physics_asks_t mLoadingDecompositions;
 
     //list of mesh ids that need to send decomposition fetch requests
     std::queue<LLUUID> mPendingDecompositionRequests;
 
-    //list of mesh ids awaiting physics shapes
-    std::unordered_set<LLUUID> mLoadingPhysicsShapes;
+    physics_asks_t mLoadingPhysicsShapes;
 
     //list of mesh ids that need to send physics shape fetch requests
     std::queue<LLUUID> mPendingPhysicsShapeRequests;

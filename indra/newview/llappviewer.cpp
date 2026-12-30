@@ -6789,6 +6789,7 @@ void LLAppViewer::idleNetwork()
     gObjectList.mNumNewObjects = 0;
 
     static LLCachedControl<bool> speed_test(gSavedSettings, "SpeedTest", false);
+    bool socket_backlogged = false;
     if (!speed_test())
     {
         LL_PROFILE_ZONE_NAMED_CATEGORY_NETWORK("idle network"); //LL_RECORD_BLOCK_TIME(FTM_IDLE_NETWORK); // decode
@@ -6812,6 +6813,9 @@ void LLAppViewer::idleNetwork()
             ++decoded;
         }
         buffer_next_frame = decoded == MESSAGE_MAX_PER_FRAME || Clock::now() >= deadline;
+        // A bounded drain can leave the application queues empty while the
+        // kernel still has packets. Sample readiness without reading or waiting.
+        socket_backlogged = buffer_next_frame && !gDoDisconnect && gMessageSystem->poll(0.f);
 
         // Handle per-frame message system processing.
 
@@ -6826,7 +6830,7 @@ void LLAppViewer::idleNetwork()
         gXferManager->retransmitUnackedPackets();
     }
     gAssetStorage->checkForTimeouts();
-    gViewerThrottle.setBufferLoadRate(gMessageSystem->getBufferLoadRate());
+    gViewerThrottle.setBufferLoadRate(gMessageSystem->getBufferLoadRate(), socket_backlogged);
     gViewerThrottle.updateDynamicThrottle();
 
     // Check that the circuit between the viewer and the agent's current

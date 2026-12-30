@@ -1266,6 +1266,7 @@ void LLViewerRegion::killCacheEntry(LLVOCacheEntry* entry, bool for_rendering)
 //physically delete the cache entry
 void LLViewerRegion::killCacheEntry(U32 local_id)
 {
+    LLAttachmentDelivery::forgetCachedChild(*this, local_id);
     killCacheEntry(getCacheEntry(local_id));
 }
 
@@ -2776,7 +2777,9 @@ void LLViewerRegion::findOrphans(const LLViewerObject& parent)
     if (it == mOrphanMap.end()) return;
     for (U32 child_id : it->second)
     {
-        if (auto* child = getCacheEntry(child_id); child && child->getEntry())
+        auto* child = getCacheEntry(child_id, false);
+        if (child && (!child->isValid() || child->getParentID() != parent.getLocalID())) continue;
+        if (child && child->getEntry())
         {
             // The parent is visible, so its cached child is visible too.
             addVisibleChildCacheEntry(nullptr, child);
@@ -3176,6 +3179,13 @@ void LLViewerRegion::addCacheMissFull(const U32 local_id)
 
 void LLViewerRegion::requestCacheMisses()
 {
+    // Resolve recovery candidates immediately before the existing request batch
+    // is sent. An intervening kill or relink must not be turned into a request.
+    if (this == gAgent.getRegion() && LLStartUp::getStartupState() == STATE_STARTED &&
+        gAgent.getTeleportState() == LLAgent::TELEPORT_NONE)
+    {
+        LLAttachmentDelivery::flushCachedChildren(*this);
+    }
     if (!mCacheMissList.size())
     {
         return;

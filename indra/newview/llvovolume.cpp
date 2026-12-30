@@ -1351,14 +1351,20 @@ bool LLVOVolume::setVolume(const LLVolumeParams &params_in, const S32 detail, bo
         unregisterOldMeshAndSkin();
     }
 
-    if ((LLPrimitive::setVolume(volume_params, lod, (mVolumeImpl && mVolumeImpl->isVolumeUnique()))) || mSculptChanged)
+    const bool volume_changed = LLPrimitive::setVolume(volume_params, lod, mVolumeImpl && mVolumeImpl->isVolumeUnique());
+    // NO_LOD installs a volume but returns false. Track the installed mesh
+    // independently of whether its drawable needs to be rebuilt.
+    auto* installed_volume = getVolume();
+    const LLUUID& used_header = installed_volume && installed_volume->getParams().isMeshSculpt()
+        ? installed_volume->getParams().getSculptID() : LLUUID::null;
+    if (mMeshHeaderInUse != used_header)
     {
-        const LLUUID& used_header = volume_params.isMeshSculpt() ? volume_params.getSculptID() : LLUUID::null;
-        if (mMeshHeaderInUse != used_header)
-        {
-            gMeshRepo.updateHeaderUse(mMeshHeaderInUse, used_header, getVolume()->isMeshAssetLoaded());
-            mMeshHeaderInUse = used_header;
-        }
+        gMeshRepo.updateHeaderUse(mMeshHeaderInUse, used_header, installed_volume && installed_volume->isMeshAssetLoaded());
+        mMeshHeaderInUse = used_header;
+    }
+
+    if (volume_changed || mSculptChanged)
+    {
         mFaceMappingChanged = true;
 
         if (mVolumeImpl)

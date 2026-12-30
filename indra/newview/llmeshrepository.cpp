@@ -3689,7 +3689,7 @@ void LLMeshRepoThread::notifyLoadedMeshes()
         const F64 now = LLTimer::getTotalSeconds();
         for (auto it = mFailedAskQ.begin(); it != mFailedAskQ.end();)
         {
-            if (it->mAskAgainAt <= now)
+            if (it->mTerminal || it->mAskAgainAt <= now)
             {
                 due.push_back(*it);
                 it = mFailedAskQ.erase(it);
@@ -3782,13 +3782,16 @@ void LLMeshRepoThread::notifyLoadedMeshes()
     }
     for (const FailedAsk& ask : due)
     {
-        if (ask.mPhysics)
+        auto& asks = ask.mPhysics ? gMeshRepo.mLoadingPhysicsShapes : gMeshRepo.mLoadingDecompositions;
+        const auto it = asks.find(ask.mId);
+        if (it == asks.end()) continue; // a successful result already cleared the ask
+        if (ask.mTerminal)
         {
-            gMeshRepo.mLoadingPhysicsShapes.erase(ask.mId);
+            it->second = LLMeshRepository::PhysicsAsk::Terminal;
         }
-        else
+        else if (it->second == LLMeshRepository::PhysicsAsk::Pending)
         {
-            gMeshRepo.mLoadingDecompositions.erase(ask.mId);
+            asks.erase(it);
         }
     }
 
@@ -5066,12 +5069,17 @@ void LLMeshRepository::notifyLoadedMeshes()
             LLMutexTrylock header_lock(mThread->mHeaderMutex);
             if (mesh_lock.isLocked() && header_lock.isLocked())
             {
+                const auto pending = [](const physics_asks_t& asks, const LLUUID& id)
+                {
+                    const auto it = asks.find(id);
+                    return it != asks.end() && it->second == PhysicsAsk::Pending;
+                };
                 auto& headers = mThread->mMeshHeader;
                 headers.trim(64, [&] { return headers.size() > HEADER_BUDGET / sizeof(LLMeshHeader); },
                     [&](const LLUUID& id, const LLMeshHeader&)
                     {
                         return mHeaderUsers.contains(id) || mLoadingSkins.contains(id) ||
-                               mLoadingDecompositions.contains(id) || mLoadingPhysicsShapes.contains(id) ||
+                               pending(mLoadingDecompositions, id) || pending(mLoadingPhysicsShapes, id) ||
                                std::any_of(std::begin(mLoadingMeshes), std::end(mLoadingMeshes),
                                            [&](const auto& loads) { return loads.contains(id); });
                     },
@@ -5518,10 +5526,8 @@ void LLMeshRepository::fetchPhysicsShape(const LLUUID& mesh_id)
         {
             LLMutexLock lock(mMeshMutex);
             //add volume to list of loading meshes
-            std::unordered_set<LLUUID>::iterator iter = mLoadingPhysicsShapes.find(mesh_id);
-            if (iter == mLoadingPhysicsShapes.end())
+            if (mLoadingPhysicsShapes.try_emplace(mesh_id, PhysicsAsk::Pending).second)
             { //no request pending for this skin info
-                mLoadingPhysicsShapes.insert(mesh_id);
                 mPendingPhysicsShapeRequests.push(mesh_id);
             }
         }
@@ -5547,10 +5553,8 @@ LLMeshRepository::DecompositionPtr LLMeshRepository::getDecomposition(const LLUU
         {
             LLMutexLock lock(mMeshMutex);
             //add volume to list of loading meshes
-            std::unordered_set<LLUUID>::iterator iter = mLoadingDecompositions.find(mesh_id);
-            if (iter == mLoadingDecompositions.end())
+            if (mLoadingDecompositions.try_emplace(mesh_id, PhysicsAsk::Pending).second)
             { //no request pending for this skin info
-                mLoadingDecompositions.insert(mesh_id);
                 mPendingDecompositionRequests.push(mesh_id);
             }
         }
@@ -5898,7 +5902,10 @@ void LLMeshRepoThread::askFailed(const LLUUID& mesh_id, bool physics, bool final
     }
     else
     {
-        // the loading mark stays: nothing asks again for this mesh in this session
+        // Keep retry suppression, not the header pin. Apply the state change
+        // through the existing main-thread completion queue.
+        mFailedAskQ.push_back({ mesh_id, physics, now, true });
+        mAskFailures[physics ? 1 : 0].erase(mesh_id);
         LL_WARNS(LOG_MESH) << "Giving up on the " << (physics ? "physics shape" : "decomposition") << " of mesh "
                            << mesh_id << (final ? " (the answer is final)" : " after the failed tries") << LL_ENDL;
     }

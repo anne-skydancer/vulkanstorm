@@ -61,7 +61,7 @@ def extract(work):
         volume, 'void LLVOVolume::unregisterOldMeshAndSkin()', '\n}'
     ) + '}\n', encoding='utf-8')
     (work / 'change.inc').write_text(volume[:volume.index('*/') + 2] + '\n' + section(
-        volume, '    // A mesh that cannot be used gets a plain shape', '    if ((LLPrimitive::setVolume(volume_params, lod,'
+        volume, '    // A mesh that cannot be used gets a plain shape', '    const bool volume_changed = LLPrimitive::setVolume('
     ), encoding='utf-8')
     (work / 'skin.inc').write_text(volume[:volume.index('*/') + 2] + '\n' + section(
         volume, '// a given-up skin is asked for once more', '// sculpt replaces generate()'

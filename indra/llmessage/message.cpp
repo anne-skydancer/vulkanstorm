@@ -378,21 +378,14 @@ void LLMessageSystem::clearReceiveState()
 
 bool LLMessageSystem::poll(F32 seconds)
 {
-    S32 num_socks;
-    apr_status_t status;
-    status = apr_poll(&(mPollInfop->mPollFD), 1, &num_socks,(U64)(seconds*1000000.f));
+    S32 num_socks = 0;
+    const apr_status_t status = apr_poll(&mPollInfop->mPollFD, 1, &num_socks,
+                                        (U64)(seconds * 1000000.f));
     if (status != APR_TIMEUP)
     {
         ll_apr_warn_status(status);
     }
-    if (num_socks)
-    {
-        return true;
-    }
-    else
-    {
-        return false;
-    }
+    return status == APR_SUCCESS && num_socks > 0 && (mPollInfop->mPollFD.rtnevents & APR_POLLIN);
 }
 
 bool LLMessageSystem::isTrustedSender(const LLHost& host) const
@@ -849,6 +842,9 @@ void LLMessageSystem::processAcks(LockMessageChecker&, F32 collect_time)
 
 S32 LLMessageSystem::drainUdpSocket(ReceiveDeadline deadline, S32 packet_limit)
 {
+    // Buffered packets are sequenced at socket intake, before checkMessages()
+    // has a chance to refresh the cached message time for this frame.
+    mCurrentMessageTime = totalTime();
     const S32 old_num_buffered_packets = getNumBufferedPackets();
     S32 received = 0;
     while (received < packet_limit && ReceiveClock::now() < deadline)
