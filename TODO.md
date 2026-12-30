@@ -16,8 +16,25 @@ These come before the main path.
 
 ## Main path, in order
 
-- [ ] **OpenGL 4.6 as the minimum, macOS removed.** Delete the paths that let the viewer run below 4.6: the Intel downgrade to 3.3, the GL3 and pre-3.0 feature masks, the version ladder in `llgl.cpp`, the compatibility-context option, the `glVertexAttribPointer` fallback and the GL3 shader retries. Delete the dead terrain code (`renderFull4TU`, `renderFull2TU`) and all macOS code and build branches. The exact deletion list is approved before any code changes.
-- [ ] **Slang only.** Convert the hybrid Slang/GLSL shaders to pure Slang and retire the handwritten GLSL.
+- [ ] **Clean up and rewrite the viewer’s OpenGL code from the ground up for OpenGL 4.6 Core** (owner, 2026-12-30).
+  - Require an OpenGL 4.6 or newer Core Profile context on Windows and Linux. If the driver cannot provide it, stop with a clear error. No compatibility contexts, version downgrades or legacy rendering paths.
+  - **Use optional extensions when the driver supports them.** Check the active context and required entry points. Use `GL_ARB_bindless_texture` when available and Core multi-bind otherwise. Keep the choice in the shared texture binding code and matching shader interface. Test both cases and compare image quality, memory use and frame times.
+  - Inventory every OpenGL call across the viewer, including calls outside `llrender`. Group calls by what they do. Get approval for the exact deletion list before changing code.
+  - **Profile before rewriting.** On Windows and Linux, record a baseline in a crowded region and a build scene. Repeat the same camera path and settings with cold and warm caches. Include arrival, movement, a settled view, teleport away and a return visit. Use Tracy to time CPU and GPU work per pass. Record median, 95th and 99th percentile frame times, the worst frame and time to full detail.
+  - **Lower memory requirements without sacrificing image quality.** Measure peak and steady system RAM and GPU memory separately. Track textures and mip levels, meshes, render targets, upload buffers and temporary copies. Distinguish allocated bytes from measured residency and label estimates. Look for duplicate copies, oversized buffers and resources retained after their last use. Check what remains after leaving a region and whether repeated visits increase it.
+  - **Eliminate wasted work.** Look for identical sequences in different files and for operations repeated within a frame. Check what changes between calls, including the active context and render pass. Remove redundant binds, state changes, uploads and calculations. Where several callers genuinely need the same sequence, put it in one shared helper.
+  - **Look through wrappers.** Trace each operation from its callers to the actual GL calls. Check for legacy setup and teardown around a modern Core call, such as saving, binding and restoring state that the operation no longer needs. Remove obsolete helpers, dead branches and unused state tracking.
+  - Rewrite every call site using modern OpenGL 4.6 Core. Give each operation one implementation. Move its callers over and delete the superseded code in the same change.
+  - Remove the Intel downgrade to 3.3, the GL3 and pre-3.0 feature masks, the version ladder in `llgl.cpp`, the compatibility-context option, the `glVertexAttribPointer` fallback and the GL3 shader retries. Remove the dead terrain code (`renderFull4TU`, `renderFull2TU`) and all macOS code and build branches.
+  - Repeat the profile after each change. Report memory saved in MiB and the effect on frame times and loading. Compare matched captures at unchanged texture resolution, mesh detail, draw distance, lighting and shadow quality. Check moving avatars and attachments for missing parts, flicker and delayed detail. Verify that unsupported contexts fail clearly.
+- [ ] **Rewrite every viewer shader in Slang** (owner, 2026-12-30).
+  - **Convert one shader at a time.** Identify its callers, variants and shared dependencies. Include shader strings embedded in C++. Capture the reference and profile the original, rewrite the shader in Slang, then check its outputs and performance in isolation before starting the next shader. Repeat the checks on each complete program that uses it.
+  - **No hybrid GLSL/Slang shaders or programs.** Author every stage, shared function and variant in Slang. Switch a linked program only when all its stages pass together. Never pair a Slang-generated stage with a handwritten GLSL stage, splice GLSL snippets into Slang, or inject handwritten GLSL into the generated output.
+  - For OpenGL 4.6 Core, generate GLSL 4.60 from Slang. For the future Vulkan renderer, generate SPIR-V from the same Slang sources. Treat generated files as compiler output and make fixes in Slang.
+  - No handwritten GLSL fallback. If translation, compilation or linking fails, report the shader, stage, variant and compiler or driver diagnostic. Remove the old implementation as soon as its last caller moves over.
+  - Verify that every stage of every program and variant can be regenerated entirely from Slang. Validate on Windows and Linux. Check resource bindings, buffer layouts and stage interfaces.
+  - **Require exactly the same output as the current GLSL.** Capture reference outputs before conversion. On each platform, replay identical inputs on the same GPU and driver with the same settings, camera, animation time, random seeds and frame history. Compare all written render targets and buffers, including depth, as well as the final image. Any difference blocks acceptance. Keep the references as test data only.
+  - **Profile the shaders before and after conversion.** Measure GPU time per program, variant and pass under the same workload. Record compilation and link times, first-use stalls and memory use. Investigate regressions even when the outputs match exactly.
 - [x] **Migrate to Clang.** Build with Clang on every platform, in place of MSVC on Windows and GCC on Linux. Done on 2026-12-30 (#731, #732): Clang 23.1.7 with ThinLTO on both.
 - [ ] **Dead code clean-up with Clang** (the owner's, 2026-12-30). What to watch for:
   - **Our build hides part of it.** `indra/cmake/00-Common.cmake` switches off `-Wunused-variable`, `-Wunused-but-set-variable` and, for Clang, `-Wunused-local-typedef`. `-Wunused-member-function`, `-Wunused-template` and `-Wunreachable-code` are not part of `-Wall` and have to be asked for. Warnings stop the build, so list them first in a build where they do not.
@@ -80,11 +97,9 @@ From the code audit of 2026-12-28 (`doc/code-audit-2026-12-28.md`), checked in t
 
 ## Open decisions
 
-These come from the legacy OpenGL survey of 2026-12-22. The cutoff already answers two of them: 4.6 is the minimum, and there is no GLSL fallback when a driver rejects a shader.
+These questions remain from the legacy OpenGL survey of 2026-12-22.
 
 - [ ] Late occlusion results: count them as visible and never wait, or render conditionally.
-- [ ] Texture binding: multi-bind (core 4.6), or bindless textures (an extension).
-- [ ] Slang output: GLSL 4.60 per variant, or SPIR-V loaded into OpenGL.
 - [ ] Shader variants: built at build time, or chosen at run time with defines.
 - [ ] How the Slang conversion is staffed and costed.
 
