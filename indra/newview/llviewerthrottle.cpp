@@ -339,11 +339,15 @@ void LLViewerThrottle::updateDynamicThrottle()
         return;
     }
     mUpdateTimer.reset();
+    // Consume the sample even if we are already at a throttle limit. A peak
+    // from an old interval must not keep the throttle down once the load clears.
+    const F32 buffer_load_rate = mBufferLoadRate;
+    mBufferLoadRate = 0.f;
 
     LLUnit<F32, LLUnits::Percent> mean_packets_lost = LLViewerStats::instance().getRecording().getMean(LLStatViewer::PACKETS_LOST_PERCENT);
     if (
         mean_packets_lost > TIGHTEN_THROTTLE_THRESHOLD // already losing packets
-        || mBufferLoadRate >= HIGH_BUFFER_LOAD_TRESHOLD // let viewer sort through the backlog before it starts dropping packets
+        || buffer_load_rate >= HIGH_BUFFER_LOAD_TRESHOLD // let viewer sort through the backlog before it starts dropping packets
         )
     {
         if (mThrottleFrac <= MIN_FRACTIONAL || mCurrentBandwidth / 1024.0f <= MIN_BANDWIDTH)
@@ -358,7 +362,7 @@ void LLViewerThrottle::updateDynamicThrottle()
         LL_INFOS() << "Tightening network throttle to " << mCurrentBandwidth << LL_ENDL;
     }
     else if (mean_packets_lost <= EASE_THROTTLE_THRESHOLD
-             && mBufferLoadRate < LOW_BUFFER_LOAD_TRESHOLD)
+             && buffer_load_rate < LOW_BUFFER_LOAD_TRESHOLD)
     {
         if (mThrottleFrac >= MAX_FRACTIONAL || mCurrentBandwidth / 1024.0f >= MAX_BANDWIDTH)
         {
@@ -371,8 +375,4 @@ void LLViewerThrottle::updateDynamicThrottle()
         mCurrent.sendToSim();
         LL_INFOS() << "Easing network throttle to " << mCurrentBandwidth << LL_ENDL;
     }
-
-    // Now that we've used mBufferLoadRate we reset it to zero because otherwise it only
-    // increases (see clamping behavior in setBufferLoadRate()).
-    mBufferLoadRate = 0;
 }
