@@ -477,14 +477,17 @@ runs:
         set -euo pipefail
         cmake -S indra -B "${{ inputs.directory }}" -DLL_TESTS:BOOL=ON
         if [[ "$RUNNER_OS" == Linux ]]; then
-          # llmodel_decomposition links GLU. Expose only its graphics runtimes
-          # to this step, never the sysroot's libc or loader to the host tools.
+          # llmodel_decomposition needs GLU from the sysroot and SDL2 from the
+          # staged viewer. Keep both full library directories off the host tools' path.
           test_libs=$(mktemp -d "$RUNNER_TEMP/test-gl.XXXXXX")
           for soname in libGLU.so.1 libOpenGL.so.0 libGLdispatch.so.0; do
             library="$VKSTORM_SYSROOT/usr/lib/x86_64-linux-gnu/$soname"
             test -f "$library" || { echo "::error::Missing test runtime $library"; exit 1; }
             ln -s "$library" "$test_libs/$soname"
           done
+          sdl="$PWD/${{ inputs.directory }}/newview/packaged/lib/libSDL2-2.0.so.0"
+          test -f "$sdl" || { echo "::error::Missing test runtime $sdl"; exit 1; }
+          ln -s "$sdl" "$test_libs/"
           export LD_LIBRARY_PATH="$test_libs${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
         fi
         python .github/actions/viewer-build/build.py "${{ inputs.directory }}" --config "$VIEWER_BUILD_TYPE" --parallel 3 \
