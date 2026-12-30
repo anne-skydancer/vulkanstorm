@@ -54,6 +54,11 @@ source <(sed '/^if \[\[ "\$UID"/,$d' "$TOOLS/refresh_desktop_app_entry.sh")
 install_desktop_entry "$FIXTURE/install with spaces" "$FIXTURE/menu"
 grep -Fx "Exec=\"$FIXTURE/install with spaces/firestorm\"" "$FIXTURE/menu/vulkanstorm-viewer.desktop"
 grep -Fx 'StartupWMClass=org.vulkanstorm.viewer' "$FIXTURE/menu/vulkanstorm-viewer.desktop"
+mkdir -p "$FIXTURE/development/bin"
+printf '%s\n' '{"Channel": "Vulkanstorm-Development"}' > "$FIXTURE/development/bin/build_data.json"
+install_desktop_entry "$FIXTURE/development" "$FIXTURE/menu"
+grep -Fx 'Name=Vulkanstorm Development' "$FIXTURE/menu/vulkanstorm-development.desktop"
+grep -Fx 'Name=Vulkanstorm Viewer' "$FIXTURE/menu/vulkanstorm-viewer.desktop"
 printf 'not a directory' > "$FIXTURE/blocked"
 if install_desktop_entry "$FIXTURE/install" "$FIXTURE/blocked/menu" > /dev/null 2>&1; then exit 1; fi
 # Both URL paths use fake executables and preserve the exact argument.

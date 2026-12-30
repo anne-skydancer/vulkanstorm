@@ -18,6 +18,11 @@ include(Variables)
 
 # We go to some trouble to set LL_BUILD to the set of relevant compiler flags.
 set(_ll_build_flags "$ENV{LL_BUILD}")
+if(WINDOWS OR LINUX)
+  # Autobuild supplies one set of flags for the whole build tree. Visual Studio
+  # can build either edition from it, so select these definitions per configuration.
+  include(ViewerEdition)
+endif()
 if(WINDOWS)
   # CMP0091 (enabled by our minimum CMake version) owns CRT selection through
   # MSVC_RUNTIME_LIBRARY. A global /MD would conflict with static-CRT targets.

@@ -29,14 +29,15 @@ function channelFor(kind, platform) {
     const source = Object.values(lines).find(line => line.kind === kind).source;
     if (kind === 'main') {
         return {
-            tag: tags.main, platforms: [platform], name: `Vulkanstorm — ${tags.main} (${title} Release)`,
-            summary: `${title} Release of ${source}`, prerelease: false, makeLatest: tags.main === 'windows-latest',
+            tag: tags.main, platforms: [platform], name: `Vulkanstorm — ${tags.main} (${title} Standard Release)`,
+            summary: `${title} Standard Release of ${source}`, prerelease: false, makeLatest: tags.main === 'windows-latest',
         };
     }
     const tag = `${kind}-${tags.line}`;
+    const edition = kind === 'preview' ? 'Development Release' : 'Release';
     return {
-        tag, platforms: [platform], name: `Vulkanstorm — ${tag} (${title} Release of ${source})`,
-        summary: `${kind[0].toUpperCase()}${kind.slice(1)} ${title} Release build of ${source}`,
+        tag, platforms: [platform], name: `Vulkanstorm — ${tag} (${title} ${edition} of ${source})`,
+        summary: kind === 'preview' ? `${title} ${edition} of ${source}` : `Experimental ${title} Release build of ${source}`,
         prerelease: true, makeLatest: false,
     };
 }
@@ -44,7 +45,7 @@ const channels = Object.fromEntries(Object.values(lines).flatMap(({ kind }) =>
     Object.keys(platforms).map(platform => channelFor(kind, platform))).map(channel => [channel.tag, channel]));
 
 // One platform's plan in build-viewer.yaml (doc/release_channels.md).
-// its build entry, whether it builds a Release package, and the tag it
+// its build entry, configuration, whether it packages and the tag it
 // publishes to ('' for none). vkstorm-release publishes its automatic
 // platforms (windows, linux) on every push; a dispatch with publish set
 // publishes the dispatched platform on the three publishing lines.
@@ -57,18 +58,24 @@ function planPlatform({ eventName, ref, repository, inputs, platform }) {
     const publishes = repository === 'anne-skydancer/vulkanstorm' && line !== undefined
         && ((line.kind === 'main' && platforms[platform].automatic && ['push', 'schedule'].includes(eventName))
             || (dispatch && truthy(inputs.publish)));
+    // Package Development on demand without switching its compiler definitions to Standard.
+    const preview = line?.kind === 'preview';
+    const packageBuild = ref === 'refs/heads/vkstorm-release' || (dispatch && truthy(inputs.publish));
     return {
         platform,
         entry: { platform, ...platforms[platform].build },
-        release: ref === 'refs/heads/vkstorm-release' || (dispatch && truthy(inputs.publish)),
+        release: packageBuild && !preview,
+        package: packageBuild,
         tag: publishes ? channelFor(line.kind, platform).tag : '',
     };
 }
 
 // The one package of a platform's downloaded artifact.
-async function packageFile(directory, platform) {
+async function packageFile(directory, platform, tag = '') {
     const { subdirectory, suffix } = platforms[platform].package;
-    const folder = path.join(directory, `${platform}-installer`, subdirectory);
+    const development = tag === 'preview-' + platforms[platform].tags.line;
+    const folder = path.join(directory, `${platform}-installer`,
+        platform === 'windows' && development ? 'RelWithDebInfo' : subdirectory);
     let names = [];
     try {
         names = (await fs.readdir(folder)).filter(name => name.endsWith(suffix));
@@ -76,6 +83,9 @@ async function packageFile(directory, platform) {
         if (error.code !== 'ENOENT') throw error;
     }
     if (names.length !== 1) throw new Error(`Expected one ${platform} package, found ${names.length}`);
+    if (tag && names[0].startsWith('Vulkanstorm-Development_') !== development) {
+        throw new Error(`Wrong edition for ${tag}: ${names[0]}`);
+    }
     const file = path.join(folder, names[0]);
     const stat = await fs.stat(file);
     if (!stat.isFile() || stat.size === 0) throw new Error(`Empty or invalid package: ${file}`);
@@ -94,7 +104,7 @@ module.exports = async function publishLatest({ github, context, core, directory
     const { tag } = channel;
     const runId = String(context.runId);
     const files = [];
-    for (const platform of channel.platforms) files.push(await packageFile(directory, platform));
+    for (const platform of channel.platforms) files.push(await packageFile(directory, platform, channel.tag));
 
     let release;
     try {

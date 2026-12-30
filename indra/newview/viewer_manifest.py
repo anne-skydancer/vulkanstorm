@@ -2562,15 +2562,15 @@ class LinuxManifest(ViewerManifest):
         tempname = self.build_path_of(installer_name)
         self.run_command(["mv", realname, tempname])
         try:
-            # only create tarball if it's a release build.
-            if self.args['buildtype'].lower() == 'release':
+            # Only the package action calls this method. Keep Development's debug info.
+            if self.args['buildtype'].lower() in ('release', 'relwithdebinfo'):
                 # --numeric-owner hides the username of the builder for
                 # security etc.
                 self.run_command(['tar', '-C', self.get_build_prefix(),
                                   '--numeric-owner', self.fs_linux_tar_excludes(), '-caf',
                                  tempname + '.tar.xz', installer_name])
             else:
-                print("Skipping %s.tar.xz for non-Release build (%s)" % \
+                print("Skipping %s.tar.xz for unsupported build (%s)" % \
                       (installer_name, self.args['buildtype']))
         finally:
             self.run_command(["mv", tempname, realname])

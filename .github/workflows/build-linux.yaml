@@ -9,7 +9,7 @@ on:
     inputs:
       publish:
         description: >-
-          Build a Release package and publish it to this line's linux tag
+          Package this line's linux edition and update its release tag
           (doc/release_channels.md). Only vkstorm-release, vkstorm-canary and
           vkstorm-devel publish.
         type: boolean

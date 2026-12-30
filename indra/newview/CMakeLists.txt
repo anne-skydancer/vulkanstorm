@@ -2050,7 +2050,7 @@ if (WINDOWS)
          growlnotifierwin.cpp
          llappviewerwin32.cpp
          llvelopack.cpp
-         llwindebug.cpp
+         "$<$<CONFIG:RelWithDebInfo>:llwindebug.cpp>"
          )
     # CPU check run as the exe entry point (/ENTRY:vkstormEntry), before the
     # CRT and any static initialiser: it must contain no AVX2 code.

@@ -14,6 +14,11 @@ tarball_path="${RUN_PATH}"
 # Default installation directories
 DEFAULT_SYSTEM_INSTALL_DIR="/opt/vulkanstorm"
 DEFAULT_USER_INSTALL_DIR="$HOME/vulkanstorm"
+if [[ -f "$tarball_path/bin/build_data.json" ]] &&
+   grep -Eq '"Channel"[[:space:]]*:[[:space:]]*"Vulkanstorm-Development"' "$tarball_path/bin/build_data.json"; then
+    DEFAULT_SYSTEM_INSTALL_DIR="/opt/vulkanstorm-development"
+    DEFAULT_USER_INSTALL_DIR="$HOME/vulkanstorm-development"
+fi
 
 # Default number of retained backups
 DEFAULT_RETAIN_BACKUPS=5

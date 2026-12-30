@@ -6,7 +6,7 @@
 # calling job checks the source out (full history) and sets the build's env
 # (VIEWER_BUILD_TYPE, VIEWER_PACKAGE, AUTOBUILD_*); everything after the
 # checkout is here. The Linux build compiles against an Ubuntu 24.04 sysroot
-# (scripts/ci/linux-sysroot/). It uploads <platform>-installer (Release) or <platform>-qualification-viewer,
+# (scripts/ci/linux-sysroot/). It uploads <platform>-installer (packaged editions) or <platform>-qualification-viewer,
 # and <platform>-build-evidence.
 name: Shared build steps
 description: Build, check and upload one platform's viewer (doc/release_channels.md).
@@ -242,6 +242,10 @@ runs:
         set -euo pipefail
         eval "$(autobuild source_environment -c ReleaseFS_open)"
         export LL_BUILD
+        viewer_channel=Vulkanstorm-Release
+        if [[ "$VIEWER_BUILD_TYPE" == RelWithDebInfo && "$VIEWER_PACKAGE" == ON ]]; then
+          viewer_channel=Vulkanstorm-Development
+        fi
         options=()
         # The J2C codec, chosen when CMake configures (indra/cmake/NeoJ2K.cmake): neo-j2k, or OpenJPEG for the job that
         # builds the other option. Always explicit, so that the line does not depend on the CMake default.
@@ -278,7 +282,7 @@ runs:
           cmake -S indra -B "$BUILD_DIRECTORY" "${options[@]}" \
             -DCMAKE_BUILD_TYPE:STRING="$VIEWER_BUILD_TYPE" -DADDRESS_SIZE:STRING=64 \
             -DPACKAGE:BOOL="$VIEWER_PACKAGE" \
-            -DVIEWER_CHANNEL:STRING=Vulkanstorm-Release -DROOT_PROJECT_NAME:STRING=Firestorm \
+            -DVIEWER_CHANNEL:STRING="$viewer_channel" -DROOT_PROJECT_NAME:STRING=Firestorm \
             -DPYTHON_EXECUTABLE:FILEPATH="$(python -c 'import sys; print(sys.executable)')" \
             -DOPENSIM:BOOL=OFF -DINSTALL_PROPRIETARY:BOOL=OFF \
             -DUSE_KDU:BOOL=OFF -DUSE_SOLOUD:BOOL=ON \
@@ -299,8 +303,9 @@ runs:
           fi
           echo "::warning::a package download hit a server error; retrying the configure"
         done
-        if [[ "$VIEWER_BUILD_TYPE" == Release ]]; then
-          python scripts/ci_release_config.py "$BUILD_DIRECTORY/CMakeCache.txt" "$RUNNER_OS"
+        python scripts/ci_viewer_edition.py "$BUILD_DIRECTORY" "$RUNNER_OS" "$VIEWER_BUILD_TYPE"
+        if [[ "$VIEWER_PACKAGE" == ON ]]; then
+          python scripts/ci_release_config.py "$BUILD_DIRECTORY/CMakeCache.txt" "$RUNNER_OS" "$VIEWER_BUILD_TYPE"
         fi
         if [[ "$RUNNER_OS" == Linux ]]; then
           bash scripts/ci/linux-sysroot/check_host_leaks.sh "$VKSTORM_SYSROOT" "$BUILD_DIRECTORY" "$CC"
@@ -409,7 +414,7 @@ runs:
       shell: pwsh
       run: |
         $ErrorActionPreference = 'Stop'
-        $installers = @(Get-ChildItem "${{ inputs.directory }}/newview/Release/*_Setup.exe")
+        $installers = @(Get-ChildItem "${{ inputs.directory }}/newview/$env:VIEWER_BUILD_TYPE/*_Setup.exe")
         if ($installers.Count -ne 1) { throw "Expected one installer, found $($installers.Count)" }
         $dest = Join-Path $env:RUNNER_TEMP 'installed-viewer'
         $install = Start-Process -FilePath $installers[0].FullName -Wait -PassThru `
@@ -467,8 +472,7 @@ runs:
           exit 1
         fi
 
-    # Release builds (vkstorm-release pushes, publishing dispatches) never build or run tests: LL_TESTS stays
-    # off for Release. PR and qualification builds (RelWithDebInfo) run them.
+    # Exercise the regression targets in Development packages as well as PR builds.
     - name: Run statistics, script metadata, transport, TLS, primitive and night sky regression tests
       if: env.VIEWER_BUILD_TYPE != 'Release'
       shell: bash
@@ -525,7 +529,7 @@ runs:
         name: ${{ inputs.platform }}-installer
         if-no-files-found: error
         path: |
-          ${{ inputs.directory }}/newview/Release/*_Setup.exe
+          ${{ inputs.directory }}/newview/${{ env.VIEWER_BUILD_TYPE }}/*_Setup.exe
           ${{ inputs.directory }}/newview/*.tar.xz
 
     - name: Upload qualification viewer

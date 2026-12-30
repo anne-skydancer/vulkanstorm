@@ -19,10 +19,11 @@ async function fixture(t, options = {}) {
     t.after(() => fs.rm(directory, { recursive: true, force: true }));
     for (const [platform, filename] of Object.entries(packages)) {
         // Match actions/download-artifact's layout for the CI upload paths.
-        const folder = path.join(directory, `${platform}-installer`, platform === 'windows' ? 'Release' : '');
+        const config = options.development ? 'RelWithDebInfo' : 'Release';
+        const folder = path.join(directory, `${platform}-installer`, platform === 'windows' ? config : '');
         await fs.mkdir(folder, { recursive: true });
         if (options.missing !== platform) {
-            await fs.writeFile(path.join(folder, filename), platform);
+            await fs.writeFile(path.join(folder, (options.development ? 'Vulkanstorm-Development_' : '') + filename), platform);
         }
     }
     const calls = [];
@@ -219,7 +220,7 @@ test('a newly dispatched build of older source cannot move a tag backwards', asy
 });
 
 test('bootstraps a missing release and tag', async t => {
-    const { args, calls } = await fixture(t, { noRelease: true, noTag: true });
+    const { args, calls } = await fixture(t, { noRelease: true, noTag: true, development: true });
     await publish({ ...args, channel: publish.channels['preview-linux-latest'] });
     assert.equal(calls[0].name, 'createRelease');
     assert.equal(calls[0].args.tag_name, 'preview-linux-latest');
@@ -252,6 +253,21 @@ test('a newer run on one channel does not block another', async t => {
     assert.ok(calls.some(call => call.name === 'updateRef' && call.args.ref === 'tags/linux-latest'));
 });
 
+test('both Development packages stage as drafts and cannot be exchanged with Standard', async t => {
+    for (const [platform, standard, preview] of [['windows', 'windows-latest', 'preview-windows'],
+                                                 ['linux', 'linux-latest', 'preview-linux-latest']]) {
+        const { args, calls } = await fixture(t, { development: true, noRelease: true, noTag: true });
+        await publish({ ...args, channel: publish.channels[preview], hidden: true });
+        assert.equal(calls.findLast(call => call.name === 'updateRelease').args.draft, true);
+        assert.ok(calls.some(c => c.name === 'uploadReleaseAsset' &&
+            c.args.name === `Vulkanstorm-Development_${packages[platform]}.upload-200`));
+        await assert.rejects(publish({ ...args, channel: publish.channels[standard] }));
+        const other = await fixture(t);
+        await assert.rejects(publish({ ...other.args, channel: publish.channels[preview] }));
+        assert.equal(other.calls.length, 0);
+    }
+});
+
 test('planPlatform: each platform workflow plans its own build and tag', () => {
     const { planPlatform } = publish;
     const repository = 'anne-skydancer/vulkanstorm';
@@ -267,6 +283,15 @@ test('planPlatform: each platform workflow plans its own build and tag', () => {
     assert.equal(at('workflow_dispatch', 'refs/heads/vkstorm-canary', 'linux', { publish: 'true' }).tag, 'experimental-linux-latest');
     assert.equal(at('workflow_dispatch', 'refs/heads/vkstorm-devel', 'linux', { publish: true }).tag, 'preview-linux-latest');
     assert.equal(at('workflow_dispatch', 'refs/heads/vkstorm-devel', 'windows', { publish: false }).release, false);
+    for (const platform of ['windows', 'linux']) {
+        const standard = at('push', 'refs/heads/vkstorm-release', platform);
+        const development = at('workflow_dispatch', 'refs/heads/vkstorm-devel', platform, { publish: true });
+        assert.deepEqual([standard.release, standard.package], [true, true]);
+        assert.deepEqual([development.release, development.package], [false, true]);
+        assert.equal(at('push', 'refs/heads/vkstorm-devel', platform).package, false);
+        assert.equal(at('pull_request', 'refs/pull/7/merge', platform).package, false);
+        assert.equal(at('workflow_dispatch', 'refs/heads/vkstorm-canary', platform, { publish: true }).release, true);
+    }
     // Pull requests and other lines never publish; forks never publish.
     const pr = at('pull_request', 'refs/pull/7/merge', 'linux');
     assert.deepEqual([pr.tag, pr.release, pr.entry.platform, pr.entry.compiler], ['', false, 'linux', 'clang']);

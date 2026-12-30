@@ -18,6 +18,12 @@ install_desktop_entry() {
     local installation_prefix="$1"
     local desktop_entries_dir="$2"
     local executable="${installation_prefix}/firestorm"
+    local name="Vulkanstorm Viewer" entry="vulkanstorm-viewer.desktop"
+    if [[ -f "$installation_prefix/bin/build_data.json" ]] &&
+       grep -Eq '"Channel"[[:space:]]*:[[:space:]]*"Vulkanstorm-Development"' "$installation_prefix/bin/build_data.json"; then
+        name="Vulkanstorm Development"
+        entry="vulkanstorm-development.desktop"
+    fi
     executable=${executable//\\/\\\\}
     executable=${executable//\"/\\\"}
     executable=${executable//\$/\\\$}
@@ -27,14 +33,14 @@ install_desktop_entry() {
     echo " - Installing menu entries in ${desktop_entries_dir}"
     mkdir -p -- "$desktop_entries_dir" || return 1
     {
-        printf '%s\n' '[Desktop Entry]' 'Name=Vulkanstorm Viewer' \
+        printf '%s\n' '[Desktop Entry]' "Name=$name" \
             'Comment=Client for accessing 3D virtual worlds'
         printf 'Exec=%s\n' "$(desktop_string "\"$executable\"")"
         printf 'Icon=%s\n' "$(desktop_string "${installation_prefix}/firestorm_icon.png")"
         printf '%s\n' 'Terminal=false' 'Type=Application' \
             'Categories=Internet;Network;' 'StartupNotify=true' \
             'StartupWMClass=org.vulkanstorm.viewer'
-    } > "${desktop_entries_dir}/vulkanstorm-viewer.desktop" || return 1
+    } > "${desktop_entries_dir}/$entry" || return 1
 }
 
 if [[ "$UID" == 0 ]]; then
