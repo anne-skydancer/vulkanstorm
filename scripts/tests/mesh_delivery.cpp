@@ -448,7 +448,7 @@ static void askAgain()
     for (auto& obj : crowd)
     {
         obj.volume = &mesh;
-        obj.changed = [&repo, &askers, &next, &obj]()
+        obj.changed = [&askers, &next, &obj]()
         {
             for (int i = 0; i < 100; ++i) assert(repo.add(askers[next++])); // the lists grow and move
             repo.add(obj);
