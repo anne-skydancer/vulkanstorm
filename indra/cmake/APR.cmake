@@ -10,6 +10,11 @@ use_prebuilt_binary(apr_suite)
 
 if (WINDOWS)
   target_compile_definitions(ll::apr INTERFACE APR_DECLARE_STATIC=1 APU_DECLARE_STATIC=1 API_DECLARE_STATIC=1)
+  if (CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
+    # Windows apr.h defines __attribute__(x) away unless it is already a macro.
+    # Preserve Clang's keyword so Boost alignment is independent of include order.
+    target_compile_definitions(ll::apr INTERFACE __attribute__=__attribute__)
+  endif ()
 endif ()
 
 find_library(APR_LIBRARY

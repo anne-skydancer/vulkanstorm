@@ -383,12 +383,12 @@ void RlvBehaviourDictionary::addEntry(const RlvBehaviourInfo* pEntry)
     }
 
     // Sanity check for duplicate entries
-#ifndef LL_RELEASE_FOR_DOWNLOAD
+#if defined(RLV_DEBUG) && !defined(LL_RELEASE_FOR_DOWNLOAD)
     std::for_each(m_BhvrInfoList.begin(), m_BhvrInfoList.end(),
                   [&pEntry](const RlvBehaviourInfo* pBhvrInfo) {
                     RLV_ASSERT_DBG( ((pBhvrInfo->getBehaviour()) != (pEntry->getBehaviour())) || ((pBhvrInfo->getParamTypeMask() & pEntry->getParamTypeMask()) == 0) );
                   });
-#endif // LL_RELEASE_FOR_DOWNLOAD
+#endif
 
     m_BhvrInfoList.push_back(pEntry);
 }

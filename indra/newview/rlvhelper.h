@@ -159,19 +159,13 @@ template<> struct RlvCommandHandlerBaseImpl<RLV_TYPE_REPLY>  { static ERlvCmdRet
 //
 // RlvCommandHandler - The actual command handler (Note that a handler is more general than a processor; a handler can - for instance - be used by multiple processors)
 //
-#if LL_WINDOWS
-    #define RLV_TEMPL_FIX(x) template<x>
-#else
-    #define RLV_TEMPL_FIX(x) template<typename Placeholder = int>
-#endif // LL_WINDOWS
-
 template <ERlvParamType templParamType, ERlvBehaviour templBhvr>
 struct RlvCommandHandler
 {
-    RLV_TEMPL_FIX(typename = typename std::enable_if<templParamType == RLV_TYPE_ADDREM>::type) static ERlvCmdRet onCommand(const RlvCommand&, bool&);
-    RLV_TEMPL_FIX(typename = typename std::enable_if<templParamType == RLV_TYPE_ADDREM>::type) static void onCommandToggle(ERlvBehaviour, bool);
-    RLV_TEMPL_FIX(typename = typename std::enable_if<templParamType == RLV_TYPE_FORCE>::type)  static ERlvCmdRet onCommand(const RlvCommand&);
-    RLV_TEMPL_FIX(typename = typename std::enable_if<templParamType == RLV_TYPE_REPLY>::type)  static ERlvCmdRet onCommand(const RlvCommand&, std::string&);
+    template<typename = int> static ERlvCmdRet onCommand(const RlvCommand&, bool&);
+    template<typename = int> static void onCommandToggle(ERlvBehaviour, bool);
+    template<typename = int>  static ERlvCmdRet onCommand(const RlvCommand&);
+    template<typename = int>  static ERlvCmdRet onCommand(const RlvCommand&, std::string&);
 };
 
 // Aliases to improve readability in definitions
@@ -200,11 +194,11 @@ class RlvCommandProcessor : public RlvBehaviourInfo
 {
 public:
     // Default constructor used by behaviour specializations
-    RLV_TEMPL_FIX(typename = typename std::enable_if<templBhvr != RLV_BHVR_UNKNOWN>::type)
+    template<typename = int>
     RlvCommandProcessor(const std::string& strBhvr, U32 nBhvrFlags = 0) : RlvBehaviourInfo(strBhvr, templBhvr, templParamType, nBhvrFlags) {}
 
     // Constructor used when we don't want to specialize on behaviour (see RlvBehaviourGenericProcessor)
-    RLV_TEMPL_FIX(typename = typename std::enable_if<templBhvr == RLV_BHVR_UNKNOWN>::type)
+    template<typename = int>
     RlvCommandProcessor(const std::string& strBhvr, ERlvBehaviour eBhvr, U32 nBhvrFlags = 0) : RlvBehaviourInfo(strBhvr, eBhvr, templParamType, nBhvrFlags) {}
 
     ERlvCmdRet processCommand(const RlvCommand& rlvCmd) const override { return baseImpl::processCommand(rlvCmd, &handlerImpl::onCommand); }

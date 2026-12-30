@@ -657,6 +657,21 @@ if [ $WANTS_CONFIG -eq $TRUE ] ; then
         TARGET="Ninja"
     fi
 
+    # Autobuild's compiler must agree with the Clang toolchains used by CI.
+    CMAKE_COMPILER_ARGS=()
+    if [ "$TARGET_PLATFORM" == "linux" ] ; then
+        CMAKE_COMPILER_ARGS+=( -DCMAKE_C_COMPILER=clang-18 -DCMAKE_CXX_COMPILER=clang++-18
+            -DCMAKE_C_STANDARD_LIBRARIES=-fuse-ld=lld-18 -DCMAKE_CXX_STANDARD_LIBRARIES=-fuse-ld=lld-18 )
+    elif [ "$TARGET_PLATFORM" == "windows" ] ; then
+        if [ $WANTS_NINJA -eq $TRUE ] ; then
+            # Ninja uses the VS environment loaded above and clang-cl from PATH.
+            CMAKE_ARCH=""
+            CMAKE_COMPILER_ARGS+=( -DCMAKE_C_COMPILER=clang-cl -DCMAKE_CXX_COMPILER=clang-cl -DCMAKE_LINKER_TYPE=LLD )
+        else
+            CMAKE_COMPILER_ARGS+=( -T ClangCL )
+        fi
+    fi
+
     CACHE_OPT=""
 
     if [ $WANTS_CACHE -eq $TRUE ]
@@ -673,7 +688,7 @@ if [ $WANTS_CONFIG -eq $TRUE ] ; then
         fi
     fi
 
-    cmake -G "$TARGET" $CMAKE_ARCH ../indra $CHANNEL ${GITHASH} $FMODSTUDIO $OPENAL $SOLOUD $KDU $NEOJ2K $OPENSIM $SINGLEGRID $HAVOK $AVX_OPTIMIZATION $AVX2_OPTIMIZATION $TRACY_PROFILER $MESAZINK $LTO $TESTBUILD $PACKAGE $INNO $VELOPACK \
+    cmake -G "$TARGET" $CMAKE_ARCH "${CMAKE_COMPILER_ARGS[@]}" ../indra $CHANNEL ${GITHASH} $FMODSTUDIO $OPENAL $SOLOUD $KDU $NEOJ2K $OPENSIM $SINGLEGRID $HAVOK $AVX_OPTIMIZATION $AVX2_OPTIMIZATION $TRACY_PROFILER $MESAZINK $LTO $TESTBUILD $PACKAGE $INNO $VELOPACK \
           $UNATTENDED -DLL_TESTS:BOOL=OFF -DADDRESS_SIZE:STRING=$AUTOBUILD_ADDRSIZE -DCMAKE_BUILD_TYPE:STRING=$BTYPE $CACHE_OPT \
           $CRASH_REPORTING -DVIEWER_SYMBOL_FILE:STRING="${VIEWER_SYMBOL_FILE:-}" $LL_ARGS_PASSTHRU ${VSCODE_FLAGS:-} | tee "$LOG"
     configure_status=${PIPESTATUS[0]}
@@ -707,6 +722,9 @@ if [ $WANTS_BUILD -eq $TRUE ] ; then
             make -j $JOBS | tee -a "$LOG"
             build_status=${PIPESTATUS[0]}
         fi
+    elif [ $TARGET_PLATFORM == "windows" ] && [ $WANTS_NINJA -eq $TRUE ] ; then
+        cmake --build . --config "$BTYPE"
+        build_status=$?
     elif [ $TARGET_PLATFORM == "windows" ] ; then
         # VS2026+ now uses .slnx so determine which one exists
         if [ -f "Firestorm.slnx" ]; then

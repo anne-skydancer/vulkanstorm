@@ -147,11 +147,11 @@ protected:
     //void  initCursors();
     void    initCursors(bool useLegacyCursors); // <FS:LO> Legacy cursor setting from main program
     HCURSOR loadColorCursor(LPCTSTR name);
-    bool    isValid();
+    bool    isValid() override;
     void    setThreadPriorityHigh();
     void    setThreadPriorityNormal();
     void    moveWindow(const LLCoordScreen& position,const LLCoordScreen& size);
-    virtual LLSD    getNativeKeyData();
+    virtual LLSD    getNativeKeyData() override;
 
     // Changes display resolution. Returns true if successful
     bool    setDisplayResolution(S32 width, S32 height, S32 refresh);
@@ -280,7 +280,7 @@ protected:
     friend class LLWindowManager;
 // <FS:ND> Allow to query for window chrome sizes.
 public:
-    virtual void getWindowChrome( U32 &aChromeW, U32 &aChromeH );
+    virtual void getWindowChrome( U32 &aChromeW, U32 &aChromeH ) override;
 // </FS:ND>
 };
 

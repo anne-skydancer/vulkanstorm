@@ -269,7 +269,8 @@ test('planPlatform: each platform workflow plans its own build and tag', () => {
     assert.equal(at('workflow_dispatch', 'refs/heads/vkstorm-devel', 'windows', { publish: false }).release, false);
     // Pull requests and other lines never publish; forks never publish.
     const pr = at('pull_request', 'refs/pull/7/merge', 'linux');
-    assert.deepEqual([pr.tag, pr.release, pr.entry.platform, pr.entry.compiler], ['', false, 'linux', 'gcc-14']);
+    assert.deepEqual([pr.tag, pr.release, pr.entry.platform, pr.entry.compiler], ['', false, 'linux', 'clang']);
+    assert.equal(at('pull_request', 'refs/pull/7/merge', 'windows').entry.compiler, 'ClangCL');
     // A line that builds but is not in the publishing `lines` map never publishes.
     assert.equal(at('push', 'refs/heads/vkstorm-vulkan', 'linux').tag, '');
     assert.equal(planPlatform({ eventName: 'push', ref: 'refs/heads/vkstorm-release', repository: 'someone/fork', platform: 'windows' }).tag, '');

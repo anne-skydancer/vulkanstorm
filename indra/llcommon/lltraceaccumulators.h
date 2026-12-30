@@ -56,14 +56,14 @@ namespace LLTrace
         struct StaticAllocationMarker { };
 
         AccumulatorBuffer(StaticAllocationMarker m)
-        :   mStorageSize(0),
-            mStorage(NULL)
+        :   mStorage(NULL),
+            mStorageSize(0)
         {}
 
     public:
         AccumulatorBuffer()
-            : mStorageSize(0),
-            mStorage(NULL)
+            : mStorage(NULL),
+            mStorageSize(0)
         {
             LL_PROFILE_ZONE_SCOPED_CATEGORY_STATS;
             const AccumulatorBuffer& other = *getDefaultBuffer();
@@ -96,8 +96,8 @@ namespace LLTrace
 
 
         AccumulatorBuffer(const AccumulatorBuffer& other)
-            : mStorageSize(0),
-            mStorage(NULL)
+            : mStorage(NULL),
+            mStorageSize(0)
         {
             LL_PROFILE_ZONE_SCOPED_CATEGORY_STATS;
             resize(sNextStorageSlot);
@@ -251,12 +251,12 @@ namespace LLTrace
 
         EventAccumulator()
         :   mSum(0),
-            mMin(NaN),
-            mMax(NaN),
+            mLastValue(NaN),
             mMean(NaN),
             mSumOfSquares(0),
-            mNumSamples(0),
-            mLastValue(NaN)
+            mMin(NaN),
+            mMax(NaN),
+            mNumSamples(0)
         {}
 
         void record(F64 value)
@@ -322,14 +322,14 @@ namespace LLTrace
 
         SampleAccumulator()
         :   mSum(0),
-            mMin(NaN),
-            mMax(NaN),
+            mLastValue(NaN),
             mMean(NaN),
             mSumOfSquares(0),
             mLastSampleTimeStamp(0),
             mTotalSamplingTime(0),
+            mMin(NaN),
+            mMax(NaN),
             mNumSamples(0),
-            mLastValue(NaN),
             mHasValue(false)
         {}
 

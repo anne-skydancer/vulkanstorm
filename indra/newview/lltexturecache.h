@@ -87,7 +87,7 @@ public:
     LLTextureCache(bool threaded);
     ~LLTextureCache();
 
-    /*virtual*/ size_t update(F32 max_time_ms);
+    /*virtual*/ size_t update(F32 max_time_ms) override;
 
     void purgeCache(ELLPath location);
     void setReadOnly(bool read_only) ;

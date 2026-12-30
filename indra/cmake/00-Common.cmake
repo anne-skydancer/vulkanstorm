@@ -57,28 +57,34 @@ if(NON_RELEASE_CRASH_REPORTING)
   add_compile_definitions( LL_SEND_CRASH_REPORTS=1)
 endif()
 
-# <Vulkanstorm> LTO is on by default for every build type (Release and
-# RelWithDebInfo), as in CI; -DUSE_LTO:BOOL=OFF disables it.
+# <Vulkanstorm> Windows and Linux use ThinLTO in Release and RelWithDebInfo.
 set(USE_LTO ON CACHE BOOL "Enable Link Time Optimization")
 if(USE_LTO)
-  # <FS:PP> (revised by Beq to allow flto=auto on Linux/GCC to re-enable parallel builds with LTO enabled.)
-  if(NOT MSVC)
-    if(LINUX AND CMAKE_C_COMPILER_ID STREQUAL "GNU")
-      set(CMAKE_C_COMPILE_OPTIONS_IPO "-flto=auto")
-      set(CMAKE_C_LINK_OPTIONS_IPO "-flto=auto")
-    else()
-      set(CMAKE_C_COMPILE_OPTIONS_IPO "-flto")
-      set(CMAKE_C_LINK_OPTIONS_IPO "-flto")
-    endif()
+  if(LINUX)
+    # Apply the same mode to C and C++. LLD reads the summary in each object.
+    set(CMAKE_C_COMPILE_OPTIONS_IPO "-flto=thin")
+    set(CMAKE_CXX_COMPILE_OPTIONS_IPO "-flto=thin")
+  elseif(NOT MSVC)
+    set(CMAKE_C_COMPILE_OPTIONS_IPO "-flto")
+    set(CMAKE_C_LINK_OPTIONS_IPO "-flto")
     set(CMAKE_XCODE_ATTRIBUTE_LLVM_LTO "YES")
   endif()
-  # </FS:PP>
   set(CMAKE_INTERPROCEDURAL_OPTIMIZATION ON)
   add_compile_definitions(USE_LTO) # <FS:PP> LTO indicator
 endif()
+include(ClangCLLTO)
 
 # Don't bother with a MinSizeRel or Debug builds.
 set(CMAKE_CONFIGURATION_TYPES "RelWithDebInfo;Release" CACHE STRING "Supported build types." FORCE)
+
+# Share the Unix warning policy with clang-cl. Keep /WX and -Werror
+# in their platform blocks so their existing build options still apply.
+set(_ll_warnings -Wall -Wno-sign-compare -Wno-trigraphs -Wno-reorder
+                 -Wno-unused-but-set-variable -Wno-unused-variable)
+if (CMAKE_CXX_COMPILER_ID STREQUAL "Clang" OR CMAKE_CXX_COMPILER_ID STREQUAL "AppleClang")
+  # libstdc++ headers and older platform headers use local typedefs.
+  list(APPEND _ll_warnings -Wno-unused-local-typedef)
+endif()
 
 # Platform-specific compilation flags.
 
@@ -126,10 +132,14 @@ if (WINDOWS)
           /Oy-
           /Oi
           /Ot
-          /fp:precise
-          /MP
           /permissive-
       )
+
+  foreach(_warning IN LISTS _ll_warnings)
+    add_compile_options("/clang:${_warning}")
+  endforeach()
+  # Keep multiply and add separately rounded under AVX2 and ThinLTO.
+  add_compile_options(/clang:-ffp-contract=off)
 
   # <FS:Ansariel> AVX/AVX2 support
   if (USE_AVX_OPTIMIZATION)
@@ -169,8 +179,8 @@ if (LINUX)
   # And another hack for FORTIFY_SOURCE. Some distributions (for example Gentoo) define FORTIFY_SOURCE by default.
   # Check if this is the case, if yes, do not define it again.
   execute_process(
-      COMMAND echo "int main( char **a, int c ){ \n#ifdef _FORTIFY_SOURCE\n#error FORTITY_SOURCE_SET\n#else\nreturn 0;\n#endif\n}" 
-      COMMAND sh -c "${CMAKE_CXX_COMPILER} ${CMAKE_CXX_COMPILER_ARG1} -xc++ -w - -o /dev/null"
+      COMMAND echo "int main( int c, char **a ){ \n#ifdef _FORTIFY_SOURCE\n#error FORTITY_SOURCE_SET\n#else\nreturn 0;\n#endif\n}"
+      COMMAND sh -c "${CMAKE_CXX_COMPILER} ${CMAKE_CXX_COMPILER_ARG1} -xc++ -w -fsyntax-only -"
       OUTPUT_VARIABLE FORTIFY_SOURCE_OUT
          ERROR_VARIABLE FORTIFY_SOURCE_ERR
          RESULT_VARIABLE FORTIFY_SOURCE_RES
@@ -180,9 +190,6 @@ if (LINUX)
   if ( ${FORTIFY_SOURCE_RES} EQUAL 0 )
    add_definitions(-D_FORTIFY_SOURCE=2)
   endif()
-
-  # gcc 4.3 and above don't like the LL boost and also
-  # cause warnings due to our use of deprecated headers
 
   add_definitions(
       -D_REENTRANT
@@ -220,14 +227,8 @@ if (LINUX)
     elseif (USE_AVX2_OPTIMIZATION)
       add_compile_options(-march=x86-64-v3)
     endif ()
-    # x86-64-v3 includes FMA, and GCC fuses a*b+c into one rounding by
-    # default (-ffp-contract=fast). That changes floating-point results
-    # bit for bit, unlike MSVC /arch:AVX2 under /fp:precise and unlike the
-    # Rust crates, and breaks the recorded parity corpora (llvolume).
-    # Keep separate rounding of multiply and add, as without AVX2.
-    if (USE_AVX_OPTIMIZATION OR USE_AVX2_OPTIMIZATION)
-      add_compile_options(-ffp-contract=off)
-    endif ()
+    # Preserve separate multiply and add rounding for the llvolume parity corpus.
+    add_compile_options(-ffp-contract=off)
   endif ()
 
   # this stops us requiring a really recent glibc at runtime
@@ -262,23 +263,12 @@ if (DARWIN)
 endif(DARWIN)
 
 if (LINUX OR DARWIN)
-  add_compile_options(-Wall -Wno-sign-compare -Wno-trigraphs -Wno-reorder -Wno-unused-but-set-variable -Wno-unused-variable)
+  add_compile_options(${_ll_warnings})
 
-  if (CMAKE_CXX_COMPILER_ID STREQUAL "Clang" OR CMAKE_CXX_COMPILER_ID STREQUAL "AppleClang")
-    # libstdc++ headers contain deprecated declarations that fail on clang
-    # macOS currently has many deprecated calls
-    add_compile_options(-Wno-unused-local-typedef)
-  endif()
-
-  if (CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
-    add_compile_options(-Wno-stringop-truncation -Wno-parentheses -Wno-maybe-uninitialized)
-  endif()
-
-  if (NOT GCC_DISABLE_FATAL_WARNINGS AND NOT CLANG_DISABLE_FATAL_WARNINGS)
+  if (NOT CLANG_DISABLE_FATAL_WARNINGS)
     add_compile_options(-Werror)
   endif ()
 
-  add_compile_options(${GCC_WARNINGS})
   add_compile_options(-m${ADDRESS_SIZE})
 endif (LINUX OR DARWIN)
 

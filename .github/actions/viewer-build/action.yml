@@ -17,7 +17,7 @@ inputs:
     required: false
     default: ""
   compiler:
-    description: "Linux only: the compiler, gcc-<major> (.github/build-platforms.json); the major is the sysroot's GCC."
+    description: "Compiler from .github/build-platforms.json: clang on Linux, ClangCL on Windows."
     required: false
     default: ""
   max_glibc:
@@ -52,10 +52,8 @@ runs:
   using: composite
   steps:
     # The hosted Ubuntu images leave about 16 GB free on / by the time the
-    # viewer links, and the GCC LTO link of vulkanstorm-bin can need more
-    # ("lto-wrapper: fatal error: write: No space left on device", for
-    # example run 41989168080). Remove preinstalled toolchains this build never
-    # uses.
+    # viewer links. Leave space for the LTO link by removing preinstalled
+    # toolchains this build never uses.
     - name: Free runner disk space for the LTO link
       if: runner.os == 'Linux'
       shell: bash
@@ -88,26 +86,12 @@ runs:
     - uses: actions/setup-python@v7
       with:
         python-version: "3.15"
-    # The Linux build compiles with the runner's own compiler against the Ubuntu 24.04
-    # sysroot (scripts/ci/linux-sysroot/): the host holds the compiler and the build tools,
-    # no -dev package of the viewer's system libraries.
-    - name: Check the Linux compiler
-      if: runner.os == 'Linux'
+    - name: Install and verify the pinned LLVM toolchain
       shell: bash
       env:
+        VKSTORM_PLATFORM: ${{ inputs.platform }}
         VKSTORM_COMPILER: ${{ inputs.compiler }}
-      run: |
-        set -euo pipefail
-        [[ "$VKSTORM_COMPILER" =~ ^gcc-[0-9]+$ ]] || { echo "::error::the platform's compiler '$VKSTORM_COMPILER' is not gcc-<major>"; exit 1; }
-        major=${VKSTORM_COMPILER#gcc-}
-        if ! command -v "gcc-$major" >/dev/null || ! command -v "g++-$major" >/dev/null || ! command -v "gcc-ar-$major" >/dev/null; then
-          sudo apt-get -o Acquire::Retries=3 update
-          sudo apt-get -o Acquire::Retries=3 install -y "gcc-$major" "g++-$major"
-        fi
-        echo "Linux compiler: $("g++-$major" --version | head -n 1) on $(. /etc/os-release && echo "$PRETTY_NAME"), against the Ubuntu 24.04 sysroot" >> "$GITHUB_STEP_SUMMARY"
-        echo "CC=gcc-$major" >> "$GITHUB_ENV"
-        echo "CXX=g++-$major" >> "$GITHUB_ENV"
-        echo "VKSTORM_LINUX_COMPILER=$VKSTORM_COMPILER" >> "$GITHUB_ENV"
+      run: python .github/actions/viewer-build/install_llvm.py "$VKSTORM_PLATFORM" "$VKSTORM_COMPILER"
 
     # The sysroot is built once per recipe (scripts/ci/linux-sysroot/make-sysroot.sh and
     # packages.txt) and cached; a restored tarball is checked against the hash recorded
@@ -147,6 +131,24 @@ runs:
         # The limits must be what the sysroot itself provides.
         bash scripts/ci/linux-sysroot/check_sysroot_floor.sh "$root" "$MAX_GLIBC" "$MAX_GLIBCXX" "$MAX_CXXABI"
 
+    # Verify ClangCL and ThinLTO (including an archive) before the viewer build.
+    - name: Prove the Windows Clang toolchain
+      if: runner.os == 'Windows'
+      shell: bash
+      env:
+        VKSTORM_COMPILER: ${{ inputs.compiler }}
+      run: |
+        set -euo pipefail
+        [[ "$VKSTORM_COMPILER" == ClangCL ]] || { echo "::error::expected ClangCL"; exit 1; }
+        probe="$RUNNER_TEMP/clang-probe"
+        cmake -S scripts/ci/linux-sysroot/probe -B "$probe" -G 'Visual Studio 18 2026' -A x64 -T "$VKSTORM_COMPILER"
+        grep -q 'set(CMAKE_CXX_COMPILER_ID "Clang")' "$probe"/CMakeFiles/*/CMakeCXXCompiler.cmake
+        python .github/actions/viewer-build/build.py "$probe" --config Release --parallel 3
+        "$probe/Release/probe_cxx.exe"
+        "$probe/Release/probe_c.exe"
+        "$probe/Release/probe_shadow.exe"
+        python .github/actions/viewer-build/check_thinlto.py probe "$probe"
+
     # A toy built with the toolchain file proves the compile and link against the sysroot (and the
     # guard that it did not read the runner's /usr) before the viewer's long build starts.
     - name: Prove the Linux toolchain on a toy
@@ -163,9 +165,10 @@ runs:
         cmake -S scripts/ci/linux-sysroot/probe -B "$probe" \
           -DCMAKE_TOOLCHAIN_FILE="$GITHUB_WORKSPACE/scripts/ci/linux-sysroot/toolchain.cmake" \
           -DCMAKE_BUILD_TYPE=Release -DCMAKE_VERBOSE_MAKEFILE=ON
-        cmake --build "$probe"
+        python .github/actions/viewer-build/build.py "$probe"
         "$probe/probe_cxx"
         "$probe/probe_c"
+        python .github/actions/viewer-build/check_thinlto.py probe "$probe"
         bash scripts/ci_report_glibc.sh "$probe"
         bash scripts/ci/linux-sysroot/check_host_leaks.sh "$VKSTORM_SYSROOT" "$probe" "$CC"
         # The guard must also fail when it should, in each of its three sections: exit code 1 and
@@ -173,7 +176,7 @@ runs:
         bad="$probe/contaminated"
         mkdir -p "$bad/CMakeFiles/x.dir"
         printf 'x.o: /usr/include/stdio.h \\\n /usr/include/c++/14/string\n' > "$bad/CMakeFiles/x.dir/x.o.d"
-        printf '%s\n' '/usr/bin/g++-14 -L/usr/lib/x86_64-linux-gnu x.o -o x /usr/lib/x86_64-linux-gnu/libc.so' > "$bad/CMakeFiles/x.dir/link.txt"
+        printf '%s\n' "$CXX -L/usr/lib/x86_64-linux-gnu x.o -o x /usr/lib/x86_64-linux-gnu/libc.so" > "$bad/CMakeFiles/x.dir/link.txt"
         printf '%s\n' 'FOO_LIBRARY:FILEPATH=/usr/lib/x86_64-linux-gnu/libfoo.so' > "$bad/CMakeCache.txt"
         status=0
         out=$(bash scripts/ci/linux-sysroot/check_host_leaks.sh "$VKSTORM_SYSROOT" "$bad" "$CC" 2>&1) || status=$?
@@ -199,7 +202,13 @@ runs:
       # autobuild 3.10.2 (the latest release) has no VS 2026 entries and logs "Unable to determine a suggested
       # AUTOBUILD_WIN_VSTOOLSET for vsver 180" on every command; setting the variable cannot silence it. Upstream main
       # d8c6236eac is 3.10.2 plus those entries (secondlife/autobuild #61): install it until a release carries them.
-      run: python -m pip install "autobuild @ git+https://github.com/secondlife/autobuild@d8c6236eac000eb301748ec6a1df3d0894309b4b" llsd
+      run: |
+        # Autobuild's pyzstd extension links with -flto outside CMake.
+        # Use the same LLD as the viewer instead of requiring LLVMgold in BFD.
+        if [[ "$RUNNER_OS" == Linux ]]; then
+          export LDFLAGS="${LDFLAGS:+$LDFLAGS }--ld-path=$VKSTORM_LLVM_ROOT/bin/ld.lld"
+        fi
+        python -m pip install "autobuild @ git+https://github.com/secondlife/autobuild@d8c6236eac000eb301748ec6a1df3d0894309b4b" llsd
 
     - name: Check installer version and payload
       shell: bash
@@ -227,6 +236,7 @@ runs:
       shell: bash
       env:
         BUILD_DIRECTORY: ${{ inputs.directory }}
+        VKSTORM_COMPILER: ${{ inputs.compiler }}
         VKSTORM_NEOJ2K: ${{ inputs.neoj2k }}
         VKSTORM_NEOJ2K_STATIC: ${{ inputs.neoj2k_static }}
       run: |
@@ -249,10 +259,10 @@ runs:
         if [[ "$RUNNER_OS" == Windows ]]; then
           # The flags used by the successful local Release build.
           export LL_BUILD='/MD /O2 /Ob2 /std:c++20 /permissive- /Zc:wchar_t /Zi /GR /DLL_RELEASE=1 /DNDEBUG /D_SECURE_STL=0 /D_HAS_ITERATOR_DEBUGGING=0 /DWIN32 /D_WINDOWS /DLL_WINDOWS=1 /DUNICODE /D_UNICODE /DWINVER=0x0601 /D_WIN32_WINNT=0x0601 /DLL_OS_DRAGDROP_ENABLED=1 /DLIB_NDOF=1'
-          options+=(-G 'Visual Studio 18 2026' -A x64 -DUSE_MESAZINK:BOOL=OFF -DUSE_INNOSETUP:BOOL=ON)
+          options+=(-G 'Visual Studio 18 2026' -A x64 -T "$VKSTORM_COMPILER" -DUSE_MESAZINK:BOOL=OFF -DUSE_INNOSETUP:BOOL=ON)
         else
           # Ubuntu 24.04's headers and libraries, through the toolchain file (VKSTORM_SYSROOT and
-          # VKSTORM_LINUX_COMPILER are in the environment); -ffp-contract=off and the other compile
+          # VKSTORM_LLVM_ROOT are in the environment); -ffp-contract=off and the other compile
           # flags are the viewer's own (indra/cmake/00-Common.cmake).
           options+=(-DCMAKE_TOOLCHAIN_FILE:FILEPATH="$GITHUB_WORKSPACE/scripts/ci/linux-sysroot/toolchain.cmake")
           options+=(-DUSE_MESAZINK:BOOL=OFF -DUSE_INNOSETUP:BOOL=OFF)
@@ -305,12 +315,9 @@ runs:
       shell: bash
       run: |
         cmake -S indra -B ${{ inputs.directory }} -DVS_CI_TRACE_COMPILE_CHECK:BOOL=ON
-        cmake --build ${{ inputs.directory }} --config ${{ env.VIEWER_BUILD_TYPE }} --target lltrace_compile_check --parallel 3
+        python .github/actions/viewer-build/build.py ${{ inputs.directory }} --config ${{ env.VIEWER_BUILD_TYPE }} --target lltrace_compile_check --parallel 3
 
-    # The GCC LTO link of vulkanstorm-bin writes its temporary objects to
-    # $TMPDIR. On a 26.04 host /tmp is an 8 GiB tmpfs, which overran
-    # ("lto-wrapper: fatal error: write: Disk quota exceeded", run
-    # 40710871603), so the build uses disk-backed temporary space.
+    # Keep temporary build files on disk rather than the runner's small /tmp tmpfs.
     - name: Prepare Linux temporary space and swap for the LTO link
       if: runner.os == 'Linux'
       shell: bash
@@ -337,7 +344,13 @@ runs:
 
     - name: Build viewer and stage runtime
       shell: bash
-      run: cmake --build ${{ inputs.directory }} --config ${{ env.VIEWER_BUILD_TYPE }} --parallel 3
+      run: python .github/actions/viewer-build/build.py ${{ inputs.directory }} --config ${{ env.VIEWER_BUILD_TYPE }} --parallel 3
+
+    - name: Verify viewer ThinLTO
+      shell: bash
+      env:
+        BUILD_DIRECTORY: ${{ inputs.directory }}
+      run: python .github/actions/viewer-build/check_thinlto.py viewer "$BUILD_DIRECTORY"
 
     # The exe's entry point (llcpucheck_win.cpp) must run on any x86-64 processor.
     - name: Check the CPU-check object holds no AVX2 code
@@ -463,7 +476,21 @@ runs:
       run: |
         set -euo pipefail
         cmake -S indra -B "${{ inputs.directory }}" -DLL_TESTS:BOOL=ON
-        cmake --build "${{ inputs.directory }}" --config "$VIEWER_BUILD_TYPE" --parallel 3 \
+        if [[ "$RUNNER_OS" == Linux ]]; then
+          # llmodel_decomposition needs GLU from the sysroot and SDL2 from the
+          # staged viewer. Keep both full library directories off the host tools' path.
+          test_libs=$(mktemp -d "$RUNNER_TEMP/test-gl.XXXXXX")
+          for soname in libGLU.so.1 libOpenGL.so.0 libGLdispatch.so.0; do
+            library="$VKSTORM_SYSROOT/usr/lib/x86_64-linux-gnu/$soname"
+            test -f "$library" || { echo "::error::Missing test runtime $library"; exit 1; }
+            ln -s "$library" "$test_libs/$soname"
+          done
+          sdl="$PWD/${{ inputs.directory }}/newview/packaged/lib/libSDL2-2.0.so.0"
+          test -f "$sdl" || { echo "::error::Missing test runtime $sdl"; exit 1; }
+          ln -s "$sdl" "$test_libs/"
+          export LD_LIBRARY_PATH="$test_libs${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+        fi
+        python .github/actions/viewer-build/build.py "${{ inputs.directory }}" --config "$VIEWER_BUILD_TYPE" --parallel 3 \
           --target INTEGRATION_TEST_lltrace INTEGRATION_TEST_llinventory_runtime INTEGRATION_TEST_jsonrpcws INTEGRATION_TEST_wsserver \
           llprimitive_tests INTEGRATION_TEST_llnightsky INTEGRATION_TEST_llmodel_decomposition \
           INTEGRATION_TEST_llcorehttp PROJECT_llmessage_TEST_llexperiencecache \
@@ -476,7 +503,7 @@ runs:
         # the J2K-only decoder) against neo-j2k itself, through its OpenJPEG-compatible headers
         # (indra/llimagej2cneo/CMakeLists.txt).
         if [ "${{ inputs.neoj2k }}" = true ]; then
-          cmake --build "${{ inputs.directory }}" --config "$VIEWER_BUILD_TYPE" --parallel 3 \
+          python .github/actions/viewer-build/build.py "${{ inputs.directory }}" --config "$VIEWER_BUILD_TYPE" --parallel 3 \
             --target llj2c_reduce_neoj2k_test llj2c_decodeguard_neoj2k_test llj2c_decoderlimits_neoj2k_test \
             llj2c_jp2_file_neoj2k_test llj2c_reduce_rule_test llimagej2c_corpus_tool
           for test in llj2c_reduce_neoj2k_test llj2c_decodeguard_neoj2k_test llj2c_decoderlimits_neoj2k_test llj2c_jp2_file_neoj2k_test llj2c_reduce_rule_test; do
@@ -485,10 +512,10 @@ runs:
             "$exe"
           done
         fi
-        # The credential-store tests stub LLControlGroup and link llui,
-        # which only MSVC's linker resolves; they have never linked on Linux.
+        # The credential-store tests stub LLControlGroup and link llui.
+        # They have never linked on Linux.
         if [ "$RUNNER_OS" = Windows ]; then
-          cmake --build "${{ inputs.directory }}" --config "$VIEWER_BUILD_TYPE" --parallel 3 \
+          python .github/actions/viewer-build/build.py "${{ inputs.directory }}" --config "$VIEWER_BUILD_TYPE" --parallel 3 \
             --target INTEGRATION_TEST_llsechandler_basic INTEGRATION_TEST_llsecapi
         fi
 

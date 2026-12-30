@@ -400,7 +400,7 @@ void LLViewerJoystick::init(bool autoenable)
 #if LL_WINDOWS && !LL_MESA_HEADLESS
             // space navigator is marked as DI8DEVCLASS_GAMECTRL in ndof lib
             device_type = DI8DEVCLASS_GAMECTRL;
-            win_callback = &di8_devices_callback;
+            win_callback = reinterpret_cast<void*>(&di8_devices_callback);
 #elif LL_DARWIN
             osx_callback = macos_devices_callback;
 
@@ -497,7 +497,7 @@ void LLViewerJoystick::initDevice(LLSD &guid)
 #if LL_WINDOWS && !LL_MESA_HEADLESS
     // space navigator is marked as DI8DEVCLASS_GAMECTRL in ndof lib
     device_type = DI8DEVCLASS_GAMECTRL;
-    win_callback = &di8_devices_callback;
+    win_callback = reinterpret_cast<void*>(&di8_devices_callback);
 #elif LL_DARWIN
     osx_callback = macos_devices_callback;
     if (mLastDeviceUUID.isMap())
@@ -562,12 +562,12 @@ bool LLViewerJoystick::initDevice(void * preffered_device /*LPDIRECTINPUTDEVICE8
         mNdofDev->manufacturer[0] = '\0';
     }
 #else
-#ifdef LL_LINUX
+#if defined(LL_LINUX) && !defined(__clang__)
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wstringop-truncation"
 #endif
     strncpy(mNdofDev->product, name.c_str(), sizeof(mNdofDev->product));
-#ifdef LL_LINUX
+#if defined(LL_LINUX) && !defined(__clang__)
 #pragma GCC diagnostic pop
 #endif
 

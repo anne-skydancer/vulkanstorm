@@ -357,7 +357,7 @@ void LLFloaterJoystick::refreshListOfDevices()
 #if LL_WINDOWS && !LL_MESA_HEADLESS
     // space navigator is marked as DI8DEVCLASS_GAMECTRL in ndof lib
     U32 device_type = DI8DEVCLASS_GAMECTRL;
-    win_calback = di8_list_devices_callback;
+    win_calback = reinterpret_cast<void*>(&di8_list_devices_callback);
 #elif LL_DARWIN
     U32 device_type = 0;
 #else
