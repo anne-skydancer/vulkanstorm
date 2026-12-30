@@ -81,6 +81,15 @@ include(ClangCLLTO)
 # Don't bother with a MinSizeRel or Debug builds.
 set(CMAKE_CONFIGURATION_TYPES "RelWithDebInfo;Release" CACHE STRING "Supported build types." FORCE)
 
+# Share the Unix warning policy with clang-cl. Keep /WX and -Werror
+# in their platform blocks so their existing build options still apply.
+set(_ll_warnings -Wall -Wno-sign-compare -Wno-trigraphs -Wno-reorder
+                 -Wno-unused-but-set-variable -Wno-unused-variable)
+if (CMAKE_CXX_COMPILER_ID STREQUAL "Clang" OR CMAKE_CXX_COMPILER_ID STREQUAL "AppleClang")
+  # libstdc++ headers and older platform headers use local typedefs.
+  list(APPEND _ll_warnings -Wno-unused-local-typedef)
+endif()
+
 # Platform-specific compilation flags.
 
 if (WINDOWS)
@@ -132,6 +141,9 @@ if (WINDOWS)
 
   # clang-cl ignores /MP and reports it under /WX; MSBuild still builds in parallel.
   if (CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
+    foreach(_warning IN LISTS _ll_warnings)
+      add_compile_options("/clang:${_warning}")
+    endforeach()
     # Keep multiply and add separately rounded, even when AVX2 enables FMA.
     add_compile_options(/clang:-ffp-contract=off)
   else()
@@ -269,13 +281,7 @@ if (DARWIN)
 endif(DARWIN)
 
 if (LINUX OR DARWIN)
-  add_compile_options(-Wall -Wno-sign-compare -Wno-trigraphs -Wno-reorder -Wno-unused-but-set-variable -Wno-unused-variable)
-
-  if (CMAKE_CXX_COMPILER_ID STREQUAL "Clang" OR CMAKE_CXX_COMPILER_ID STREQUAL "AppleClang")
-    # libstdc++ headers contain deprecated declarations that fail on clang
-    # macOS currently has many deprecated calls
-    add_compile_options(-Wno-unused-local-typedef)
-  endif()
+  add_compile_options(${_ll_warnings})
 
   if (CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
     add_compile_options(-Wno-stringop-truncation -Wno-parentheses -Wno-maybe-uninitialized)

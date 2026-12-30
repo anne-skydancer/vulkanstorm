@@ -1212,6 +1212,7 @@ LLAppViewerWin32::~LLAppViewerWin32()
 {
 }
 
+#if LL_SEND_CRASH_REPORTS && defined(LL_BUGSPLAT)
 // <FS:ND> Check if %TEMP% is defined and accessible (see FIRE-29623, sometimes BugSplat has problems to access TEMP, try to find out why)
 static void checkTemp()
 {
@@ -1256,6 +1257,7 @@ static void checkTemp()
     }
 }
 // </FS:ND>
+#endif
 
 bool LLAppViewerWin32::init()
 {
