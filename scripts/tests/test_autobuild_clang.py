@@ -4,7 +4,9 @@
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 import xml.etree.ElementTree as ET
@@ -19,6 +21,42 @@ def get_map(node, key):
 
 
 class CompilerSelection(unittest.TestCase):
+    @unittest.skipUnless(sys.platform.startswith('linux'), 'Linux compiler probe')
+    def test_fortify_probe(self):
+        compiler = shutil.which('clang++-18') or shutil.which('clang++')
+        if not compiler:
+            self.skipTest('Clang C++ compiler unavailable')
+        for predefined in (False, True):
+            with self.subTest(predefined=predefined), tempfile.TemporaryDirectory() as tmp:
+                source = Path(tmp)
+                flags = '-fuse-ld=/nonexistent-linker -U_FORTIFY_SOURCE'
+                if predefined:
+                    flags += ' -D_FORTIFY_SOURCE=3'
+                (source / 'CMakeLists.txt').write_text(f'''
+cmake_minimum_required(VERSION 3.18)
+project(FortifyProbe NONE)
+set(CMAKE_MODULE_PATH "{(ROOT / 'indra/cmake').as_posix()}")
+set(CMAKE_CXX_COMPILER "{compiler}")
+set(CMAKE_CXX_COMPILER_ARG1 "{flags}")
+set(ADDRESS_SIZE 64)
+set(LL_BUILD_ENV "-O2")
+include(00-Common)
+get_directory_property(definitions COMPILE_DEFINITIONS)
+list(FIND definitions "_FORTIFY_SOURCE=2" fortify_index)
+if({str(predefined).upper()})
+  if(NOT fortify_index EQUAL -1 OR FORTIFY_SOURCE_RES EQUAL 0)
+    message(FATAL_ERROR "A pre-existing fortify definition was overridden")
+  endif()
+else()
+  if(fortify_index EQUAL -1 OR NOT FORTIFY_SOURCE_RES EQUAL 0)
+    message(FATAL_ERROR "Fortify fallback was not enabled: ${{FORTIFY_SOURCE_ERR}}")
+  endif()
+endif()
+''')
+                result = subprocess.run(['cmake', '-S', str(source), '-B', str(source / 'build')],
+                                        capture_output=True, text=True)
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
     def test_pinned_ci_toolchain(self):
         config = json.loads((ROOT / '.github/build-platforms.json').read_text(encoding='utf-8'))
         version = config['_llvm']['version']
