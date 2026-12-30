@@ -450,7 +450,9 @@ int main() {
 }
 """)
 
-    def test_known_missing_children_use_bounded_requests(self):
+    def compile_child_recovery(self, test):
+        wearer = section("indra/newview/llattachmentdelivery.cpp", "const LLViewerObject* attachmentWearer(",
+                         "struct Session")
         members = section("indra/newview/llattachmentdelivery.cpp", "    struct ChildMiss",
                           "    // Check delivery against the live scene.")
         enqueue = section("indra/newview/llattachmentdelivery.cpp", "bool recoverCachedChild(",
@@ -492,6 +494,7 @@ struct LLViewerRegion {
     };
     void addVisibleChildCacheEntry(Entry*, Entry*) {}
     std::map<U32, Entry> entries;
+    size_t cacheLookups = 0;
     std::vector<U32> requested;
     bool isAlive() const { return true; }
     const LLViewerRegion& getHost() const { return *this; }
@@ -500,38 +503,44 @@ struct LLViewerRegion {
     void addCacheMissFull(U32 id) { requested.push_back(id); }
     Entry* getCacheEntry(U32 id, bool valid_only) {
         assert(!valid_only);
+        ++cacheLookups;
         auto it = entries.find(id);
         return it == entries.end() ? nullptr : &it->second;
     }
 };
 struct LLViewerObject {
     LLViewerRegion* region;
-    LLUUID id{1};
+    LLUUID id;
+    U32 local_id;
+    bool avatar = false;
+    const LLViewerObject* parent = nullptr;
     LLViewerRegion* getRegion() const { return region; }
-    U32 getLocalID() const { return 10; }
+    U32 getLocalID() const { return local_id; }
     LLUUID getID() const { return id; }
     bool isDead() const { return false; }
-    bool isAttachment() const { return id.id == 1; }
+    bool isAttachment() const { return !avatar; }
     bool isHUDAttachment() const { return false; }
-    bool isAvatar() const { return !isAttachment(); }
+    bool isAvatar() const { return avatar; }
     void afterReparent() {}
-    bool isOrphaned() const;
+    bool isOrphaned() const { return !parent; }
+    const LLViewerObject* getParent() const { return parent; }
     void addChild(LLViewerObject* childp);
 };
-const LLViewerObject* current_wearer;
-bool LLViewerObject::isOrphaned() const { return !current_wearer; }
 void LLViewerObject::addChild(LLViewerObject* childp) {
-    current_wearer = this;
+    childp->parent = this;
 """ + reparent + r"""
 }
-const LLViewerObject* attachmentWearer(const LLViewerObject&) { return current_wearer; }
+""" + wearer + r"""
 struct Agent {
     LLViewerRegion* region = nullptr;
     LLViewerRegion* getRegion() const { return region; }
 } gAgent;
 struct ObjectList {
-    LLViewerObject* root = nullptr;
-    LLViewerObject* findObject(LLUUID id) const { return id.id == 1 ? root : nullptr; }
+    std::map<int, LLViewerObject*> roots;
+    LLViewerObject* findObject(LLUUID id) const {
+        auto it = roots.find(id.id);
+        return it == roots.end() ? nullptr : it->second;
+    }
     void getUUIDFromLocal(LLUUID& id, U32 local, U32, U32) const {
         if (local == 20) id = {1}; // announced before the recovery tick
     }
@@ -545,16 +554,57 @@ namespace LLAttachmentDelivery {
 """ + enqueue + r"""
 }
 using namespace LLAttachmentDelivery;
-""" + orphans + r"""
+""" + orphans + test)
+
+    def test_unknown_wearers_do_not_block_child_recovery(self):
+        self.compile_child_recovery(r"""
 int main() {
     LLViewerRegion region;
-    LLViewerObject root{&region};
-    LLViewerObject wearer{&region, {2}}, other_wearer{&region, {3}};
-    current_wearer = &other_wearer;
+    LLViewerObject orphan{&region, {1}, 10}, visible{&region, {2}, 20};
+    LLViewerObject friend_avatar{&region, {3}, 30, true}, late_avatar{&region, {4}, 40, true};
     gAgent.region = &region;
-    gObjectList.root = &root;
+    gObjectList.roots = {{1, &orphan}, {2, &visible}};
+    friend_avatar.addChild(&visible);
+    auto now = Session::Clock::now();
+
+    // A filtered avatar may never arrive. Its children must not starve a visible friend.
+    for (U32 id = 1000; id < 1256; ++id) region.mOrphanMap[10].push_back(id);
+    region.findOrphans(orphan);
+    if (state.checkChildren(region, now)) region.retryDeferredAttachmentOrphans();
+    region.mOrphanMap[20] = {2000};
+    region.findOrphans(visible);
+    state.checkChildren(region, now + std::chrono::seconds(1));
+    assert((region.requested == std::vector<U32>{2000}));
+    assert(state.deferredChildren.empty() && region.mOrphanMap.at(10).size() == 256);
+
+    // A late wearer still recovers its children, excluding any killed while waiting.
+    forgetCachedChild(region, 1000);
+    const auto lookups = region.cacheLookups;
+    if (state.checkChildren(region, now + std::chrono::seconds(60))) region.retryDeferredAttachmentOrphans();
+    assert(region.requested.size() == 1 && state.deferredChildren.empty());
+    assert(region.cacheLookups == lookups); // no periodic sweep of the orphan's children
+    late_avatar.addChild(&orphan);
+    assert(region.mOrphanMap.empty() && state.deferredChildren.size() == 255);
+    state.checkChildren(region, now + std::chrono::seconds(61));
+    assert((region.requested == std::vector<U32>{2000, 1001, 1002, 1003, 1004}));
+    for (int tick = 62; tick <= 210; ++tick)
+        state.checkChildren(region, now + std::chrono::seconds(tick));
+    assert(state.deferredChildren.empty() && region.requested.size() == 256);
+    for (U32 i = 1; i < 256; ++i) assert(region.requested[i] == 1000 + i);
+}
+""")
+
+    def test_known_missing_children_use_bounded_requests(self):
+        self.compile_child_recovery(r"""
+int main() {
+    LLViewerRegion region;
+    LLViewerObject root{&region, {1}, 10};
+    LLViewerObject wearer{&region, {2}, 20, true}, other_wearer{&region, {3}, 30, true};
+    root.parent = &other_wearer;
+    gAgent.region = &region;
+    gObjectList.roots = {{1, &root}};
     recoverCachedChild(root, 19); // associated with another wearer before flush
-    current_wearer = &wearer;
+    root.parent = &wearer;
     for (U32 id = 20; id <= 26; ++id) assert(recoverCachedChild(root, id));
     assert(recoverCachedChild(root, 21)); // duplicate
     forgetCachedChild(region, 22); // explicit kill without a cache entry
@@ -570,11 +620,12 @@ int main() {
     assert(region.requested.size() == 2);
 
     // Discover a missing child before its root has been attached to an avatar.
-    current_wearer = nullptr;
+    root.parent = nullptr;
     region.mOrphanMap[10] = {100, 101};
     region.findOrphans(root);
     state.checkChildren(region, now + std::chrono::seconds(2));
-    assert(region.requested.size() == 2 && state.deferredChildren.contains(101));
+    assert(region.requested.size() == 2 && state.deferredChildren.empty());
+    assert((region.mOrphanMap.at(10) == std::vector<U32>{100, 101}));
     forgetCachedChild(region, 100);
     wearer.addChild(&root);
     state.checkChildren(region, now + std::chrono::seconds(3));
