@@ -2891,6 +2891,8 @@ void LLViewerRegion::decodeBoundingInfo(LLVOCacheEntry* entry)
                 else
                 {
                     entry->setBoundingInfo(pos, scale);
+                    LLAttachmentDelivery::traceArrival(LLAttachmentDelivery::TraceEvent::CachedOrphan,
+                        LLUUID::null, entry->getLocalID(), parent_id, getHost().getAddress(), getHost().getPort());
                     mOrphanMap[parent_id].push_back(entry->getLocalID());
                 }
             }

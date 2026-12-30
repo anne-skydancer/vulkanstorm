@@ -52,6 +52,7 @@
 #include "mean_collision_data.h"
 
 #include "llagent.h"
+#include "llattachmentdelivery.h"
 #include "llagentbenefits.h"
 #include "llagentcamera.h"
 #include "llcallingcard.h"
@@ -5453,6 +5454,8 @@ void process_avatar_appearance(LLMessageSystem *mesgsys, void **user_data)
     LL_PROFILE_ZONE_SCOPED_CATEGORY_NETWORK;
     LLUUID uuid;
     mesgsys->getUUIDFast(_PREHASH_Sender, _PREHASH_ID, uuid);
+    LLAttachmentDelivery::traceArrival(LLAttachmentDelivery::TraceEvent::Appearance,
+        uuid, 0, 0, mesgsys->getSenderIP(), mesgsys->getSenderPort());
 
     LLViewerObject* objp = gObjectList.findObject(uuid);
     // <Vulkanstorm> the id comes from the network: do not cast an object that is not an avatar

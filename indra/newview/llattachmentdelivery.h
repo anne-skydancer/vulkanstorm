@@ -30,4 +30,10 @@ void appearance(LLVOAvatar& avatar, Outfit&& outfit);
 void depart(LLVOAvatar& avatar);
 void crossing(LLVOAvatar& avatar);
 void leaveRegion(LLViewerRegion* region);
+
+// Temporary, opt-in arrival diagnostics. Event limits last for one viewer session.
+enum class TraceEvent { AvatarMapping, FullAvatar, UnknownLocal, LiveOrphan, CachedOrphan,
+                        Appearance, AcceptedAppearance, Count };
+void traceArrival(TraceEvent event, const LLUUID& id, U32 local_id, U32 parent_id,
+                  U32 ip, U32 port);
 }
