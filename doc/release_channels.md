@@ -107,7 +107,7 @@ and keeps one sticky comment on it (marker `<!-- pr-readiness -->`, edited in
 place by the bot, never a new comment per run). It reruns on the events that
 can change the answer: PR open, push, reopen, ready for review and base
 change; reviews and review comments; the end of a Build Viewer, Build Windows, Build Linux,
-Check PR, CI lint, CodeQL, FreeBSD runner image or PR review event run; and a
+Check PR, CI lint, Vulkanstorm CodeQL (CodeQL on canary), FreeBSD runner image or PR review event run; and a
 push to a `vkstorm-*` line, which can make an open PR conflict. One run per PR
 at a time.
 
