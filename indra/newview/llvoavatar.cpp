@@ -661,6 +661,8 @@ void LLVOAvatar::registerEarlyAppearance(const LLUUID& av_id)
     constexpr size_t MAX_EARLY_APPEARANCES = 4096;
     if (sEarlyAppearanceList.size() >= MAX_EARLY_APPEARANCES)
     {
+        LLAttachmentDelivery::traceArrival(LLAttachmentDelivery::TraceEvent::EarlyAppearance,
+                                           av_id, 0, 0, 0, 0, {.detail = "list_full"});
         static bool warned = false;
         if (!warned)
         {
@@ -865,6 +867,9 @@ LLVOAvatar::LLVOAvatar(const LLUUID& id,
         // remain on the list until the next teleport. This is a resource leak
         // but we expect it to be small enough per-session to not cause problems.
         sEarlyAppearanceList.erase(it);
+        LLAttachmentDelivery::traceArrival(LLAttachmentDelivery::TraceEvent::EarlyAppearance,
+            id, 0, 0, regionp ? regionp->getHost().getAddress() : 0,
+            regionp ? regionp->getHost().getPort() : 0, {.detail = "request_again"});
         LL_INFOS("Avatar") << "Re-requesting AvatarAppearance for new avatar " << id << LL_ENDL;
         LLAvatarPropertiesProcessor::getInstance()->sendAvatarTexturesRequest(getID());
     }
@@ -11217,12 +11222,19 @@ bool resolve_appearance_version(const LLAppearanceMessageContents& contents, S32
 //-----------------------------------------------------------------------------
 void LLVOAvatar::processAvatarAppearance( LLMessageSystem* mesgsys )
 {
+    const auto trace_rejection = [&](const char* reason)
+    {
+        if (!isSelf())
+            LLAttachmentDelivery::traceArrival(LLAttachmentDelivery::TraceEvent::RejectedAppearance,
+                getID(), getLocalID(), 0, mesgsys->getSenderIP(), mesgsys->getSenderPort(), {.detail = reason});
+    };
     static LLCachedControl<bool> enable_verbose_dumps(gSavedSettings, "DebugAvatarAppearanceMessage");
     static LLCachedControl<bool> block_avatar_appearance_messages(gSavedSettings, "BlockAvatarAppearanceMessages");
 
     std::string dump_prefix = getDebugName() + (isSelf() ? "_s_" : "_o_");
     if (block_avatar_appearance_messages)
     {
+        trace_rejection("blocked");
         LL_WARNS() << "Blocking AvatarAppearance message" << LL_ENDL;
         return;
     }
@@ -11240,12 +11252,14 @@ void LLVOAvatar::processAvatarAppearance( LLMessageSystem* mesgsys )
     S32 appearance_version;
     if (!resolve_appearance_version(*contents, appearance_version))
     {
+        trace_rejection("invalid_version");
         LL_WARNS() << "bad appearance version info, discarding" << LL_ENDL;
         return;
     }
     //llassert(appearance_version > 0);
     if (appearance_version > 1)
     {
+        trace_rejection("unsupported_version");
         LL_WARNS() << "unsupported appearance version " << appearance_version << ", discarding appearance message" << LL_ENDL;
         return;
     }
@@ -11293,6 +11307,7 @@ void LLVOAvatar::processAvatarAppearance( LLMessageSystem* mesgsys )
     auto num_params = contents->mParamWeights.size();
     if (num_params <= 1)
     {
+        trace_rejection("missing_params");
         // In this case, we have no reliable basis for knowing
         // appearance version, which may cause us to look for baked
         // textures in the wrong place and flag them as missing

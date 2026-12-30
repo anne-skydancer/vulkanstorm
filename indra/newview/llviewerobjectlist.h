@@ -188,6 +188,8 @@ public:
     bool mWasPaused;
 
     bool isAttachmentBlocked(const LLUUID& id, bool wearer) const;
+    // Read-only diagnostics must never allocate a simulator index.
+    LLUUID peekUUIDFromLocal(U32 local_id, U32 ip, U32 port) const;
     void getUUIDFromLocal(LLUUID &id,
                                 const U32 local_id,
                                 const U32 ip,

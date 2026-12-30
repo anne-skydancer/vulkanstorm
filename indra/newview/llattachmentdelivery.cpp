@@ -15,6 +15,7 @@
 #include <array>
 #include <chrono>
 #include <memory>
+#include <tuple>
 
 namespace LLAttachmentDelivery
 {
@@ -46,6 +47,12 @@ struct Session
     LLViewerRegion* interestRegion = nullptr; // current visit only, cleared on departure
     Clock::time_point nextInterestCheck{};
     std::map<LLUUID, Wearer> people;
+    std::array<size_t, static_cast<size_t>(TraceEvent::Count)> traceCounts{};
+    std::map<std::tuple<U32, U32, U32>, U64> traceUnknown;
+    U64 sequence = 0;
+    U32 visit = 0;
+    Clock::time_point nextSnapshot{};
+    unsigned snapshots = 0;
 
     struct ChildMiss
     {
@@ -224,6 +231,9 @@ struct Session
                 ? missingRoots(*av, person.outfit)
                 : !av->isFullyLoaded();
             if (!pending || gObjectList.isAttachmentBlocked(id, true)) continue;
+            traceArrival(TraceEvent::InterestReset, id, live->getLocalID(), 0,
+                         region->getHost().getAddress(), region->getHost().getPort(),
+                         {.detail = person.outfitRegion == region ? "missing_roots" : "not_loaded"});
             region->resetInterestList();
             return;
         }
@@ -231,6 +241,73 @@ struct Session
 };
 
 std::unique_ptr<Session> session;
+
+void traceWearer(LLViewerRegion& region, LLVOAvatar& avatar, const Wearer& person,
+                 size_t& roots, bool& truncated)
+{
+    const auto& host = region.getHost();
+    const bool current = person.outfitRegion == &region;
+    LL_DEBUGS("AvatarArrivalTrace") << "event=wearer sequence=" << ++session->sequence
+        << " visit=" << session->visit << " snapshot=" << session->snapshots
+        << " avatar=" << avatar.getID() << " local=" << avatar.getLocalID()
+        << " mapped=" << gObjectList.peekUUIDFromLocal(avatar.getLocalID(), host.getAddress(), host.getPort())
+        << " appearance=" << current << " loaded=" << avatar.isFullyLoaded();
+    if (current)
+    {
+        LL_CONT << " expected=" << person.outfit.size() << " unnamed=" << person.outfit.unnamed.size();
+        for (const auto& [task, point] : person.outfit.tasks)
+        {
+            if (roots >= 2048) { truncated = true; break; }
+            ++roots;
+            auto* root = gObjectList.findObject(task);
+            const auto joint = avatar.mAttachmentPoints.find(point);
+            const auto* attachment = joint == avatar.mAttachmentPoints.end() ? nullptr : joint->second;
+            LL_CONT << " {task=" << task << " point=" << static_cast<unsigned>(point)
+                    << " blocked=" << gObjectList.isAttachmentBlocked(task, false)
+                    << " hud=" << (attachment && attachment->getIsHUDAttachment());
+            if (!root) LL_CONT << " state=missing";
+            else
+            {
+                LL_CONT << " local=" << root->getLocalID() << " dead=" << root->isDead()
+                        << " same_region=" << (root->getRegion() == &region)
+                        << " parent_is_avatar=" << (root->getParent() == &avatar);
+                if (point) LL_CONT << " at_point=" << (attachment && attachment->isObjectAttached(root));
+            }
+            LL_CONT << "}";
+        }
+    }
+    LL_ENDL;
+}
+
+void traceSnapshot(Session::Clock::time_point now)
+{
+    if (session->snapshots >= 7 || now < session->nextSnapshot) return;
+    LL_DEBUGS("AvatarArrivalTrace") << "";
+    auto* region = gAgent.getRegion();
+    if (!region) return;
+    session->nextSnapshot = now + std::chrono::seconds(30);
+    ++session->snapshots;
+    size_t avatars = 0;
+    size_t roots = 0;
+    bool avatars_truncated = false;
+    bool roots_truncated = false;
+    for (const auto& [id, person] : session->people)
+    {
+        auto* live = gObjectList.findObject(id);
+        if (!live || live != person.instance || live->isDead() || live->getRegion() != region) continue;
+        if (avatars >= 256) { avatars_truncated = true; break; }
+        auto* avatar = live->asAvatar();
+        if (!avatar) continue;
+        ++avatars;
+        traceWearer(*region, *avatar, person, roots, roots_truncated);
+    }
+    LL_CONT << "event=snapshot sequence=" << ++session->sequence << " visit=" << session->visit
+            << " snapshot=" << session->snapshots << " region=" << region->getRegionID()
+            << " ip=" << region->getHost().getAddress() << " port=" << region->getHost().getPort()
+            << " avatars=" << avatars << " avatars_truncated=" << avatars_truncated
+            << " roots=" << roots << " roots_truncated=" << roots_truncated
+            << " unresolved=" << session->traceUnknown.size() << LL_ENDL;
+}
 
 Wearer* lookup(LLVOAvatar& avatar)
 {
@@ -264,6 +341,9 @@ void appearance(LLVOAvatar& avatar, Outfit&& outfit)
     if (!session) return;
     auto* person = lookup(avatar);
     if (!person) return;
+    if (auto* region = avatar.getRegion())
+        traceArrival(TraceEvent::AcceptedAppearance, avatar.getID(), avatar.getLocalID(), 0,
+                     region->getHost().getAddress(), region->getHost().getPort(), {.expected = outfit.size()});
     std::sort(outfit.unnamed.begin(), outfit.unnamed.end());
     if (person->revision && person->outfitRegion == avatar.getRegion() && person->outfit == outfit)
     {
@@ -368,14 +448,76 @@ void restartInterestClock()
 void changeRegion()
 {
     restartInterestClock();
-    if (session) session->clearChildRequests();
+    if (!session) return;
+    session->clearChildRequests();
+    ++session->visit;
+    session->traceCounts.fill(0);
+    session->traceUnknown.clear();
+    session->snapshots = 0;
+    session->nextSnapshot = {};
 }
 
 void tick(bool in_world)
 {
     if (!session) return;
     const auto at = Session::Clock::now();
-    if (in_world) session->checkInterest(at);
+    if (in_world)
+    {
+        traceSnapshot(at);
+        session->checkInterest(at);
+    }
+}
+
+void traceArrival(TraceEvent event, const LLUUID& id, U32 local_id, U32 parent_id,
+                  U32 ip, U32 port, TraceInfo info)
+{
+    LL_DEBUGS("AvatarArrivalTrace") << "";
+    if (!on_main_thread() || !session) return;
+    constexpr size_t limit = 2048;
+    const auto category = static_cast<size_t>(event);
+    const auto key = std::make_tuple(ip, port, local_id);
+    U64 miss = 0;
+    if (event == TraceEvent::AvatarMapping || event == TraceEvent::ObjectMapping || event == TraceEvent::Kill)
+    {
+        // A terse miss doesn't identify the object. Preserve the next assignment,
+        // even for a non-avatar, and allow another miss after local ID reuse.
+        if (id.notNull() || event == TraceEvent::Kill)
+        {
+            auto pending = session->traceUnknown.find(key);
+            if (pending != session->traceUnknown.end())
+            {
+                miss = pending->second;
+                session->traceUnknown.erase(pending);
+            }
+        }
+        if (event == TraceEvent::Kill && id.isNull() && !miss) return;
+        if (event == TraceEvent::ObjectMapping && !miss &&
+            (info.mapped.isNull() || info.mapped == id)) return;
+    }
+    if (category >= session->traceCounts.size() || session->traceCounts[category] >= limit) return;
+    if (event == TraceEvent::UnknownLocal &&
+        !session->traceUnknown.try_emplace(key, session->sequence + 1).second) return;
+    const size_t count = ++session->traceCounts[category];
+    static constexpr const char* names[] = { "avatar_mapping", "full_avatar", "unknown_local",
+        "live_orphan", "cached_orphan", "appearance", "accepted_appearance", "object_mapping",
+        "avatar_removal", "missing_object", "cached_avatar", "rejected_avatar", "reunited", "interest_reset",
+        "kill", "early_appearance", "rejected_appearance", "cache_recovery" };
+    static_assert(std::size(names) == static_cast<size_t>(TraceEvent::Count));
+    LL_CONT << "event=" << names[category] << " sequence=" << ++session->sequence
+            << " visit=" << session->visit << " uuid=" << id
+            << " local=" << local_id << " parent=" << parent_id
+            << " ip=" << ip << " port=" << port;
+    if (info.detail) LL_CONT << " detail=" << info.detail;
+    if (info.index) LL_CONT << " index=" << info.index << " previous=" << info.mapped;
+    if (event == TraceEvent::CacheRecovery) LL_CONT << " input_uuid=" << info.mapped;
+    if (miss) LL_CONT << " miss_sequence=" << miss;
+    if (info.expected >= 0) LL_CONT << " expected=" << info.expected;
+    if (parent_id) LL_CONT << " parent_mapped=" << gObjectList.peekUUIDFromLocal(parent_id, ip, port);
+    if (event == TraceEvent::FullAvatar || event == TraceEvent::CacheRecovery ||
+        event == TraceEvent::AcceptedAppearance ||
+        (event == TraceEvent::Appearance && local_id))
+        LL_CONT << " mapped=" << gObjectList.peekUUIDFromLocal(local_id, ip, port);
+    LL_CONT << " limit_reached=" << (count == limit) << LL_ENDL;
 }
 
 void finish()

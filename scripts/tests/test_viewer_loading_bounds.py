@@ -35,6 +35,172 @@ class ViewerLoadingBounds(unittest.TestCase):
             subprocess.run(command, check=True, cwd=work, env=env)
             subprocess.run([str(work / "test.exe")], check=True, cwd=work, env=env)
 
+    def test_avatar_arrival_trace(self):
+        """Exercise the real table operations and diagnostic limits without a simulator."""
+        objects = "indra/newview/llviewerobjectlist.cpp"
+        delivery = "indra/newview/llattachmentdelivery.cpp"
+        header = "indra/newview/llattachmentdelivery.h"
+        self.compile_and_run(r"""
+#include <array>
+#include <cassert>
+#include <chrono>
+#include <map>
+#include <sstream>
+#include <tuple>
+#include <unordered_map>
+#include <vector>
+using U8 = unsigned char;
+using S32 = int;
+using U32 = unsigned;
+using U64 = unsigned long long;
+struct LLUUID {
+    U32 value = 0;
+    static const LLUUID null;
+    auto operator<=>(const LLUUID&) const = default;
+    bool isNull() const { return !value; }
+    bool notNull() const { return !!value; }
+};
+const LLUUID LLUUID::null{};
+std::ostream& operator<<(std::ostream& os, LLUUID id) { return os << id.value; }
+bool enabled = false, main_thread = true;
+bool on_main_thread() { return main_thread; }
+std::vector<std::string> lines;
+char endLine() { return '\n'; }
+#define LL_DEBUGS(tag) do { if (enabled) { std::ostringstream _out; _out
+#define LL_CONT _out
+#define LL_ENDL endLine(); lines.push_back(_out.str()); } } while (false)
+#define LL_PROFILE_ZONE_SCOPED_CATEGORY_NETWORK
+struct LLViewerRegion {
+    const auto& getHost() const { return *this; }
+    U32 getAddress() const { return 1; }
+    U32 getPort() const { return 2; }
+    LLUUID getRegionID() const { return {99}; }
+} region;
+struct Agent { LLViewerRegion* getRegion() { return &region; } } gAgent;
+struct LLViewerObject {
+    LLUUID id;
+    U32 mLocalID, mRegionIndex = 0;
+    bool avatar = true;
+    const LLUUID& getID() const { return id; }
+    U32 getLocalID() const { return mLocalID; }
+    bool isAvatar() const { return avatar; }
+    bool isDead() const { return false; }
+    LLViewerRegion* getRegion() const { return &region; }
+    LLViewerObject* getParent() const { return nullptr; }
+    LLViewerObject* asAvatar() { return this; }
+    bool isFullyLoaded() const { return true; }
+    struct Joint {
+        bool getIsHUDAttachment() const { return false; }
+        bool isObjectAttached(const LLViewerObject*) const { return false; }
+    };
+    std::map<S32, Joint*> mAttachmentPoints{};
+};
+using LLVOAvatar = LLViewerObject;
+struct LLViewerObjectList {
+    U32 sSimulatorMachineIndex = 1;
+    std::map<U64, U32> mIPAndPortToIndex;
+    std::unordered_map<U64, LLUUID> mIndexAndLocalIDToUUID;
+    std::map<LLUUID, LLViewerObject> live;
+    LLViewerObject* findObject(LLUUID id) {
+        auto it = live.find(id);
+        return it == live.end() ? nullptr : &it->second;
+    }
+    bool isAttachmentBlocked(LLUUID, bool) const { return false; }
+    LLUUID peekUUIDFromLocal(U32, U32, U32) const;
+    bool removeFromLocalIDTable(LLViewerObject*);
+    void setUUIDAndLocal(const LLUUID&, U32, U32, U32, LLViewerObject*);
+} gObjectList;
+namespace LLAttachmentDelivery {
+""" + section(header, "struct Outfit", "void start()") + section(header, "enum class TraceEvent", "\n}\n") + section(
+            delivery, "using StartupClock", "const LLViewerObject* attachmentWearer") + section(
+            delivery, "struct Session", "    struct ChildMiss") + r"""
+    void clearChildRequests() {}
+} state, *session = &state;
+""" + section(delivery, "void traceWearer(", "Wearer* lookup(") + section(
+            delivery, "void restartInterestClock()", "void tick(") + section(
+            delivery, "void traceArrival(", "void finish()") + r"""
+}
+""" + section(objects, "LLUUID LLViewerObjectList::peekUUIDFromLocal", "void LLViewerObjectList::getUUIDFromLocal") + section(
+            objects, "bool LLViewerObjectList::removeFromLocalIDTable", "S32 gFullObjectUpdates") + r"""
+using namespace LLAttachmentDelivery;
+bool last(const char* text) { return !lines.empty() && lines.back().find(text) != std::string::npos; }
+int main() {
+    auto& list = gObjectList;
+    const auto miss = [](U32 port) { traceArrival(TraceEvent::UnknownLocal, {}, 7, 0, 1, port); };
+    const auto now = Session::Clock::now();
+    LLViewerObject a{{42}, 7}, b{{43}, 7, 0, false};
+    miss(2);
+    traceSnapshot(now);
+    list.setUUIDAndLocal(a.id, 7, 1, 2, &a);
+    assert(list.removeFromLocalIDTable(&a));
+    enabled = true;
+    main_thread = false;
+    miss(2);
+    main_thread = true;
+    assert(lines.empty() && state.traceUnknown.empty() && !state.snapshots);
+    assert(list.peekUUIDFromLocal(7, 1, 3).isNull() && list.mIPAndPortToIndex.size() == 1);
+    assert(list.mIndexAndLocalIDToUUID.empty());
+    miss(2);
+    miss(2);
+    miss(3);
+    assert(lines.size() == 2 && state.traceUnknown.size() == 2);
+    list.setUUIDAndLocal(a.id, 7, 1, 2, &a);
+    assert(last("avatar_mapping sequence=3") && last("miss_sequence=1 "));
+    traceArrival(TraceEvent::CacheRecovery, a.id, 7, 0, 1, 2, {.mapped = b.id});
+    assert(last("uuid=42 ") && last("input_uuid=43 ") && last("mapped=42 "));
+    traceArrival(TraceEvent::LiveOrphan, {}, 9, 7, 1, 2);
+    assert(last("parent_mapped=42 "));
+    list.setUUIDAndLocal(b.id, 7, 1, 2, &b);
+    assert(last("object_mapping") && last("previous=42 "));
+    assert(!list.removeFromLocalIDTable(&a) && last("detail=mismatch"));
+    assert(list.peekUUIDFromLocal(7, 1, 2) == b.id);
+    assert(list.removeFromLocalIDTable(&b));
+    assert(!list.removeFromLocalIDTable(&a) && last("detail=absent"));
+    miss(2);
+    assert(last("unknown_local") && state.traceUnknown.size() == 2);
+    traceArrival(TraceEvent::Kill, {}, 7, 0, 1, 2);
+    assert(last("kill") && last("miss_sequence="));
+    list.setUUIDAndLocal(a.id, 7, 1, 2, &a);
+    assert(!last("miss_sequence="));
+    list.setUUIDAndLocal(b.id, 7, 1, 3, &b);
+    assert(last("object_mapping") && last("miss_sequence=2 ") && state.traceUnknown.empty());
+    assert(list.removeFromLocalIDTable(&a) && last("detail=erased"));
+
+    changeRegion();
+    const auto before = state.sequence;
+    for (U32 n = 0; n < 2100; ++n) miss(n);
+    assert(last("limit_reached=1") && state.sequence == before + 2048);
+    restartInterestClock();
+    assert(state.traceUnknown.size() == 2048);
+    traceArrival(TraceEvent::AcceptedAppearance, a.id, 7, 0, 1, 2, {.expected = 5});
+    assert(last("parent=0 ") && last("expected=5 ") && last("mapped=0 "));
+    changeRegion();
+    assert(state.traceUnknown.empty());
+    miss(2);
+    assert(last("visit=2 ") && state.sequence == before + 2050);
+    for (U32 n = 1; n <= 257; ++n) {
+        auto& obj = list.live[{n}];
+        obj.id = {n};
+        obj.mLocalID = n;
+        state.people[obj.id].instance = &obj;
+    }
+    auto& first = state.people[{1}];
+    first.outfitRegion = &region;
+    for (U32 n = 300; n < 2350; ++n) first.outfit.tasks[{n}] = 0;
+    traceSnapshot(now);
+    assert(last("avatars=256 avatars_truncated=1 roots=2048 roots_truncated=1"));
+    first.outfitRegion = nullptr;
+    const auto count = lines.size();
+    traceSnapshot(now + std::chrono::seconds(29));
+    assert(lines.size() == count);
+    for (int n = 1; n <= 7; ++n) traceSnapshot(now + std::chrono::seconds(30*n));
+    assert(lines.size() == count + 6*257 && last("snapshot=7 ") && last("roots=0 "));
+    changeRegion();
+    traceSnapshot(now);
+    assert(last("visit=3 snapshot=1 "));
+}
+""")
+
     def test_retry_deadlines_and_cancellation(self):
         self.compile_and_run(r"""
 #include <cassert>
@@ -434,6 +600,8 @@ struct ObjectList {
 } gObjectList;
 namespace LLAttachmentDelivery {
 U32 forgotten = 0;
+enum class TraceEvent { Kill };
+void traceArrival(TraceEvent, const LLUUID&, U32, U32, U32, U32) {}
 void forgetCachedChild(const LLViewerRegion&, U32 id) { forgotten = id; }
 }
 std::ostringstream log_stream;

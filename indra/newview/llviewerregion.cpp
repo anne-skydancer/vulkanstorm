@@ -1329,6 +1329,9 @@ void LLViewerRegion::removeActiveCacheEntry(LLVOCacheEntry* entry, LLDrawable* d
         else //parent not in cache.
         {
             //this happens only when parent is not cacheable.
+            LLAttachmentDelivery::traceArrival(LLAttachmentDelivery::TraceEvent::CachedOrphan,
+                LLUUID::null, entry->getLocalID(), entry->getParentID(), getHost().getAddress(),
+                getHost().getPort(), {.detail = "evicted"});
             mOrphanMap[entry->getParentID()].push_back(entry->getLocalID());
         }
     }
@@ -2959,6 +2962,9 @@ void LLViewerRegion::decodeBoundingInfo(LLVOCacheEntry* entry)
                 else
                 {
                     entry->setBoundingInfo(pos, scale);
+                    LLAttachmentDelivery::traceArrival(LLAttachmentDelivery::TraceEvent::CachedOrphan,
+                        LLUUID::null, entry->getLocalID(), parent_id, getHost().getAddress(),
+                        getHost().getPort(), {.detail = "decoded"});
                     mOrphanMap[parent_id].push_back(entry->getLocalID());
                 }
             }

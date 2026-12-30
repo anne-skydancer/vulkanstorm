@@ -34,6 +34,7 @@
 #include "llwindow.h"       // decBusyCount()
 
 #include "llviewercontrol.h"
+#include "llattachmentdelivery.h"
 #include "llface.h"
 #include "llvoavatar.h"
 #include "llviewerobject.h"
@@ -148,6 +149,14 @@ bool LLViewerObjectList::isAttachmentBlocked(const LLUUID& id, bool wearer) cons
         id, wearer ? LLAssetType::AT_PERSON : LLAssetType::AT_OBJECT);
 }
 
+LLUUID LLViewerObjectList::peekUUIDFromLocal(U32 local_id, U32 ip, U32 port) const
+{
+    const auto host = mIPAndPortToIndex.find((U64(ip) << 32) | port);
+    if (host == mIPAndPortToIndex.end() || !host->second) return LLUUID::null;
+    const auto entry = mIndexAndLocalIDToUUID.find((U64(host->second) << 32) | local_id);
+    return entry == mIndexAndLocalIDToUUID.end() ? LLUUID::null : entry->second;
+}
+
 void LLViewerObjectList::getUUIDFromLocal(LLUUID &id,
                                           const U32 local_id,
                                           const U32 ip,
@@ -194,6 +203,16 @@ bool LLViewerObjectList::removeFromLocalIDTable(LLViewerObject* objectp)
         U64 indexid = (((U64)objectp->mRegionIndex) << 32) | (U64)local_id;
 
         auto iter = mIndexAndLocalIDToUUID.find(indexid);
+        if (objectp->isAvatar())
+        {
+            // The object may already have crossed regions. Use the actual table index.
+            const auto& mapped = iter == mIndexAndLocalIDToUUID.end() ? LLUUID::null : iter->second;
+            LLAttachmentDelivery::traceArrival(LLAttachmentDelivery::TraceEvent::AvatarRemoval,
+                objectp->getID(), local_id, 0, 0, 0,
+                {.detail = iter == mIndexAndLocalIDToUUID.end() ? "absent" :
+                           mapped == objectp->getID() ? "erased" : "mismatch",
+                 .mapped = mapped, .index = objectp->mRegionIndex});
+        }
         if (iter == mIndexAndLocalIDToUUID.end())
         {
             return false;
@@ -233,7 +252,11 @@ void LLViewerObjectList::setUUIDAndLocal(const LLUUID &id,
     objectp->mRegionIndex = index; // should never be zero, sSimulatorMachineIndex starts from 1
     U64 indexid = (((U64)index) << 32) | (U64)local_id;
 
-    mIndexAndLocalIDToUUID[indexid] = id;
+    auto& mapped = mIndexAndLocalIDToUUID[indexid];
+    LLAttachmentDelivery::traceArrival(objectp->isAvatar() ? LLAttachmentDelivery::TraceEvent::AvatarMapping
+                                                           : LLAttachmentDelivery::TraceEvent::ObjectMapping,
+                                       id, local_id, 0, ip, port, {.mapped = mapped, .index = index});
+    mapped = id;
 
     //LL_INFOS() << "Adding object to table, full ID " << id
     //  << ", local ID " << local_id << ", ip " << ip << ":" << port << LL_ENDL;
@@ -273,6 +296,10 @@ void LLViewerObjectList::processUpdateCore(LLViewerObject* objectp,
     if (objectp->isDead())
     {
         // The update failed
+        if (objectp->isAvatar())
+            LLAttachmentDelivery::traceArrival(LLAttachmentDelivery::TraceEvent::RejectedAvatar,
+                objectp->getID(), objectp->getLocalID(), 0, msg ? msg->getSenderIP() : 0,
+                msg ? msg->getSenderPort() : 0, {.detail = from_cache ? "cache_update_dead" : "update_dead"});
         return;
     }
 
@@ -365,9 +392,18 @@ LLViewerObject* LLViewerObjectList::processObjectUpdateFromCache(LLVOCacheEntry*
     cached_dpp->unpackU32(local_id, "LocalID");
     cached_dpp->unpackU8(pcode, "PCode");
 
+    const auto trace_rejection = [&](const char* reason)
+    {
+        if (pcode == LL_PCODE_LEGACY_AVATAR)
+            LLAttachmentDelivery::traceArrival(LLAttachmentDelivery::TraceEvent::RejectedAvatar,
+                fullid, entry->getLocalID(), 0, regionp->getHost().getAddress(), regionp->getHost().getPort(),
+                {.detail = reason});
+    };
+
     // <FS:Ansariel> Don't process derendered objects
     if (mDerendered.end() != mDerendered.find(fullid))
     {
+        trace_rejection("cache_derendered");
         return NULL;
     }
     // </FS:Ansariel>
@@ -375,6 +411,7 @@ LLViewerObject* LLViewerObjectList::processObjectUpdateFromCache(LLVOCacheEntry*
     // <FS:Ansariel> FIRE-20288: Option to render friends only
     if (isNonFriendDerendered(fullid, pcode))
     {
+        trace_rejection("cache_friends_only");
         return NULL;
     }
     // </FS:Ansariel>
@@ -419,6 +456,7 @@ LLViewerObject* LLViewerObjectList::processObjectUpdateFromCache(LLVOCacheEntry*
 
         if (!objectp)
         {
+            trace_rejection("cache_create_failed");
             LL_INFOS() << "createObject failure for object: " << fullid << LL_ENDL;
             recorder.objectUpdateFailure();
             return NULL;
@@ -435,6 +473,10 @@ LLViewerObject* LLViewerObjectList::processObjectUpdateFromCache(LLVOCacheEntry*
     // A cache hit is an announcement by this region as well (see processObjectUpdate)
     objectp->mLastUpdateHost = regionp->getHost();
     objectp->mLastUpdateTime = LLTimer::getTotalSeconds();
+    if (objectp->isAvatar())
+        LLAttachmentDelivery::traceArrival(LLAttachmentDelivery::TraceEvent::FullAvatar,
+            fullid, entry->getLocalID(), 0, regionp->getHost().getAddress(), regionp->getHost().getPort(),
+            {.detail = entry->getLocalID() == local_id ? "cache" : "cache_local_mismatch"});
     processUpdateCore(objectp, NULL, 0, OUT_FULL_CACHED, cached_dpp, justCreated, true);
     objectp->loadFlags(entry->getUpdateFlags()); //just in case, reload update flags from cache.
 
@@ -521,6 +563,11 @@ void LLViewerObjectList::processObjectUpdate(LLMessageSystem *mesgsys,
 
     U8 compressed_dpbuffer[2048];
     LLDataPackerBinaryBuffer compressed_dp(compressed_dpbuffer, 2048);
+    const auto trace_update = [&](LLAttachmentDelivery::TraceEvent event, const char* detail)
+    {
+        LLAttachmentDelivery::traceArrival(event, fullid, local_id, 0,
+            mesgsys->getSenderIP(), mesgsys->getSenderPort(), {.detail = detail});
+    };
     LLViewerStatsRecorder& recorder = LLViewerStatsRecorder::instance();
 
     for (i = 0; i < num_objects; i++)
@@ -560,6 +607,8 @@ void LLViewerObjectList::processObjectUpdate(LLMessageSystem *mesgsys,
                 else if ((flags & FLAGS_TEMPORARY_ON_REZ) == 0)
                 {
                     //send to object cache
+                    if (pcode == LL_PCODE_LEGACY_AVATAR)
+                        trace_update(LLAttachmentDelivery::TraceEvent::CachedAvatar, "compressed");
                     regionp->cacheFullUpdate(compressed_dp, flags);
                     continue;
                 }
@@ -574,6 +623,7 @@ void LLViewerObjectList::processObjectUpdate(LLMessageSystem *mesgsys,
                                  gMessageSystem->getSenderPort());
                 if (fullid.isNull())
                 {
+                    trace_update(LLAttachmentDelivery::TraceEvent::UnknownLocal, "improved_terse");
                     LL_DEBUGS() << "update for unknown localid " << local_id << " host " << gMessageSystem->getSender() << ":" << gMessageSystem->getSenderPort() << LL_ENDL;
                     mNumUnknownUpdates++;
                 }
@@ -589,6 +639,7 @@ void LLViewerObjectList::processObjectUpdate(LLMessageSystem *mesgsys,
                             gMessageSystem->getSenderPort());
             if (fullid.isNull())
             {
+                trace_update(LLAttachmentDelivery::TraceEvent::UnknownLocal, "non_full");
                 // LL_WARNS() << "update for unknown localid " << local_id << " host " << gMessageSystem->getSender() << LL_ENDL;
                 mNumUnknownUpdates++;
             }
@@ -617,7 +668,12 @@ void LLViewerObjectList::processObjectUpdate(LLMessageSystem *mesgsys,
         if(update_cache)
         {
             //update object cache if the object receives a full-update or terse update
+            const bool missing = !objectp;
             objectp = regionp->updateCacheEntry(local_id, objectp);
+            if (missing && objectp && (objectp->isAvatar() || objectp->getID() != fullid))
+                LLAttachmentDelivery::traceArrival(LLAttachmentDelivery::TraceEvent::CacheRecovery,
+                    objectp->getID(), local_id, 0, mesgsys->getSenderIP(), mesgsys->getSenderPort(),
+                    {.detail = compressed ? "improved_terse" : "full", .mapped = fullid});
         }
 
         // This looks like it will break if the local_id of the object doesn't change
@@ -661,6 +717,8 @@ void LLViewerObjectList::processObjectUpdate(LLMessageSystem *mesgsys,
             {
                 if (update_type == OUT_TERSE_IMPROVED)
                 {
+                    if (fullid.notNull())
+                        trace_update(LLAttachmentDelivery::TraceEvent::MissingObject, "improved_terse");
                     // LL_INFOS() << "terse update for an unknown object (compressed):" << fullid << LL_ENDL;
                     recorder.objectUpdateFailure();
                     continue;
@@ -670,6 +728,8 @@ void LLViewerObjectList::processObjectUpdate(LLMessageSystem *mesgsys,
             {
                 if (update_type != OUT_FULL)
                 {
+                    if (fullid.notNull())
+                        trace_update(LLAttachmentDelivery::TraceEvent::MissingObject, "non_full");
                     //LL_INFOS() << "terse update for an unknown object:" << fullid << LL_ENDL;
                     recorder.objectUpdateFailure();
                     continue;
@@ -681,6 +741,8 @@ void LLViewerObjectList::processObjectUpdate(LLMessageSystem *mesgsys,
 #ifdef IGNORE_DEAD
             if (mDeadObjects.find(fullid) != mDeadObjects.end())
             {
+                if (pcode == LL_PCODE_LEGACY_AVATAR)
+                    trace_update(LLAttachmentDelivery::TraceEvent::RejectedAvatar, "dead");
                 mNumDeadObjectUpdates++;
                 //LL_INFOS() << "update for a dead object:" << fullid << LL_ENDL;
                 recorder.objectUpdateFailure();
@@ -690,6 +752,8 @@ void LLViewerObjectList::processObjectUpdate(LLMessageSystem *mesgsys,
 
             if (FSAssetBlacklist::getInstance()->isBlacklisted(fullid, (pcode == LL_PCODE_LEGACY_AVATAR ? LLAssetType::AT_PERSON : LLAssetType::AT_OBJECT)))
             {
+                if (pcode == LL_PCODE_LEGACY_AVATAR)
+                    trace_update(LLAttachmentDelivery::TraceEvent::RejectedAvatar, "blacklisted");
                 LL_INFOS() << "Blacklisted " << (pcode == LL_PCODE_LEGACY_AVATAR ? "avatar" : "object") << " blocked." << LL_ENDL;
                 continue;
             }
@@ -697,6 +761,8 @@ void LLViewerObjectList::processObjectUpdate(LLMessageSystem *mesgsys,
             // <FS:Ansariel> FIRE-20288: Option to render friends only
             if (isNonFriendDerendered(fullid, pcode))
             {
+                if (pcode == LL_PCODE_LEGACY_AVATAR)
+                    trace_update(LLAttachmentDelivery::TraceEvent::RejectedAvatar, "friends_only");
                 LL_INFOS() << "Not rendering avatar " << fullid.asString() << " because it is not on the friend list" << LL_ENDL;
                 continue;
             }
@@ -708,6 +774,8 @@ void LLViewerObjectList::processObjectUpdate(LLMessageSystem *mesgsys,
 
             if (!objectp)
             {
+                if (pcode == LL_PCODE_LEGACY_AVATAR)
+                    trace_update(LLAttachmentDelivery::TraceEvent::RejectedAvatar, "create_failed");
                 LL_INFOS() << "createObject failure for object: " << fullid << LL_ENDL;
                 recorder.objectUpdateFailure();
                 continue;
@@ -729,6 +797,8 @@ void LLViewerObjectList::processObjectUpdate(LLMessageSystem *mesgsys,
         // Who announced this object, and when: the outfit check tells phantom attachments from real ones by it
         objectp->mLastUpdateHost = gMessageSystem->getSender();
         objectp->mLastUpdateTime = LLTimer::getTotalSeconds();
+        if (objectp->isAvatar() && (compressed ? update_type != OUT_TERSE_IMPROVED : update_type == OUT_FULL))
+            trace_update(LLAttachmentDelivery::TraceEvent::FullAvatar, compressed ? "compressed" : "full");
 
         //bool bCached = false;
         if (compressed)
@@ -2403,6 +2473,8 @@ std::vector<LLUUID> LLViewerObjectList::findMeshObjectsBySculptID(LLUUID target_
 
 void LLViewerObjectList::orphanize(LLViewerObject *childp, U32 parent_id, U32 ip, U32 port)
 {
+    LLAttachmentDelivery::traceArrival(LLAttachmentDelivery::TraceEvent::LiveOrphan,
+                                       childp->getID(), childp->getLocalID(), parent_id, ip, port);
     LL_DEBUGS("ORPHANS") << "Orphaning object " << childp->getID() << " with parent " << parent_id << LL_ENDL;
 
     // We're an orphan, flag things appropriately.
@@ -2524,6 +2596,9 @@ void LLViewerObjectList::findOrphans(LLViewerObject* objectp, U32 ip, U32 port)
             childp->hideExtraDisplayItems( false );
 
             objectp->addChild(childp);
+            LLAttachmentDelivery::traceArrival(LLAttachmentDelivery::TraceEvent::Reunited,
+                childp->getID(), childp->getLocalID(), objectp->getLocalID(), ip, port,
+                {.detail = childp->getParent() == objectp ? "attached" : "unconfirmed"});
             orphans_found = true;
             ++iter;
         }

@@ -4701,6 +4701,8 @@ void process_kill_object(LLMessageSystem *mesgsys, void **user_data)
         gObjectList.getUUIDFromLocal(id, local_id, ip, port);
         if (id == LLUUID::null)
         {
+            LLAttachmentDelivery::traceArrival(LLAttachmentDelivery::TraceEvent::Kill,
+                                               id, local_id, 0, ip, port);
             // A cached child can be awaiting recovery before its UUID is known.
             if (regionp) LLAttachmentDelivery::forgetCachedChild(*regionp, local_id);
             LL_DEBUGS("Messaging") << "Unknown kill for local " << local_id << LL_ENDL;
@@ -4766,6 +4768,9 @@ void process_kill_object(LLMessageSystem *mesgsys, void **user_data)
             }
 
             // Do the kill
+            if (objectp->isAvatar())
+                LLAttachmentDelivery::traceArrival(LLAttachmentDelivery::TraceEvent::Kill,
+                                                   id, local_id, 0, ip, port);
             gObjectList.killObject(objectp);
         }
 
@@ -5456,8 +5461,10 @@ void process_avatar_appearance(LLMessageSystem *mesgsys, void **user_data)
     LL_PROFILE_ZONE_SCOPED_CATEGORY_NETWORK;
     LLUUID uuid;
     mesgsys->getUUIDFast(_PREHASH_Sender, _PREHASH_ID, uuid);
-
     LLViewerObject* objp = gObjectList.findObject(uuid);
+    LLAttachmentDelivery::traceArrival(LLAttachmentDelivery::TraceEvent::Appearance,
+        uuid, objp ? objp->getLocalID() : 0, 0, mesgsys->getSenderIP(), mesgsys->getSenderPort(),
+        {.detail = !objp ? "early" : objp->isAvatar() ? "present" : "non_avatar"});
     // <Vulkanstorm> the id comes from the network: do not cast an object that is not an avatar
     if (objp && !objp->isAvatar())
     {
