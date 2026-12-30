@@ -2775,21 +2775,81 @@ void LLViewerRegion::findOrphans(const LLViewerObject& parent)
 {
     auto it = mOrphanMap.find(parent.getLocalID());
     if (it == mOrphanMap.end()) return;
-    for (U32 child_id : it->second)
+    const auto deferred = mDeferredAttachmentRoots.find(parent.getLocalID());
+    if (deferred != mDeferredAttachmentRoots.end() && deferred->second != parent.getID())
+    {
+        // The local ID was reused; these candidates belonged to the old root.
+        mDeferredAttachmentRoots.erase(deferred);
+        mOrphanMap.erase(it);
+        return;
+    }
+    std::erase_if(it->second, [&](U32 child_id)
     {
         auto* child = getCacheEntry(child_id, false);
-        if (child && (!child->isValid() || child->getParentID() != parent.getLocalID())) continue;
+        if (child && (!child->isValid() || child->getParentID() != parent.getLocalID())) return true;
         if (child && child->getEntry())
         {
             // The parent is visible, so its cached child is visible too.
             addVisibleChildCacheEntry(nullptr, child);
+            return true;
+        }
+        return LLAttachmentDelivery::recoverCachedChild(parent, child_id);
+    });
+    if (it->second.empty())
+    {
+        mDeferredAttachmentRoots.erase(parent.getLocalID());
+        mOrphanMap.erase(it);
+    }
+    else
+    {
+        mDeferredAttachmentRoots.try_emplace(parent.getLocalID(), parent.getID());
+    }
+}
+
+void LLViewerRegion::retryDeferredAttachmentOrphans()
+{
+    for (auto it = mDeferredAttachmentRoots.begin(); it != mDeferredAttachmentRoots.end();)
+    {
+        const auto current = it++; // findOrphans can erase this entry
+        const auto [local_id, root_id] = *current;
+        const auto* root = gObjectList.findObject(root_id);
+        if (root && !root->isDead() && root->getRegion() == this && root->getLocalID() == local_id &&
+            mOrphanMap.contains(local_id))
+        {
+            findOrphans(*root);
         }
         else
         {
-            LLAttachmentDelivery::recoverCachedChild(parent, child_id);
+            mOrphanMap.erase(local_id);
+            mDeferredAttachmentRoots.erase(current);
         }
     }
-    mOrphanMap.erase(it);
+}
+
+void LLViewerRegion::forgetDeferredAttachmentOrphan(U32 local_id)
+{
+    if (mDeferredAttachmentRoots.erase(local_id)) mOrphanMap.erase(local_id);
+    for (auto it = mDeferredAttachmentRoots.begin(); it != mDeferredAttachmentRoots.end();)
+    {
+        auto orphans = mOrphanMap.find(it->first);
+        if (orphans != mOrphanMap.end())
+        {
+            std::erase(orphans->second, local_id);
+            if (!orphans->second.empty())
+            {
+                ++it;
+                continue;
+            }
+            mOrphanMap.erase(orphans);
+        }
+        it = mDeferredAttachmentRoots.erase(it);
+    }
+}
+
+void LLViewerRegion::clearDeferredAttachmentOrphans()
+{
+    for (const auto& root : mDeferredAttachmentRoots) mOrphanMap.erase(root.first);
+    mDeferredAttachmentRoots.clear();
 }
 
 void LLViewerRegion::decodeBoundingInfo(LLVOCacheEntry* entry)
@@ -2950,6 +3010,7 @@ void LLViewerRegion::decodeBoundingInfo(LLVOCacheEntry* entry)
             }
             orphans->clear();
             mOrphanMap.erase(entry->getLocalID());
+            mDeferredAttachmentRoots.erase(entry->getLocalID());
         }
     }
 
