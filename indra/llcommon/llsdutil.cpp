@@ -50,7 +50,7 @@
 #include <boost/algorithm/string/split.hpp>
 
 // <FS:ND> Suppress warnings about the string fiddling
-#if LL_LINUX
+#if LL_LINUX && !defined(__clang__)
 #pragma GCC diagnostic ignored "-Wstringop-truncation"
 #endif
 // </FS:ND>

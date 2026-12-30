@@ -601,7 +601,7 @@ public:
                     LLFolderView* root,
                     const LLUUID& uuid ) :
         LLItemBridge(inventory, root, uuid) {}
-    virtual void openItem();
+    virtual void openItem() override;
 };
 
 class LLWearableBridge : public LLItemBridge

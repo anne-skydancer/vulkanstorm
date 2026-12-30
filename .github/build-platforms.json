@@ -1,5 +1,10 @@
 {
   "_about": "The viewer's CI platforms (doc/release_channels.md). Each is a workflow of its own, build-<name>.yaml, whose checks job plans it with scripts/ci_publish_latest.cjs planPlatform(): build is its build job's runner, container and the inputs of .github/actions/viewer-build, which uploads <name>-installer with one package ending in package.suffix. tags.main is its vkstorm-release tag, published on every push when automatic, otherwise on a dispatch with publish; vkstorm-canary and vkstorm-devel publish it on a dispatch with publish as experimental-<tags.line> and preview-<tags.line>. A FreeBSD build (freebsd-latest, planned) is one more entry and one more workflow.",
+  "_llvm": {
+    "version": "23.1.7",
+    "windows_sha256": "525654af41500b4ead89a02f1657d23fc1351ffb3950a936155fd19bf77c5322",
+    "linux_sha256": "bfee2ae6c504a25959214f4af7bfaa7e29b4aaef54f98f59daa3385449c5baf0"
+  },
   "windows": {
     "title": "Windows",
     "automatic": true,
@@ -8,19 +13,20 @@
     "build": {
       "os": "windows-2025",
       "directory": "build-vc180-64",
+      "compiler": "ClangCL",
       "container": ""
     }
   },
   "linux": {
     "title": "Linux",
-    "_note": "Built and linked directly on GitHub's ubuntu-latest runner against an Ubuntu 24.04 sysroot (scripts/ci/linux-sysroot/): the runner's compiler, named in build.compiler (GCC 14, Ubuntu 24.04's own major), compiles with the headers and libraries of 24.04, so the one Linux package runs on Ubuntu 24.04 and newer. CI fails it on anything newer than max_glibc, max_glibcxx or max_cxxabi, and on any header or library read from the runner instead of the sysroot. Our own linux64 packages in autobuild.xml (curl, openssl, soloud, neoj2k, openjpeg) are built on Ubuntu 24.04. The tag and package keep one name, linux-latest / -linux.tar.xz, across compiler and runner changes.",
+    "_note": "The pinned LLVM tools build against an Ubuntu 24.04 sysroot (scripts/ci/linux-sysroot/) with GCC 14's libstdc++ and libgcc for compatibility with the linux64 prebuilts. CI checks the symbol limits below and rejects host headers and libraries. The tag and package keep one name, linux-latest / -linux.tar.xz, across compiler and runner changes.",
     "automatic": true,
     "package": { "subdirectory": "", "suffix": "-linux.tar.xz" },
     "tags": { "main": "linux-latest", "line": "linux-latest" },
     "build": {
       "os": "ubuntu-latest",
       "directory": "build-linux-x86_64",
-      "compiler": "gcc-14",
+      "compiler": "clang",
       "package_suffix": "linux",
       "max_glibc": "2.39",
       "max_glibcxx": "3.4.33",
