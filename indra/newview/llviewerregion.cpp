@@ -2816,7 +2816,9 @@ void LLViewerRegion::retryDeferredAttachmentOrphans()
         if (root && !root->isDead() && root->getRegion() == this && root->getLocalID() == local_id &&
             mOrphanMap.contains(local_id))
         {
-            findOrphans(*root);
+            // Retry overflow for attached roots. Orphaned roots are revisited
+            // on reparenting, so avoid scanning their children every second.
+            if (!root->isOrphaned()) findOrphans(*root);
         }
         else
         {
