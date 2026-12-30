@@ -44,8 +44,8 @@ public:
     //
     // Main application logic
     //
-    virtual bool init();            // Override to do application initialization
-    std::string generateSerialNumber();
+    virtual bool init() override;            // Override to do application initialization
+    std::string generateSerialNumber() override;
     bool setupSLURLHandler();
 
 protected:
@@ -53,16 +53,16 @@ protected:
     bool initWindow() override;
     LLLinuxZink::Environment mZinkEnvironment;
 
-    virtual bool beingDebugged();
+    virtual bool beingDebugged() override;
 
-    virtual bool restoreErrorTrap();
+    virtual bool restoreErrorTrap() override;
     virtual void initCrashReporting(bool reportFreeze);
 
-    virtual void initLoggingAndGetLastDuration();
-    virtual bool initParseCommandLine(LLCommandLineParser& clp);
+    virtual void initLoggingAndGetLastDuration() override;
+    virtual bool initParseCommandLine(LLCommandLineParser& clp) override;
 
-    virtual bool initSLURLHandler();
-    virtual bool sendURLToOtherInstance(const std::string& url);
+    virtual bool initSLURLHandler() override;
+    virtual bool sendURLToOtherInstance(const std::string& url) override;
 };
 
 #endif // LL_LLAPPVIEWERLINUX_H

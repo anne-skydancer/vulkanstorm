@@ -378,9 +378,8 @@ private:
 };
 
 
-#ifdef LL_MSVC
-// LL_MSVC and not LLWINDOWS because some of the following code
-// uses the MSVC compiler intrinsics __cpuid() and __rdtsc().
+#if LL_WINDOWS && defined(_MSC_VER)
+// Both MSVC and clang-cl provide the __cpuid() and __rdtsc() intrinsics.
 
 // Delays for the specified amount of milliseconds
 static void _Delay(unsigned int ms)
@@ -943,7 +942,7 @@ private:
 };
 
 
-#endif // LL_MSVC elif LL_DARWIN elif LL_LINUX
+#endif // Windows, Darwin or Linux
 
 //////////////////////////////////////////////////////
 // Interface definition
@@ -952,7 +951,7 @@ LLProcessorInfo::LLProcessorInfo() : mImpl(NULL)
     // *NOTE:Mani - not thread safe.
     if(!mImpl)
     {
-#ifdef LL_MSVC
+#if LL_WINDOWS && defined(_MSC_VER)
         static LLProcessorInfoWindowsImpl the_impl;
         mImpl = &the_impl;
 #elif LL_DARWIN
@@ -961,7 +960,7 @@ LLProcessorInfo::LLProcessorInfo() : mImpl(NULL)
 #else
         static LLProcessorInfoLinuxImpl the_impl;
         mImpl = &the_impl;
-#endif // LL_MSVC
+#endif
     }
 }
 

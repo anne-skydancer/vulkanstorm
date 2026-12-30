@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026, Anne Skydancer (Vulkanstorm)
 #
-# The Windows viewer: windows-2025, MSVC, Inno Setup installer.
+# The Windows viewer: windows-2025, ClangCL, Inno Setup installer.
 # Publishes windows-latest on every vkstorm-release push; on a dispatch with
 # publish, windows-latest (vkstorm-release), experimental-windows (canary) or
 # preview-windows (devel).
@@ -162,6 +162,7 @@ jobs:
         with:
           platform: windows
           directory: ${{ fromJSON(needs.checks.outputs.entry).directory }}
+          compiler: ${{ fromJSON(needs.checks.outputs.entry).compiler }}
 
   # Advances this platform's tag (a tag with its release) once its build
   # succeeded; its step names the tag.

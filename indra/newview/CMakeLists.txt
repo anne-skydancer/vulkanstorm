@@ -2026,7 +2026,7 @@ if (LINUX)
     # </FS:ND>
 
     # <FS:ND> Get rid of memory limit exceeded for -fvar-tracking-assignments.
-    if (NOT CMAKE_CXX_COMPILER MATCHES ".*clang")
+    if (NOT CMAKE_CXX_COMPILER_ID MATCHES "Clang")
       SET_SOURCE_FILES_PROPERTIES(llviewermenu.cpp PROPERTIES COMPILE_FLAGS -fno-var-tracking-assignments)
     endif()
     # </FS:ND>
@@ -2047,22 +2047,46 @@ if (WINDOWS)
          growlmanager.cpp
          growlnotifierwin.cpp
          llappviewerwin32.cpp
-         llcpucheck_win.cpp
          llvelopack.cpp
          llwindebug.cpp
          )
     # CPU check run as the exe entry point (/ENTRY:vkstormEntry), before the
     # CRT and any static initialiser: it must contain no AVX2 code.
-    set_source_files_properties(
-      llcpucheck_win.cpp
-      PROPERTIES
-      COMPILE_OPTIONS "/arch:SSE2;/GS-;/GL-"
-      SKIP_PRECOMPILE_HEADERS TRUE
-      )
+    if (CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
+      # Compile separately so the entry point never receives the viewer's AVX
+      # or LTO options. CI checks the resulting native object and TLS callbacks.
+      add_library(vkstorm_cpucheck OBJECT llcpucheck_win.cpp)
+      get_target_property(_cpucheck_options vkstorm_cpucheck COMPILE_OPTIONS)
+      if (_cpucheck_options)
+        list(FILTER _cpucheck_options EXCLUDE REGEX "^/arch:(AVX|AVX2)$")
+        set_property(TARGET vkstorm_cpucheck PROPERTY COMPILE_OPTIONS "${_cpucheck_options}")
+      endif()
+      set_property(TARGET vkstorm_cpucheck PROPERTY INTERPROCEDURAL_OPTIMIZATION OFF)
+      foreach (_config Debug Release RelWithDebInfo MinSizeRel ${CMAKE_CONFIGURATION_TYPES} ${CMAKE_BUILD_TYPE})
+        string(TOUPPER "${_config}" _config_upper)
+        if (_config_upper)
+          set_property(TARGET vkstorm_cpucheck PROPERTY INTERPROCEDURAL_OPTIMIZATION_${_config_upper} OFF)
+        endif()
+      endforeach()
+      set_property(TARGET vkstorm_cpucheck PROPERTY DISABLE_PRECOMPILE_HEADERS ON)
+      target_compile_options(vkstorm_cpucheck PRIVATE /clang:-march=x86-64 /GS-)
+      list(APPEND viewer_SOURCE_FILES $<TARGET_OBJECTS:vkstorm_cpucheck>)
+    else()
+      list(APPEND viewer_SOURCE_FILES llcpucheck_win.cpp)
+      set_source_files_properties(
+        llcpucheck_win.cpp
+        PROPERTIES
+        COMPILE_OPTIONS "/arch:SSE2;/GS-;/GL-"
+        SKIP_PRECOMPILE_HEADERS TRUE
+        )
+    endif()
     set_source_files_properties(
       llappviewerwin32.cpp
       llvelopack.cpp
       PROPERTIES
+      # These version macros differ from the shared viewer PCH. ClangCL
+      # requires matching definitions when it loads a precompiled header.
+      SKIP_PRECOMPILE_HEADERS TRUE
       COMPILE_DEFINITIONS "${VIEWER_CHANNEL_VERSION_DEFINES}"
       )
 

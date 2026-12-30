@@ -30,7 +30,7 @@
 #include <set>
 
 #include "../llgltfmaterial.h"
-#include "lluuid.cpp"
+#include "lluuid.h"
 
 // Import & define single-header gltf import/export lib
 #define TINYGLTF_IMPLEMENTATION

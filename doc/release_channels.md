@@ -37,10 +37,10 @@ viewer builds, because they decide how the viewer is compiled:
 
 | Platform | Built | Package | Floor |
 |---|---|---|---|
-| `windows` | windows-2025, MSVC; Inno Setup installer | `*_Setup.exe` | Windows 10 (64-bit) |
-| `linux` | GitHub's `ubuntu-latest` with GCC 14, compiled and linked against an Ubuntu 24.04 sysroot (`scripts/ci/linux-sysroot/`), with the packages of `autobuild.xml` | `*-linux.tar.xz` | glibc 2.39, GLIBCXX_3.4.33 and CXXABI_1.3.15, enforced by CI: runs on Ubuntu 24.04 and newer |
+| `windows` | windows-2025, ClangCL and lld-link with the Microsoft runtime and SDK, Inno Setup installer | `*_Setup.exe` | Windows 10 (64-bit) |
+| `linux` | GitHub's `ubuntu-latest` with Clang and LLD against the Ubuntu 24.04 sysroot (`scripts/ci/linux-sysroot/`), GCC 14 runtime libraries and the packages of `autobuild.xml` | `*-linux.tar.xz` | glibc 2.39, GLIBCXX_3.4.33 and CXXABI_1.3.15, enforced by CI for Ubuntu 24.04 and newer |
 
-The Release packages are Release, AVX2 and LTO builds. They no longer bundle
+The Release packages are Release, AVX2 and ThinLTO builds. They no longer bundle
 the Mesa/Zink runtime (`USE_MESAZINK` off): Zink was withdrawn from the
 viewer, a Vulkan build will supersede it, and its code is kept (tag
 `archive/zink/2026-10-29`).

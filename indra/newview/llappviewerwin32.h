@@ -59,7 +59,7 @@ protected:
 
     bool sendURLToOtherInstance(const std::string& url) override;
 
-    std::string generateSerialNumber();
+    std::string generateSerialNumber() override;
 
 private:
     void disableWinErrorReporting();
@@ -70,7 +70,7 @@ private:
     bool mIsConsoleAllocated;
 
 // <FS:ND> For Windows, purging the cache can take an extraordinary amount of time. Rename the cache dir and purge it using another thread.
-    virtual void startCachePurge(const std::string& strCacheDir);
+    void startCachePurge(const std::string& strCacheDir) override;
 // </FS:ND>
 
 };
