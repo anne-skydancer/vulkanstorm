@@ -77,27 +77,44 @@ struct Session
         nextChildBatch = now + std::chrono::seconds(1);
         std::erase_if(childMisses, [&](const auto& entry) { return entry.second.expires <= now; });
         unsigned remaining = 4;
-        for (auto& [id, miss] : childMisses)
+        for (auto it = childMisses.begin(); it != childMisses.end();)
         {
-            if (miss.sent) continue;
-            miss.sent = true;
+            const U32 id = it->first;
+            auto& miss = it->second;
             const auto* root = gObjectList.findObject(miss.root);
-            if (!root || root->getRegion() != childRegion || root->getLocalID() != miss.rootLocalID) continue;
+            if (!root || root->getRegion() != childRegion || root->getLocalID() != miss.rootLocalID)
+            {
+                it = childMisses.erase(it);
+                continue;
+            }
             const auto* wearer = attachmentWearer(*root);
             if (!wearer || wearer->getID() != miss.wearer || gObjectList.isAttachmentBlocked(miss.wearer, true) ||
-                gObjectList.isAttachmentBlocked(root->getID(), false)) continue;
+                gObjectList.isAttachmentBlocked(root->getID(), false))
+            {
+                it = childMisses.erase(it);
+                continue;
+            }
 
             // Reject invalidated, reparented or since restored cache entries.
             auto* entry = region.getCacheEntry(id, false);
             if (entry && (!entry->isValid() || entry->getParentID() != miss.rootLocalID || entry->getEntry()))
+            {
+                it = childMisses.erase(it);
                 continue;
+            }
 
             const auto& host = childRegion->getHost();
             LLUUID child;
             gObjectList.getUUIDFromLocal(child, id, host.getAddress(), host.getPort());
             if (child.notNull() && (gObjectList.findObject(child) || gObjectList.isAttachmentBlocked(child, false)))
+            {
+                it = childMisses.erase(it);
                 continue;
+            }
+            if (miss.sent) { ++it; continue; }
             childRegion->addCacheMissFull(id);
+            miss.sent = true;
+            ++it;
             if (--remaining == 0) break;
         }
     }
@@ -274,6 +291,13 @@ void recoverCachedChild(const LLViewerObject& root, U32 child_id)
         session->childRegion = region;
     }
     constexpr size_t max_pending = 64;
+    const auto existing = session->childMisses.find(child_id);
+    if (existing != session->childMisses.end())
+    {
+        if (existing->second.root == root.getID() && existing->second.rootLocalID == root.getLocalID() &&
+            existing->second.wearer == wearer->getID()) return;
+        session->childMisses.erase(existing);
+    }
     if (session->childMisses.size() >= max_pending) return;
     session->childMisses.try_emplace(child_id,
         Session::ChildMiss{ root.getID(), wearer->getID(), root.getLocalID(),
@@ -283,8 +307,7 @@ void recoverCachedChild(const LLViewerObject& root, U32 child_id)
 void forgetCachedChild(const LLViewerRegion& region, U32 child_id)
 {
     if (!session || session->childRegion != &region) return;
-    const auto it = session->childMisses.find(child_id);
-    if (it != session->childMisses.end()) it->second.sent = true;
+    session->childMisses.erase(child_id);
 }
 
 void flushCachedChildren(LLViewerRegion& region)
