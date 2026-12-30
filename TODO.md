@@ -6,6 +6,13 @@ Started 2026-12-22, the day of the cutoff. Both mesh store attempts (Codex's #71
 
 This file is the plan. Work branches are cut from the tip of `vkstorm-devel`.
 
+## Before reopening downloads
+
+- [ ] **Verify that avatars and attachments appear reliably in crowded regions.** Keep `VKSTORM_DOWNLOADS_HIDDEN=true` and the downloads in draft until the owner confirms the result in world.
+  - Test Standard and Development on Windows and Linux. Repeat the same route with cold and warm caches. Check arrival, movement, camera turns, a settled view, teleport away and return. Include avatars that arrive after the viewer does.
+  - Record the build, crowd size, time to full detail and any missing, flickering or misattached parts. Compare matched captures. On devel, use `AvatarArrivalTrace` to investigate failures in UUID and region-local ID matching, including attachments that arrive before their wearer. Keep raw traces private.
+  - Repeat the failing cases with tracing off. Verify recovery without a manual refresh and check a build scene for regressions. Record the owner's verdict before changing download visibility.
+
 ## Priority: repository streamlining
 
 These come before the main path.
@@ -13,6 +20,10 @@ These come before the main path.
 - [x] **One Linux build.** Build once, on GitHub's `ubuntu-latest` runner, with Clang and an Ubuntu 24.04 sysroot (a folder with 24.04's system libraries and headers that the compiler builds against). The viewer gets the newest compiler and still runs on Ubuntu 24.04 and newer. The third-party Linux packages are built against the same 24.04 floor. This moves Linux to Clang ahead of the main path's Clang step. Done: the one build with the 24.04 sysroot and `linux-lts` removed on 2026-12-25 (#718), Clang 23 in place of GCC 14 on 2026-12-30 (#731, #732). Canary keeps GCC 14.
 - [ ] **Drop OpenJPEG.** neo-j2k is built in statically, so OpenJPEG is no longer needed. Remove `llimagej2coj`, the `openjpeg` package, the `USE_NEOJ2K=OFF` path and the OpenJPEG CI builds. The OpenJPEG licence notice stays, because neo-j2k contains code ported from OpenJPEG. Allow the neo-j2k source build on FreeBSD, which today stops at the platform check.
 - [ ] **Review the CI workflows** across the whole repository for redundancies, and list them for a decision.
+- [ ] **Report linking progress consistently on Windows and Linux.** Identify the target and linker (`lld-link` or `ld.lld`) at link start. Every 60 seconds during a quiet ThinLTO link, show elapsed time and how much CPU time and I/O the linker used in that interval.
+  - Label unavailable counters explicitly. Show phases when the linker reports them and finish with duration and outcome. Never infer a percentage or a stall from silence. Test quiet, failed and concurrent links on both platforms.
+- [ ] **Retire obsolete CI dependency manifests.** Start with `scripts/ci_build_requirements.txt`. Trace each list through workflows, composite actions, local setup scripts and documentation. Compare its pins with what clean Windows and Linux builds actually install. Move any remaining consumers to the maintained list before removing a duplicate. Verify both setups and check GitHub's refreshed dependency graph for stale entries.
+- [ ] **Reconcile the remaining `release-clean` work.** Compare its plan and commits with both active lines. Record what landed, what was superseded and what still needs a decision. Start with `vlc_speakerfill`, its Windows output module, MinGW build step, tests and packaging. Check which audio paths still use them and verify equivalent playback and channel routing before proposing removal.
 
 ## Main path, in order
 
@@ -37,15 +48,18 @@ These come before the main path.
   - **Profile the shaders before and after conversion.** Measure GPU time per program, variant and pass under the same workload. Record compilation and link times, first-use stalls and memory use. Investigate regressions even when the outputs match exactly.
 - [x] **Migrate to Clang.** Build with Clang on every platform, in place of MSVC on Windows and GCC on Linux. Done on 2026-12-30 (#731, #732): Clang 23.1.7 with ThinLTO on both.
 - [ ] **Dead code clean-up with Clang** (the owner's, 2026-12-30). What to watch for:
+  - **Map what each build actually compiles.** Capture the Windows ClangCL and Linux Clang invocations in separate `compile_commands.json` files for each platform and configuration. Preserve the source lists, defines, include paths, target and sysroot. Cover Release and RelWithDebInfo, assertions, Tracy on and off, optional features and tests.
   - **Our build hides part of it.** `indra/cmake/00-Common.cmake` switches off `-Wunused-variable`, `-Wunused-but-set-variable` and, for Clang, `-Wunused-local-typedef`. `-Wunused-member-function`, `-Wunused-template` and `-Wunreachable-code` are not part of `-Wall` and have to be asked for. Warnings stop the build, so list them first in a build where they do not.
   - **Clang looks at one file at a time.** It does not report a function that other files could call, even when none does. `-Wmissing-prototypes` lists the ones that could be private to their file; once they are, Clang reports them. The linker's list is no proof on its own: a function missing from it may only have been inlined.
-  - **Unused in one build is not unused.** Code can be needed only on Windows or only on Linux, only by an assert (`llassert` is empty in Release), only with Tracy or another build option, or only by a test. Remove what every one of them calls unused.
+  - **Compare by symbol and source location.** Mark each candidate as used, compiled but unused, excluded or untested in each build. For example, `llassert` is empty in Release and Windows excludes Linux-only code. Neither case proves a symbol is dead. Keep untested cases open. Propose deletion only after checking every configuration that includes the code and the indirect uses and side effects below.
   - **Called by name.** Menus and interface files (more than a thousand places), region messages and LEAP find functions by name. Clang counts these as used even when nothing asks for the name any more, so look for the name in the XUI files and settings too.
   - **Registered, never mentioned.** 162 static objects only register an interface element, such as `Register<LLButton> r("button")`. If the file sits in one of our libraries and nothing else refers to it, the linker leaves the whole file out: no error, the element is just missing in the viewer. `llui.cpp` and `lllistview.cpp` have notes about this. Removing the last real reference to such a file has the same effect.
   - **The value is unused, the call is not.** In `bool ok = send();` only `ok` can go. Locks and other guards do their work by existing.
   - **A lost call looks like dead code.** Before deleting a function, look up in git when its last caller went, and whether that was meant.
   - **Check after each batch:** both platforms build, the tests pass, and the viewer still opens its menus and windows, because a missing name only shows when the viewer runs.
 - [ ] **C++20.** Rewrite old-style code in modern C++20, module by module. The build already compiles as C++20; this step changes the code, not the language setting.
+  - **Review each module with [clang-tidy](https://clang.llvm.org/extra/clang-tidy/).** Use the platform compilation databases above. Start in report-only mode with selected `performance-*` and `modernize-*` checks plus `bugprone-branch-clone`. Look for unnecessary copies, repeated vector growth and identical branches. Record the tool version, enabled checks and affected configurations so the findings can be reproduced.
+  - Review fixes in small batches. Check ownership, lifetimes, aliasing and side effects before changing copies to references or combining branches. Test on both platforms and measure any claimed saving. Leave Boost replacements to the projects below.
 
 ## Third-party libraries
 
@@ -69,11 +83,20 @@ These come before the main path.
 
 ## Investigations
 
-Clean-up comes first. The first two items below can run alongside the main path. The last three are performance work and follow the main path.
+### Code clean-up alongside the main path
 
-- [ ] **Find targets in the code** for streamlining, optimisation and correctness fixes.
+- [ ] **Find repeated code across the repository with [PMD CPD](https://docs.pmd-code.org/latest/pmd_userdocs_cpd.html).** Start with the project's C++ sources and headers. Exclude generated files, third-party sources and build trees. Record the tool version, exclusions and minimum token count. Group matches by operation and list the file and line ranges for each copy.
+  - Compare callers, platform constraints, state changes and error handling. Flag copies that have drifted apart. Delete redundant work, extract a shared helper when the same behaviour is genuinely needed in several places, and document why other matches should stay separate.
+- [ ] **Find repeated work outside OpenGL.** Use Tracy call counts and timings to find work repeated within a frame, update or request. Start with message processing, mesh loading and UI updates. Check whether inputs or state changed between calls and whether each call has required side effects.
+  - Rank candidates by total time, allocations and bytes copied. Replay the same workload before and after each change. Report calls avoided, time and memory saved, and verify that results and event ordering stay correct.
+
+### Mesh feasibility studies alongside the main path
+
 - [ ] **Mesh store:** investigate whether the existing code can actually support a project like a mesh store. A mesh store keeps each mesh once, in its own coordinates, with placement, look, pose and draw order held as separate records.
 - [ ] **Clean-room redesign of mesh rendering.** Investigate a redesign based on Aurora Viewer's renderer, focusing on speed, visual accuracy, performance under stress and correctness.
+
+### Performance work after the main path
+
 - [ ] **Hunt bottlenecks:** find out where the GPU and the CPU waste time.
 - [ ] **Review the code for multithreading and multicore use.** Most of the work runs on a single thread, and that throttles the viewer. Identify which tasks can run in parallel across CPU cores and which must stay on the main thread.
 - [ ] **Review the code for SIMD opportunities.** Identify where vector instructions could improve performance.
