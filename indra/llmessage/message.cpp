@@ -378,21 +378,14 @@ void LLMessageSystem::clearReceiveState()
 
 bool LLMessageSystem::poll(F32 seconds)
 {
-    S32 num_socks;
-    apr_status_t status;
-    status = apr_poll(&(mPollInfop->mPollFD), 1, &num_socks,(U64)(seconds*1000000.f));
+    S32 num_socks = 0;
+    const apr_status_t status = apr_poll(&mPollInfop->mPollFD, 1, &num_socks,
+                                        (U64)(seconds * 1000000.f));
     if (status != APR_TIMEUP)
     {
         ll_apr_warn_status(status);
     }
-    if (num_socks)
-    {
-        return true;
-    }
-    else
-    {
-        return false;
-    }
+    return status == APR_SUCCESS && num_socks > 0 && (mPollInfop->mPollFD.rtnevents & APR_POLLIN);
 }
 
 bool LLMessageSystem::isTrustedSender(const LLHost& host) const
@@ -498,7 +491,7 @@ LLCircuitData* LLMessageSystem::findCircuit(const LLHost& host,
 // Returns true if a valid, on-circuit message has been received.
 // Requiring a non-const LockMessageChecker reference ensures that
 // mMessageReader has been set to mTemplateMessageReader.
-bool LLMessageSystem::checkMessages(LockMessageChecker&, S64 frame_count )
+bool LLMessageSystem::checkMessages(LockMessageChecker&, S64 frame_count, ReceiveDeadline deadline)
 {
     // Pump
     bool    valid_packet = false;
@@ -740,7 +733,8 @@ bool LLMessageSystem::checkMessages(LockMessageChecker&, S64 frame_count )
                 }
             }
         }
-    } while (!valid_packet && receive_size > 0);
+    } while (!valid_packet && receive_size > 0 &&
+             (deadline == ReceiveDeadline::max() || ReceiveClock::now() < deadline));
 
     F64Seconds mt_sec = getMessageTimeSeconds();
     // Check to see if we need to print debug info
@@ -846,21 +840,20 @@ void LLMessageSystem::processAcks(LockMessageChecker&, F32 collect_time)
     }
 }
 
-S32 LLMessageSystem::drainUdpSocket()
+S32 LLMessageSystem::drainUdpSocket(ReceiveDeadline deadline, S32 packet_limit)
 {
-    S32 packet_size = 1;
-    S32 num_loops = 0;
-    S32 old_num_buffered_packets = getNumBufferedPackets();
-    while (packet_size > 0)
+    // Buffered packets are sequenced at socket intake, before checkMessages()
+    // has a chance to refresh the cached message time for this frame.
+    mCurrentMessageTime = totalTime();
+    const S32 old_num_buffered_packets = getNumBufferedPackets();
+    S32 received = 0;
+    while (received < packet_limit && ReceiveClock::now() < deadline)
     {
-        packet_size = bufferInboundPacket();
-        ++num_loops;
+        if (bufferInboundPacket() <= 0) break;
+        ++received;
     }
-    S32 num_dropped_packets = (num_loops - 1 + old_num_buffered_packets) - getNumBufferedPackets();
-    if (num_dropped_packets > 0)
-    {
-        mNumDroppedPackets += num_dropped_packets;
-    }
+    const S32 dropped = received + old_num_buffered_packets - getNumBufferedPackets();
+    if (dropped > 0) mNumDroppedPackets += dropped;
     return getNumBufferedPackets();
 }
 
@@ -1079,35 +1072,20 @@ S32 LLMessageSystem::bufferInboundPacket()
             }
         }
 
-        if (cdp)
+        // Keep already queued packets, which may already have been ACKed.
+        // Only accepted packets may be acknowledged or marked as sequenced.
+        const bool resent = (data[0] & LL_RESENT_FLAG) != 0;
+        const bool check_id = cdp && (!resent || !cdp->isDuplicateResend(recv_packet_id));
+        pkt.setPacketIDChecked(check_id);
+        auto& ring = cdp && isHighPriorityMessage(pkt) ? mHighPriorityInbound : mLowPriorityInbound;
+        if (ring.pushPacket(pkt) && cdp)
         {
-            // ACK inbound reliable packet ASAP
-            if ((data[0] & LL_RELIABLE_FLAG))
+            if (data[0] & LL_RELIABLE_FLAG)
             {
                 cdp->collectRAck(recv_packet_id);
             }
-
-            // Check packet sequencing here, in true socket-arrival order, before
-            // this packet is sorted into the high/low priority inbound queue.
-            // Skip genuine duplicate resends, same as checkMessages()/logValidMsg()
-            // would do further downstream.
-            bool recv_resent = (data[0] & LL_RESENT_FLAG) != 0;
-            if (!recv_resent || !cdp->isDuplicateResend(recv_packet_id))
-            {
-                cdp->checkPacketInID(recv_packet_id, recv_resent);
-                pkt.setPacketIDChecked(true);
-            }
-        }
-
-        // <Vulkanstorm> Only packets from a known circuit may queue as high priority: the
-        // message number is read before any authentication, so any UDP source could set it.
-        if (cdp && isHighPriorityMessage(pkt))
-        {
-            mHighPriorityInbound.pushPacket(pkt);
-        }
-        else
-        {
-            mLowPriorityInbound.pushPacket(pkt);
+            // Preserve socket arrival order for the sequence statistics.
+            if (check_id) cdp->checkPacketInID(recv_packet_id, resent);
         }
     }
 
@@ -4335,12 +4313,14 @@ LockMessageChecker::LockMessageChecker(LLMessageSystem* msgsystem):
 
 // HACK! babbage: return true if message rxed via either UDP or HTTP
 // TODO: babbage: move gServicePump in to LLMessageSystem?
-bool LLMessageSystem::checkAllMessages(LockMessageChecker& lmc, S64 frame_count, LLPumpIO* http_pump)
+bool LLMessageSystem::checkAllMessages(LockMessageChecker& lmc, S64 frame_count, LLPumpIO* http_pump,
+                                       ReceiveDeadline deadline)
 {
-    if(lmc.checkMessages(frame_count))
+    if(lmc.checkMessages(frame_count, deadline))
     {
         return true;
     }
+    if (deadline != ReceiveDeadline::max() && ReceiveClock::now() >= deadline) return false;
     U32 packetsIn = mPacketsIn;
     http_pump->pump();
     http_pump->callback();

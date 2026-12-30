@@ -148,7 +148,7 @@ FSAreaSearch::FSAreaSearch(const LLSD& key) :
     LLFloater(key)
 {
     gAgent.setFSAreaSearchActive(true);
-    gAgent.changeInterestListMode(IL_MODE_360);
+    gAgent.refreshInterestListModes();
     mFactoryMap["area_search_list_panel"] = LLCallbackMap(createPanelList, this);
     mFactoryMap["area_search_find_panel"] = LLCallbackMap(createPanelFind, this);
     mFactoryMap["area_search_filter_panel"] = LLCallbackMap(createPanelFilter, this);
@@ -166,13 +166,7 @@ FSAreaSearch::~FSAreaSearch()
 {
     gAgent.setFSAreaSearchActive(false);
 
-    // Tell the Simulator not to send us everything anymore
-    // and revert to the regular "keyhole" frustum of interest
-    // list updates.
-    if (!LLApp::isExiting())
-    {
-        gAgent.changeInterestListMode(IL_MODE_DEFAULT);
-    }
+    if (!LLApp::isExiting()) gAgent.refreshInterestListModes();
 
     if (!gIdleCallbacks.deleteFunction(idle, this))
     {

@@ -61,7 +61,7 @@ def extract(work):
         volume, 'void LLVOVolume::unregisterOldMeshAndSkin()', '\n}'
     ) + '}\n', encoding='utf-8')
     (work / 'change.inc').write_text(volume[:volume.index('*/') + 2] + '\n' + section(
-        volume, '    // A mesh that cannot be used gets a plain shape', '    if ((LLPrimitive::setVolume(volume_params, lod,'
+        volume, '    // A mesh that cannot be used gets a plain shape', '    const bool volume_changed = LLPrimitive::setVolume('
     ), encoding='utf-8')
     (work / 'skin.inc').write_text(volume[:volume.index('*/') + 2] + '\n' + section(
         volume, '// a given-up skin is asked for once more', '// sculpt replaces generate()'
@@ -95,7 +95,7 @@ def main():
         for test in ('mesh_delivery', 'first_mesh', 'mesh_order', 'worn_skin'):
             exe = work / (test + '.exe')
             if Path(cc).stem.lower() in ('cl', 'clang-cl'):
-                flags = ['/nologo', '/std:c++20', '/O2', '/EHsc', '/W4', '/WX',
+                flags = ['/nologo', '/std:c++20', '/permissive-', '/O2', '/EHsc', '/W4', '/WX',
                          '/I' + name, '/I' + str(VIEWER), '/Fe:' + str(exe)]
             else:
                 flags = ['-std=c++20', '-O2', '-Wall', '-Wextra', '-Werror',

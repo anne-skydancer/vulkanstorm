@@ -21,15 +21,20 @@ These come before the main path.
 - [ ] **Migrate to Clang.** Build with Clang on every platform, in place of MSVC on Windows and GCC on Linux. Linux moves first, with the one-Linux-build item above.
 - [ ] **C++20.** Rewrite old-style code in modern C++20, module by module. The build already compiles as C++20; this step changes the code, not the language setting.
 
+## Networking
+
+- [ ] **Investigate the feasibility of using HTTP/2 for data transport.** Identify which services support HTTP/2, what changes the viewer would need and how throughput and latency would compare with the current transport.
+
 ## Investigations
 
 Clean-up comes first. The first two items below can run alongside the main path. The last three are performance work and follow the main path.
 
 - [ ] **Find targets in the code** for streamlining, optimisation and correctness fixes.
 - [ ] **Mesh store:** investigate whether the existing code can actually support a project like a mesh store. A mesh store keeps each mesh once, in its own coordinates, with placement, look, pose and draw order held as separate records.
+- [ ] **Clean-room redesign of mesh rendering.** Investigate a redesign based on Aurora Viewer's renderer, focusing on speed, visual accuracy, performance under stress and correctness.
 - [ ] **Hunt bottlenecks:** find out where the GPU and the CPU waste time.
-- [ ] **Multi-threading:** most of the work runs on a single thread, and that throttles the viewer. Find what can move to other cores and what must stay on the main thread.
-- [ ] **SIMD:** find where vector instructions could help.
+- [ ] **Review the code for multithreading and multicore use.** Most of the work runs on a single thread, and that throttles the viewer. Identify which tasks can run in parallel across CPU cores and which must stay on the main thread.
+- [ ] **Review the code for SIMD opportunities.** Identify where vector instructions could improve performance.
 
 ## For later study: image details
 

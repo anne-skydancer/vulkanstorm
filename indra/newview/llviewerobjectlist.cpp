@@ -142,6 +142,12 @@ void LLViewerObjectList::destroy()
 }
 
 
+bool LLViewerObjectList::isAttachmentBlocked(const LLUUID& id, bool wearer) const
+{
+    return mDerendered.contains(id) || FSAssetBlacklist::getInstance()->isBlacklisted(
+        id, wearer ? LLAssetType::AT_PERSON : LLAssetType::AT_OBJECT);
+}
+
 void LLViewerObjectList::getUUIDFromLocal(LLUUID &id,
                                           const U32 local_id,
                                           const U32 ip,
@@ -2455,7 +2461,7 @@ void LLViewerObjectList::findOrphans(LLViewerObject* objectp, U32 ip, U32 port)
     //search object cache to get orphans
     if(objectp->getRegion())
     {
-        objectp->getRegion()->findOrphans(objectp->getLocalID());
+        objectp->getRegion()->findOrphans(*objectp);
     }
 
     // See if we are a parent of an orphan.

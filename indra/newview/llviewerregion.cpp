@@ -27,6 +27,7 @@
 #include "llviewerprecompiledheaders.h"
 
 #include "llviewerregion.h"
+#include "llattachmentdelivery.h"
 
 // linden libraries
 #include "indra_constants.h"
@@ -53,7 +54,9 @@
 #include "llfloatergodtools.h"
 #include "llfloaterreporter.h"
 #include "llfloaterregioninfo.h"
+#include "llframetimer.h"
 #include "llgltfmateriallist.h"
+#include "llhandle.h"
 #include "llhttpnode.h"
 #include "llpbrterrainfeatures.h"
 #include "llregioninfomodel.h"
@@ -244,6 +247,8 @@ public:
     S32 mSeedCapAttempts;
 
     S32 mHttpResponderID;
+    LLRootHandle<LLViewerRegion> mInterestPost;
+    F64 mRetryDefaultAfter = 0.;
 
     //spatial partitions for objects in this region
     std::vector<LLViewerOctreePartition*> mObjectPartition;
@@ -769,6 +774,7 @@ LLViewerRegion::~LLViewerRegion()
 {
     LL_PROFILE_ZONE_SCOPED;
     mDead = true;
+    mImpl->mInterestPost.unbind();
     mImpl->mActiveSet.clear();
     mImpl->mVisibleEntries.clear();
     mImpl->mVisibleGroups.clear();
@@ -784,6 +790,7 @@ LLViewerRegion::~LLViewerRegion()
         LL_RECORD_BLOCK_TIME(FTM_CLEANUP_REGION_OBJECTS);
         gObjectList.killObjects(this);
     }
+    LLAttachmentDelivery::leaveRegion(this);
 
     delete mImpl->mCompositionp;
     delete mParcelOverlay;
@@ -1259,6 +1266,7 @@ void LLViewerRegion::killCacheEntry(LLVOCacheEntry* entry, bool for_rendering)
 //physically delete the cache entry
 void LLViewerRegion::killCacheEntry(U32 local_id)
 {
+    LLAttachmentDelivery::forgetCachedChild(*this, local_id);
     killCacheEntry(getCacheEntry(local_id));
 }
 
@@ -2240,7 +2248,15 @@ void LLViewerRegion::updateNetStats()
         return;
     }
 
-    mAlive = true;
+    // A previous region can still be connected after a crossing. Retry a
+    // failed return to normal there, independently of the current visit.
+    if (!mAlive || (mImpl->mRetryDefaultAfter > 0. &&
+                    LLFrameTimer::getElapsedSeconds() >= mImpl->mRetryDefaultAfter))
+    {
+        mAlive = true;
+        mImpl->mRetryDefaultAfter = 0.;
+        updateInterestListMode(); // capabilities may have arrived before the circuit
+    }
     mDeltaTime = dt;
 
     mLastPacketsIn =    mPacketsIn;
@@ -2755,20 +2771,85 @@ void LLViewerRegion::setSimulatorFeatures(const LLSD& sim_features)
 
 //this is called when the parent is not cacheable.
 //move all orphan children out of cache and insert to rendering octree.
-void LLViewerRegion::findOrphans(U32 parent_id)
+void LLViewerRegion::findOrphans(const LLViewerObject& parent)
 {
-    orphan_list_t::iterator iter = mOrphanMap.find(parent_id);
-    if(iter != mOrphanMap.end())
+    auto it = mOrphanMap.find(parent.getLocalID());
+    if (it == mOrphanMap.end()) return;
+    const auto deferred = mDeferredAttachmentRoots.find(parent.getLocalID());
+    if (deferred != mDeferredAttachmentRoots.end() && deferred->second != parent.getID())
     {
-        std::vector<U32>* children = &mOrphanMap[parent_id];
-        for(S32 i = 0; i < children->size(); i++)
-        {
-            //parent is visible, so is the child.
-            addVisibleChildCacheEntry(NULL, getCacheEntry((*children)[i]));
-        }
-        children->clear();
-        mOrphanMap.erase(parent_id);
+        // The local ID was reused; these candidates belonged to the old root.
+        mDeferredAttachmentRoots.erase(deferred);
+        mOrphanMap.erase(it);
+        return;
     }
+    std::erase_if(it->second, [&](U32 child_id)
+    {
+        auto* child = getCacheEntry(child_id, false);
+        if (child && (!child->isValid() || child->getParentID() != parent.getLocalID())) return true;
+        if (child && child->getEntry())
+        {
+            // The parent is visible, so its cached child is visible too.
+            addVisibleChildCacheEntry(nullptr, child);
+            return true;
+        }
+        return LLAttachmentDelivery::recoverCachedChild(parent, child_id);
+    });
+    if (it->second.empty())
+    {
+        mDeferredAttachmentRoots.erase(parent.getLocalID());
+        mOrphanMap.erase(it);
+    }
+    else
+    {
+        mDeferredAttachmentRoots.try_emplace(parent.getLocalID(), parent.getID());
+    }
+}
+
+void LLViewerRegion::retryDeferredAttachmentOrphans()
+{
+    for (auto it = mDeferredAttachmentRoots.begin(); it != mDeferredAttachmentRoots.end();)
+    {
+        const auto current = it++; // findOrphans can erase this entry
+        const auto [local_id, root_id] = *current;
+        const auto* root = gObjectList.findObject(root_id);
+        if (root && !root->isDead() && root->getRegion() == this && root->getLocalID() == local_id &&
+            mOrphanMap.contains(local_id))
+        {
+            findOrphans(*root);
+        }
+        else
+        {
+            mOrphanMap.erase(local_id);
+            mDeferredAttachmentRoots.erase(current);
+        }
+    }
+}
+
+void LLViewerRegion::forgetDeferredAttachmentOrphan(U32 local_id)
+{
+    if (mDeferredAttachmentRoots.erase(local_id)) mOrphanMap.erase(local_id);
+    for (auto it = mDeferredAttachmentRoots.begin(); it != mDeferredAttachmentRoots.end();)
+    {
+        auto orphans = mOrphanMap.find(it->first);
+        if (orphans != mOrphanMap.end())
+        {
+            std::erase(orphans->second, local_id);
+            if (!orphans->second.empty())
+            {
+                ++it;
+                continue;
+            }
+            mOrphanMap.erase(orphans);
+        }
+        it = mDeferredAttachmentRoots.erase(it);
+    }
+}
+
+void LLViewerRegion::clearDeferredAttachmentOrphans()
+{
+    for (const auto& root : mDeferredAttachmentRoots) mOrphanMap.erase(root.first);
+    mDeferredAttachmentRoots.clear();
 }
 
 void LLViewerRegion::decodeBoundingInfo(LLVOCacheEntry* entry)
@@ -2929,6 +3010,7 @@ void LLViewerRegion::decodeBoundingInfo(LLVOCacheEntry* entry)
             }
             orphans->clear();
             mOrphanMap.erase(entry->getLocalID());
+            mDeferredAttachmentRoots.erase(entry->getLocalID());
         }
     }
 
@@ -3158,6 +3240,13 @@ void LLViewerRegion::addCacheMissFull(const U32 local_id)
 
 void LLViewerRegion::requestCacheMisses()
 {
+    // Resolve recovery candidates immediately before the existing request batch
+    // is sent. An intervening kill or relink must not be turned into a request.
+    if (this == gAgent.getRegion() && LLStartUp::getStartupState() == STATE_STARTED &&
+        gAgent.getTeleportState() == LLAgent::TELEPORT_NONE)
+    {
+        LLAttachmentDelivery::flushCachedChildren(*this);
+    }
     if (!mCacheMissList.size())
     {
         return;
@@ -3654,6 +3743,11 @@ void LLViewerRegion::setSeedCapability(const std::string& url)
     delete mImpl->mEventPoll;
     mImpl->mEventPoll = NULL;
 
+    // Replacing a seed does not promise to undo an earlier mode change.
+    if (!mImpl->mInterestPost.isDead() || mInterestListMode != IL_MODE_DEFAULT)
+        mInterestListMode.clear();
+    mImpl->mInterestPost.unbind();
+    mImpl->mRetryDefaultAfter = 0.;
     mImpl->mCapabilities.clear();
     setCapability("Seed", url);
 
@@ -3820,10 +3914,7 @@ void LLViewerRegion::setCapabilitiesReceived(bool received)
         // This is a single-shot signal. Forget callbacks to save resources.
         mCapabilitiesReceivedSignal.disconnect_all_slots();
 
-        // <FS:Beq> 360/AreaSearch fix - Move this to agent callback to avoid premature triggere with null region
-        // // Set the region to the desired interest list mode
-        // setInterestListMode(gAgent.getInterestListMode());
-        // </FS:Beq>
+        updateInterestListMode();
     }
 }
 
@@ -3891,45 +3982,47 @@ bool LLViewerRegion::requestDelCapability(const std::string &capName, httpCallba
     return true;
 }
 
-void LLViewerRegion::setInterestListMode(const std::string &new_mode)
+bool LLViewerRegion::interestList360Ready() const
 {
-    if (new_mode != mInterestListMode)
-    {
-        mInterestListMode = new_mode;
-
-        if (mInterestListMode != IL_MODE_DEFAULT && mInterestListMode != IL_MODE_360)
-        {
-            LL_WARNS("360Capture") << "Region " << getRegionID() << " setInterestListMode() invalid interest list mode: "
-                << mInterestListMode << ", setting to default" << LL_ENDL;
-            mInterestListMode = IL_MODE_DEFAULT;
-        }
-
-        LLSD body;
-        body["mode"] = mInterestListMode;
-        if (requestPostCapability("InterestList", body,
-                                  [](const LLSD &response) {
-                                      LL_DEBUGS("360Capture") << "InterestList capability responded: \n"
-                                          << ll_pretty_print_sd(response) << LL_ENDL;
-                                  }))
-        {
-            LL_DEBUGS("360Capture") << "Region " << getRegionID()
-                                    << " Successfully posted an InterestList capability request with payload: \n"
-                                    << ll_pretty_print_sd(body) << LL_ENDL;
-        }
-        else
-        {
-            LL_WARNS("360Capture") << "Region " << getRegionID()
-                                   << " Unable to post an InterestList capability request with payload: \n"
-                                   << ll_pretty_print_sd(body) << LL_ENDL;
-        }
-    }
-    else
-    {
-        LL_DEBUGS("360Capture") << "Region " << getRegionID() << "No change, skipping Interest List mode POST to "
-                                << new_mode << " mode" << LL_ENDL;
-    }
+    return mImpl->mInterestPost.isDead() && mInterestListMode == IL_MODE_360;
 }
 
+void LLViewerRegion::updateInterestListMode()
+{
+    // Serialize mode changes. On a quick crossing the old region may still
+    // be accepting its 360 request when it needs to return to default.
+    if (mDead || !isAlive() || !capabilitiesReceived() || !mImpl->mInterestPost.isDead() ||
+        LLApp::isExiting() || gDisconnected) return;
+    const bool surround = gAgent.wants360(this);
+    const auto& mode = surround ? IL_MODE_360 : IL_MODE_DEFAULT;
+    if (mInterestListMode == mode || !isCapabilityAvailable("InterestList")) return;
+
+    mImpl->mRetryDefaultAfter = 0.;
+    mImpl->mInterestPost.bind(this);
+    LLHandle<LLViewerRegion> request = mImpl->mInterestPost;
+    auto complete = [request, surround](bool accepted)
+    {
+        // Region destruction or a new seed invalidates the old response.
+        auto* region = request.get();
+        if (!region) return;
+        region->mImpl->mInterestPost.unbind();
+        if (accepted)
+            region->mInterestListMode = surround ? IL_MODE_360 : IL_MODE_DEFAULT;
+        else
+        {
+            region->mInterestListMode.clear(); // unknown, never reset on an unconfirmed mode
+            if (!surround) region->mImpl->mRetryDefaultAfter = LLFrameTimer::getElapsedSeconds() + 120.;
+        }
+        if (surround != gAgent.wants360(region)) region->updateInterestListMode();
+    };
+
+    LLSD body;
+    body["mode"] = mode;
+    const bool submitted = requestPostCapability("InterestList", body,
+        [complete](const LLSD&) { complete(true); },
+        [complete](const LLSD&) { complete(false); });
+    if (!submitted) complete(false);
+}
 
 void LLViewerRegion::resetInterestList()
 {

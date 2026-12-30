@@ -38,6 +38,7 @@
 #include "llagentwearables.h"
 #include "llagentui.h"
 #include "llappearancemgr.h"
+#include "llattachmentdelivery.h"
 #include "llattachmentsmgr.h"
 #include "lloutfitcheck.h"
 #include "llanimationstates.h"
@@ -452,7 +453,6 @@ LLAgent::LLAgent() :
     mHttpPolicy(LLCore::HttpRequest::DEFAULT_POLICY_ID),
     mTeleportState(TELEPORT_NONE),
     mRegionp(NULL),
-    mInterestListMode(IL_MODE_DEFAULT),
 
     mAgentOriginGlobal(),
     mPositionGlobal(),
@@ -519,7 +519,6 @@ LLAgent::LLAgent() :
 
     mMouselookModeInSignal(nullptr),
     mMouselookModeOutSignal(nullptr),
-    mFSAreaSearchActive(false), // <FS:minerjr> - Flag was not initialized
     mPhantom(false),
     restoreToWorld(false)
 {
@@ -1169,14 +1168,6 @@ void LLAgent::capabilityReceivedCallback(const LLUUID &region_id, LLViewerRegion
             regionp->requestSimulatorFeatures();
             LLAppViewer::instance()->updateNameLookupUrl(regionp);
         }
-
-        if (gAgent.getInterestListMode() == IL_MODE_360)
-        {
-            // <FS:Beq> make this actually work
-            // gAgent.changeInterestListMode(IL_MODE_360);
-            regionp->setInterestListMode(IL_MODE_360);
-            // </FS:Beq>
-        }
     }
 }
 
@@ -1188,7 +1179,6 @@ void LLAgent::setRegion(LLViewerRegion *regionp)
     llassert(regionp);
     if (mRegionp != regionp)
     {
-
         LL_INFOS("AgentLocation","Teleport") << "Moving agent into region: handle " << regionp->getHandle()
                                              << " id " << regionp->getRegionID()
                                              << " name " << regionp->getName()
@@ -1241,14 +1231,6 @@ void LLAgent::setRegion(LLViewerRegion *regionp)
             {
                 regionp->requestSimulatorFeatures();
                 LLAppViewer::instance()->updateNameLookupUrl(regionp);
-                // <FS:Beq> move the interestlist update to a place where it is safe.
-                // Set the region to the desired interest list mode
-                if (getInterestListMode() == IL_MODE_360)
-                {
-                    changeInterestListMode(IL_MODE_360);
-                    regionp->setCapabilitiesReceivedCallback(LLAgent::capabilityReceivedCallback);
-                }
-                // </FS:Beq>
             }
             else
             {
@@ -1286,7 +1268,14 @@ void LLAgent::setRegion(LLViewerRegion *regionp)
         LLAppViewer::metricsUpdateRegion(regionp->getHandle());
     }
 
+    auto* previous = mRegionp;
     mRegionp = regionp;
+    if (previous != regionp)
+    {
+        LLAttachmentDelivery::changeRegion();
+        if (previous) previous->updateInterestListMode();
+        regionp->updateInterestListMode();
+    }
 
     // TODO - most of what follows probably should be moved into callbacks
 
@@ -3599,47 +3588,26 @@ void LLAgent::processMaturityPreferenceFromServer(const LLSD &result, U8 perferr
     handlePreferredMaturityResult(maturity);
 }
 
-// Using a new capability, tell the simulator that we want it to send everything
-// it knows about and not just what is in front of the camera, in its view
-// frustum. We need this feature so that the contents of the region that appears
-// in the 6 snapshots which we cannot see and is normally not "considered", is
-// also rendered. Typically, this is turned on when the 360 capture floater is
-// opened and turned off when it is closed.
-// Note: for this version, we do not have a way to determine when "everything"
-// has arrived and has been rendered so for now, the proposal is that users
-// will need to experiment with the low resolution version and wait for some
-// (hopefully) small period of time while the full contents resolves.
-// Pass in a flag to ask the simulator/interest list to "send everything" or
-// not (the default mode)
-void LLAgent::changeInterestListMode(const std::string &new_mode)
+// The menu owns only the current visit. Search and capture can independently
+// request a panoramic view across connected regions for their lifetimes.
+bool LLAgent::wants360(const LLViewerRegion* region) const
 {
-    if (new_mode != mInterestListMode)
-    {
-    // <FS:Beq> Fix area search again
-        if ( (new_mode == IL_MODE_DEFAULT && (!mFSAreaSearchActive && !m360CaptureActive))  ||
-             (new_mode == IL_MODE_360) )
-        {
-        LL_DEBUGS("360Capture") << "Setting Agent interest list mode to " << new_mode << " and updating regions" << LL_ENDL;
-    // </FS:Beq>
-        mInterestListMode = new_mode;
-        // Change interest list mode for all regions.  If they are already set for the current mode,
-        // the setting will have no effect.
-        for (LLWorld::region_list_t::const_iterator iter = LLWorld::getInstance()->getRegionList().begin();
-             iter != LLWorld::getInstance()->getRegionList().end();
-             ++iter)
-        {
-            LLViewerRegion *regionp = *iter;
-            if (regionp && regionp->isAlive() && regionp->capabilitiesReceived())
-            {
-                regionp->setInterestListMode(mInterestListMode);
-            }
-        }
-        } // <FS:Beq/>
-    }
-    else
-    {
-        LL_DEBUGS("360Capture") << "Agent interest list mode is already set to " << mInterestListMode << LL_ENDL;
-    }
+    return mFSAreaSearchActive || m360CaptureActive ||
+           (mInterestList360Enabled && region && region == mRegionp);
+}
+
+void LLAgent::setInterestList360Enabled(bool enabled)
+{
+    if (mInterestList360Enabled == enabled) return;
+    mInterestList360Enabled = enabled;
+    LLAttachmentDelivery::restartInterestClock();
+    if (mRegionp) mRegionp->updateInterestListMode();
+}
+
+void LLAgent::refreshInterestListModes()
+{
+    for (auto* region : LLWorld::getInstance()->getRegionList())
+        if (region) region->updateInterestListMode();
 }
 
 bool LLAgent::requestPostCapability(const std::string &capName, LLSD &postData, httpCallback_t cbSuccess, httpCallback_t cbFailure)

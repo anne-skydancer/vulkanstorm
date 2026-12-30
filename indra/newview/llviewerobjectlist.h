@@ -187,6 +187,7 @@ public:
     // used to discount stats from this frame
     bool mWasPaused;
 
+    bool isAttachmentBlocked(const LLUUID& id, bool wearer) const;
     void getUUIDFromLocal(LLUUID &id,
                                 const U32 local_id,
                                 const U32 ip,
