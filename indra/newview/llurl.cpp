@@ -28,7 +28,7 @@
 #include "llurl.h"
 #include "llerror.h"
 
-#if LL_LINUX
+#if LL_LINUX && !defined(__clang__)
 #pragma GCC diagnostic ignored "-Wstringop-truncation"
 #endif
 

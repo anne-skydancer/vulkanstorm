@@ -8,19 +8,20 @@
     "build": {
       "os": "windows-2025",
       "directory": "build-vc180-64",
+      "compiler": "ClangCL",
       "container": ""
     }
   },
   "linux": {
     "title": "Linux",
-    "_note": "Built and linked directly on GitHub's ubuntu-latest runner against an Ubuntu 24.04 sysroot (scripts/ci/linux-sysroot/): the runner's compiler, named in build.compiler (GCC 14, Ubuntu 24.04's own major), compiles with the headers and libraries of 24.04, so the one Linux package runs on Ubuntu 24.04 and newer. CI fails it on anything newer than max_glibc, max_glibcxx or max_cxxabi, and on any header or library read from the runner instead of the sysroot. Our own linux64 packages in autobuild.xml (curl, openssl, soloud, neoj2k, openjpeg) are built on Ubuntu 24.04. The tag and package keep one name, linux-latest / -linux.tar.xz, across compiler and runner changes.",
+    "_note": "Built and linked directly on GitHub's ubuntu-latest runner against an Ubuntu 24.04 sysroot (scripts/ci/linux-sysroot/): the runner's Clang compiler, named in build.compiler, with the sysroot's GCC 14 C++ runtime, compiles with the headers and libraries of 24.04, so the one Linux package runs on Ubuntu 24.04 and newer. CI fails it on anything newer than max_glibc, max_glibcxx or max_cxxabi, and on any header or library read from the runner instead of the sysroot. Our own linux64 packages in autobuild.xml (curl, openssl, soloud, neoj2k, openjpeg) are built on Ubuntu 24.04. The tag and package keep one name, linux-latest / -linux.tar.xz, across compiler and runner changes.",
     "automatic": true,
     "package": { "subdirectory": "", "suffix": "-linux.tar.xz" },
     "tags": { "main": "linux-latest", "line": "linux-latest" },
     "build": {
       "os": "ubuntu-latest",
       "directory": "build-linux-x86_64",
-      "compiler": "gcc-14",
+      "compiler": "clang-18",
       "package_suffix": "linux",
       "max_glibc": "2.39",
       "max_glibcxx": "3.4.33",

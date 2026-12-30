@@ -129,9 +129,9 @@ void FSVirtualTrackpad::determineThumbClickError(S32 x, S32 y)
     errorX -= x;
     errorY -= y;
 
-    if (fabs(errorX) > mImgSunFront->getWidth() / 2.0)
+    if (fabs(static_cast<double>(errorX)) > mImgSunFront->getWidth() / 2.0)
         return;
-    if (fabs(errorY) > mImgSunFront->getHeight() / 2.0)
+    if (fabs(static_cast<double>(errorY)) > mImgSunFront->getHeight() / 2.0)
         return;
 
     mThumbClickOffsetX = errorX;
@@ -184,9 +184,9 @@ void FSVirtualTrackpad::determineThumbClickErrorForPinch(S32 x, S32 y)
     errorX -= x;
     errorY -= y;
 
-    if (fabs(errorX) > mImgMoonFront->getWidth() / 2.0)
+    if (fabs(static_cast<double>(errorX)) > mImgMoonFront->getWidth() / 2.0)
         return;
-    if (fabs(errorY) > mImgMoonFront->getHeight() / 2.0)
+    if (fabs(static_cast<double>(errorY)) > mImgMoonFront->getHeight() / 2.0)
         return;
 
     mPinchThumbClickOffsetX = errorX;

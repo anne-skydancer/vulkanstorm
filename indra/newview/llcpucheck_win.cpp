@@ -36,7 +36,7 @@
  * and the Boost one).
  *
  * Constraints that keep it safe on any x86-64 processor:
- *  - compiled with /arch:SSE2 /GS- /GL- (see CMakeLists.txt) and the function
+ *  - compiled for baseline x86-64 without stack cookies or LTO (see CMakeLists.txt), and the function
  *    is marked safebuffers: no stack cookie, no AVX code, no cross-module
  *    inlining of AVX code;
  *  - no writable static data, no static initialisers and no C runtime calls

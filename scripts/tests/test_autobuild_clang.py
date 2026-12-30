@@ -1,0 +1,96 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Exercise Autobuild's compiler selection without running a viewer build."""
+import os
+from pathlib import Path
+import subprocess
+import tempfile
+import unittest
+import xml.etree.ElementTree as ET
+
+ROOT = Path(__file__).resolve().parents[2]
+
+
+def get_map(node, key):
+    children = list(node)
+    return next(children[i + 1] for i in range(0, len(children), 2)
+                if children[i].text == key)
+
+
+class CompilerSelection(unittest.TestCase):
+    def test_direct_autobuild_configurations(self):
+        root = ET.parse(ROOT / 'autobuild.xml').getroot().find('map')
+        platforms = get_map(get_map(root, 'package_description'), 'platforms')
+        for platform, names in {
+            'linux64': ('Release', 'ReleaseOS', 'RelWithDebInfo', 'RelWithDebInfoOS'),
+            'windows64': ('Release', 'ReleaseOS', 'RelWithDebInfo', 'RelWithDebInfoOS'),
+        }.items():
+            configs = get_map(get_map(platforms, platform), 'configurations')
+            for name in names:
+                with self.subTest(platform=platform, configuration=name):
+                    configure = get_map(get_map(configs, name), 'configure')
+                    options = [element.text for element in get_map(configure, 'options')]
+                    if platform == 'linux64':
+                        self.assertIn('-DCMAKE_C_COMPILER=clang-18', options)
+                        self.assertIn('-DCMAKE_CXX_COMPILER=clang++-18', options)
+                        self.assertIn('-DCMAKE_C_STANDARD_LIBRARIES=-fuse-ld=lld-18', options)
+                        self.assertIn('-DCMAKE_CXX_STANDARD_LIBRARIES=-fuse-ld=lld-18', options)
+                    else:
+                        self.assertIn('ClangCL', options)
+                        self.assertEqual(options[options.index('ClangCL') - 1], '-T')
+
+    def run_configure(self, platform, *extra):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            build = root / 'build'
+            (root / 'indra/newview').mkdir(parents=True)
+            (root / 'indra/newview/VIEWER_VERSION_FS.txt').write_text('1.0.0\n')
+            build.mkdir()
+            tools = root / 'bin'
+            tools.mkdir()
+            capture = root / 'cmake-args'
+            mocks = {
+                'git': '#!/bin/sh\ncase "$1" in rev-parse) exit 0;; rev-list) echo 1;; describe) echo abc123;; esac\n',
+                'cmake': '#!/bin/sh\nprintf "%s\\n" "$@" >> "$VKSTORM_CMAKE_CAPTURE"\n',
+                'autobuild': '#!/bin/sh\nprintf "load_vsvars() { :; }\\n"\n',
+            }
+            for name, contents in mocks.items():
+                path = tools / name
+                path.write_text(contents)
+                path.chmod(0o755)
+            env = os.environ.copy()
+            env.update(PATH=f'{tools}{os.pathsep}{env["PATH"]}',
+                       AUTOBUILD_EXEC=str(tools / 'autobuild'),
+                       AUTOBUILD_VARIABLES_FILE=str(root / 'variables'),
+                       AUTOBUILD_ADDRSIZE='64', AUTOBUILD_VSVER='180',
+                       AUTOBUILD_WIN_CMAKE_GEN='Visual Studio 18 2026',
+                       AUTOBUILD_WIN_VSPLATFORM='x64', VKSTORM_CMAKE_CAPTURE=str(capture))
+            subprocess.run(['bash', str(ROOT / 'scripts/configure_firestorm.sh'),
+                            '--config', '--platform', platform, *extra],
+                           cwd=build, env=env, check=True, capture_output=True, text=True)
+            return capture.read_text().splitlines()
+
+    def test_firestorm_linux(self):
+        args = self.run_configure('linux')
+        self.assertIn('-DCMAKE_C_COMPILER=clang-18', args)
+        self.assertIn('-DCMAKE_CXX_COMPILER=clang++-18', args)
+        self.assertIn('-DCMAKE_CXX_STANDARD_LIBRARIES=-fuse-ld=lld-18', args)
+
+    def test_firestorm_windows_visual_studio(self):
+        args = self.run_configure('windows', '--package')
+        self.assertEqual(args[args.index('-T') + 1], 'ClangCL')
+        self.assertIn('-DPACKAGE:BOOL=ON', args)
+        self.assertIn('-DUSE_INNOSETUP:BOOL=ON', args)
+        self.assertEqual(args[args.index('-A') + 1], 'x64')
+
+    def test_firestorm_windows_ninja(self):
+        args = self.run_configure('windows', '--ninja', '--build')
+        self.assertEqual(args[args.index('-G') + 1], 'Ninja')
+        self.assertNotIn('-A', args)
+        self.assertIn('-DCMAKE_CXX_COMPILER=clang-cl', args)
+        self.assertIn('-DCMAKE_LINKER_TYPE=LLD', args)
+        self.assertIn('--build', args)
+
+
+if __name__ == '__main__':
+    unittest.main()

@@ -8,10 +8,12 @@
 #include <string>
 #include <thread>
 
+int probe_value();
+
 int main()
 {
     std::map<std::string, int> counts;
-    std::thread worker([&counts] { counts["probe"] += 1; });
+    std::thread worker([&counts] { counts["probe"] += probe_value(); });
     worker.join();
     try
     {

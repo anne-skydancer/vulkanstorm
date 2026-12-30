@@ -3924,6 +3924,36 @@ Copyright (c) 2012, 2014, 2015, 2016 nghttp2 contributors</string>
         <map>
           <key>configurations</key>
           <map>
+            <key>RelWithDebInfo</key>
+            <map>
+              <key>configure</key>
+              <map>
+                <key>options</key>
+                <array>
+                  <string>-DCMAKE_C_COMPILER=clang-18</string>
+                  <string>-DCMAKE_CXX_COMPILER=clang++-18</string>
+                  <string>-DCMAKE_C_STANDARD_LIBRARIES=-fuse-ld=lld-18</string>
+                  <string>-DCMAKE_CXX_STANDARD_LIBRARIES=-fuse-ld=lld-18</string>
+                </array>
+              </map>
+              <key>name</key>
+              <string>RelWithDebInfo</string>
+            </map>
+            <key>RelWithDebInfoOS</key>
+            <map>
+              <key>configure</key>
+              <map>
+                <key>options</key>
+                <array>
+                  <string>-DCMAKE_C_COMPILER=clang-18</string>
+                  <string>-DCMAKE_CXX_COMPILER=clang++-18</string>
+                  <string>-DCMAKE_C_STANDARD_LIBRARIES=-fuse-ld=lld-18</string>
+                  <string>-DCMAKE_CXX_STANDARD_LIBRARIES=-fuse-ld=lld-18</string>
+                </array>
+              </map>
+              <key>name</key>
+              <string>RelWithDebInfoOS</string>
+            </map>
             <key>Release</key>
             <map>
               <key>configure</key>
@@ -3932,6 +3962,10 @@ Copyright (c) 2012, 2014, 2015, 2016 nghttp2 contributors</string>
                 <array>
                   <string>-G</string>
                   <string>Ninja</string>
+                  <string>-DCMAKE_C_COMPILER=clang-18</string>
+                  <string>-DCMAKE_CXX_COMPILER=clang++-18</string>
+                  <string>-DCMAKE_C_STANDARD_LIBRARIES=-fuse-ld=lld-18</string>
+                  <string>-DCMAKE_CXX_STANDARD_LIBRARIES=-fuse-ld=lld-18</string>
                   <string>-DLL_TESTS=Off</string>
                   <string>-DUSE_NEOJ2K:BOOL=ON</string>
                 </array>
@@ -3960,6 +3994,10 @@ Copyright (c) 2012, 2014, 2015, 2016 nghttp2 contributors</string>
                 <array>
                   <string>-G</string>
                   <string>Ninja</string>
+                  <string>-DCMAKE_C_COMPILER=clang-18</string>
+                  <string>-DCMAKE_CXX_COMPILER=clang++-18</string>
+                  <string>-DCMAKE_C_STANDARD_LIBRARIES=-fuse-ld=lld-18</string>
+                  <string>-DCMAKE_CXX_STANDARD_LIBRARIES=-fuse-ld=lld-18</string>
                   <string>-DLL_TESTS=Off</string>
                   <string>-DUSE_NEOJ2K:BOOL=ON</string>
                 </array>
@@ -4092,6 +4130,8 @@ Copyright (c) 2012, 2014, 2015, 2016 nghttp2 contributors</string>
                   <string>${AUTOBUILD_WIN_CMAKE_GEN|NOTWIN}</string>
                   <string>-A</string>
                   <string>${AUTOBUILD_WIN_VSPLATFORM|NOTWIN}</string>
+                  <string>-T</string>
+                  <string>ClangCL</string>
                   <string>-DUSE_NEOJ2K:BOOL=ON</string>
                 </array>
                 <key>arguments</key>
@@ -4130,6 +4170,8 @@ Copyright (c) 2012, 2014, 2015, 2016 nghttp2 contributors</string>
                   <string>${AUTOBUILD_WIN_CMAKE_GEN|NOTWIN}</string>
                   <string>-A</string>
                   <string>${AUTOBUILD_WIN_VSPLATFORM|NOTWIN}</string>
+                  <string>-T</string>
+                  <string>ClangCL</string>
                   <string>-DINSTALL_PROPRIETARY=FALSE</string>
                   <string>-DUSE_KDU=FALSE</string>
                   <string>-DUSE_SOLOUD:BOOL=ON</string>
@@ -4175,6 +4217,8 @@ Copyright (c) 2012, 2014, 2015, 2016 nghttp2 contributors</string>
                   <string>${AUTOBUILD_WIN_CMAKE_GEN|NOTWIN}</string>
                   <string>-A</string>
                   <string>${AUTOBUILD_WIN_VSPLATFORM|NOTWIN}</string>
+                  <string>-T</string>
+                  <string>ClangCL</string>
                   <string>-DUSE_NEOJ2K:BOOL=ON</string>
                 </array>
                 <key>arguments</key>
@@ -4209,6 +4253,8 @@ Copyright (c) 2012, 2014, 2015, 2016 nghttp2 contributors</string>
                   <string>${AUTOBUILD_WIN_CMAKE_GEN|NOTWIN}</string>
                   <string>-A</string>
                   <string>${AUTOBUILD_WIN_VSPLATFORM|NOTWIN}</string>
+                  <string>-T</string>
+                  <string>ClangCL</string>
                   <string>-DUNATTENDED:BOOL=ON</string>
                   <string>-DINSTALL_PROPRIETARY=FALSE</string>
                   <string>-DUSE_KDU=FALSE</string>

@@ -42,14 +42,14 @@ class LLStreamingAudio_MediaPlugins : public LLStreamingAudioInterface
     LLStreamingAudio_MediaPlugins();
     /*virtual*/ ~LLStreamingAudio_MediaPlugins();
 
-    /*virtual*/ void start(const std::string& url);
-    /*virtual*/ void stop();
-    /*virtual*/ void pause(int pause);
-    /*virtual*/ void update();
-    /*virtual*/ int isPlaying();
-    /*virtual*/ void setGain(F32 vol);
-    /*virtual*/ F32 getGain();
-    /*virtual*/ std::string getURL();
+    /*virtual*/ void start(const std::string& url) override;
+    /*virtual*/ void stop() override;
+    /*virtual*/ void pause(int pause) override;
+    /*virtual*/ void update() override;
+    /*virtual*/ int isPlaying() override;
+    /*virtual*/ void setGain(F32 vol) override;
+    /*virtual*/ F32 getGain() override;
+    /*virtual*/ std::string getURL() override;
 
     bool hasAudioFade() const override;
     bool beginAudioFade(F32 target, F32 duration) override;
@@ -58,7 +58,7 @@ class LLStreamingAudio_MediaPlugins : public LLStreamingAudioInterface
     void setAudioHardMute(bool muted) override;
 
     // <FS:ND> For FS metadata extraction
-    LLSD getCurrentMetadata() const noexcept { return mMetadata; }
+    LLSD getCurrentMetadata() const noexcept override { return mMetadata; }
     // </FS:ND>
 
 private:

@@ -16,6 +16,8 @@ runs:
   steps:
     - run: node --test scripts/tests/ci_publish_latest.test.cjs scripts/tests/ci_promote_stable.test.cjs
       shell: bash
+    - run: python3 scripts/tests/test_autobuild_clang.py
+      shell: bash
     - run: python3 scripts/tests/test_windows_symbol_archive.py
       shell: bash
     - run: python3 scripts/tests/test_version_schema.py

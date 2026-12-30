@@ -4,7 +4,7 @@
 # The host-leak guard of the Linux build (doc/release_channels.md): fails when the compile or
 # the link read a header or library of the runner (/usr, /lib) instead of the Ubuntu 24.04
 # sysroot, which would break the glibc / libstdc++ floor without a symbol showing it.
-# usage: check_host_leaks.sh <sysroot> <build-directory> <gcc>   (<gcc>: e.g. gcc-14)
+# usage: check_host_leaks.sh <sysroot> <build-directory> <compiler>   (<compiler>: e.g. clang-18)
 # Looks at (and only at):
 #   1. CMakeCache.txt: library and include variables (names ending _LIBRARY, _LIBRARIES,
 #      _INCLUDE_DIR, _INCLUDE_DIRS, _LIBDIR, _LIBRARY_DIRS, _LIBRARY_RELEASE): never tool paths;
@@ -14,14 +14,14 @@
 # compiler's own header directories (header-only, tied to the compiler).
 set -euo pipefail
 
-sysroot=${1:?usage: check_host_leaks.sh <sysroot> <build-directory> <gcc>}
-build=${2:?usage: check_host_leaks.sh <sysroot> <build-directory> <gcc>}
-gcc=${3:?usage: check_host_leaks.sh <sysroot> <build-directory> <gcc>}
+sysroot=${1:?usage: check_host_leaks.sh <sysroot> <build-directory> <compiler>}
+build=${2:?usage: check_host_leaks.sh <sysroot> <build-directory> <compiler>}
+compiler=${3:?usage: check_host_leaks.sh <sysroot> <build-directory> <compiler>}
 sysroot=$(cd "$sysroot" && pwd)
 
 # The compiler's own header directories.
-compiler_include=$("$gcc" -print-file-name=include)
-compiler_fixed=$("$gcc" -print-file-name=include-fixed)
+compiler_include=$("$compiler" -print-file-name=include)
+compiler_fixed=$("$compiler" -print-file-name=include-fixed)
 allowed="^(${compiler_include}|${compiler_fixed})(/|$)"
 
 leaks=$(mktemp)
@@ -51,7 +51,7 @@ while IFS= read -r -d '' file; do
 done < <(find "$build" -name '*.d' -not -path '*/CMakeFiles/CMakeScratch/*' -print0 2>/dev/null)
 
 # Link lines: the library directories and the library and start files named. (The compiler's own
-# path, /usr/bin/g++-14, is a tool and not looked at.)
+# path, /usr/bin/clang++-18, is a tool and not looked at.)
 while IFS= read -r -d '' file; do
     tr -s ' \n' '\n\n' < "$file" | grep -E '^-[LB]/(usr|lib|lib64)(/|$)|^/(usr|lib|lib64)/.*(\.so[0-9.]*|\.a|\.o)$' |
         sed "s|^|$file: |" >> "$leaks" || true

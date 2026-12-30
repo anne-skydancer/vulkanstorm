@@ -48,7 +48,7 @@ public:
                 void *callback_data);
     ~FSPanelLogin();
 
-    virtual void setFocus( bool b );
+    virtual void setFocus( bool b ) override;
     void reshape(S32 width, S32 height, bool called_from_parent = true) override;
     void onUpdateScrollToChild(const LLUICtrl* control) override;
 
@@ -79,7 +79,7 @@ public:
     static void setAlwaysRefresh(bool refresh);
 
     // inherited from LLViewerMediaObserver
-    /*virtual*/ void handleMediaEvent(LLPluginClassMedia* self, EMediaEvent event);
+    /*virtual*/ void handleMediaEvent(LLPluginClassMedia* self, EMediaEvent event) override;
     static void updateServer();  // update the combo box, change the login page to the new server, clear the combo
 
     /// to be called from LLStartUp::setStartSLURL

@@ -17,7 +17,7 @@ inputs:
     required: false
     default: ""
   compiler:
-    description: "Linux only: the compiler, gcc-<major> (.github/build-platforms.json); the major is the sysroot's GCC."
+    description: "Compiler from .github/build-platforms.json: clang-<major> on Linux, ClangCL on Windows."
     required: false
     default: ""
   max_glibc:
@@ -52,10 +52,8 @@ runs:
   using: composite
   steps:
     # The hosted Ubuntu images leave about 16 GB free on / by the time the
-    # viewer links, and the GCC LTO link of vulkanstorm-bin can need more
-    # ("lto-wrapper: fatal error: write: No space left on device", for
-    # example run 41989168080). Remove preinstalled toolchains this build never
-    # uses.
+    # viewer links. Leave space for the LTO link by removing preinstalled
+    # toolchains this build never uses.
     - name: Free runner disk space for the LTO link
       if: runner.os == 'Linux'
       shell: bash
@@ -98,15 +96,15 @@ runs:
         VKSTORM_COMPILER: ${{ inputs.compiler }}
       run: |
         set -euo pipefail
-        [[ "$VKSTORM_COMPILER" =~ ^gcc-[0-9]+$ ]] || { echo "::error::the platform's compiler '$VKSTORM_COMPILER' is not gcc-<major>"; exit 1; }
-        major=${VKSTORM_COMPILER#gcc-}
-        if ! command -v "gcc-$major" >/dev/null || ! command -v "g++-$major" >/dev/null || ! command -v "gcc-ar-$major" >/dev/null; then
+        [[ "$VKSTORM_COMPILER" =~ ^clang-[0-9]+$ ]] || { echo "::error::the platform's compiler '$VKSTORM_COMPILER' is not clang-<major>"; exit 1; }
+        major=${VKSTORM_COMPILER#clang-}
+        if ! command -v "clang-$major" >/dev/null || ! command -v "clang++-$major" >/dev/null || ! command -v "ld.lld-$major" >/dev/null || ! command -v "llvm-ar-$major" >/dev/null || ! command -v "llvm-ranlib-$major" >/dev/null; then
           sudo apt-get -o Acquire::Retries=3 update
-          sudo apt-get -o Acquire::Retries=3 install -y "gcc-$major" "g++-$major"
+          sudo apt-get -o Acquire::Retries=3 install -y "clang-$major" "lld-$major" "llvm-$major"
         fi
-        echo "Linux compiler: $("g++-$major" --version | head -n 1) on $(. /etc/os-release && echo "$PRETTY_NAME"), against the Ubuntu 24.04 sysroot" >> "$GITHUB_STEP_SUMMARY"
-        echo "CC=gcc-$major" >> "$GITHUB_ENV"
-        echo "CXX=g++-$major" >> "$GITHUB_ENV"
+        echo "Linux compiler: $("clang++-$major" --version | head -n 1) on $(. /etc/os-release && echo "$PRETTY_NAME"), against the Ubuntu 24.04 sysroot" >> "$GITHUB_STEP_SUMMARY"
+        echo "CC=clang-$major" >> "$GITHUB_ENV"
+        echo "CXX=clang++-$major" >> "$GITHUB_ENV"
         echo "VKSTORM_LINUX_COMPILER=$VKSTORM_COMPILER" >> "$GITHUB_ENV"
 
     # The sysroot is built once per recipe (scripts/ci/linux-sysroot/make-sysroot.sh and
@@ -147,6 +145,28 @@ runs:
         # The limits must be what the sysroot itself provides.
         bash scripts/ci/linux-sysroot/check_sysroot_floor.sh "$root" "$MAX_GLIBC" "$MAX_GLIBCXX" "$MAX_CXXABI"
 
+    # Verify ClangCL and real LTO (including an archive) before the viewer build.
+    - name: Prove the Windows Clang toolchain
+      if: runner.os == 'Windows'
+      shell: bash
+      env:
+        VKSTORM_COMPILER: ${{ inputs.compiler }}
+      run: |
+        set -euo pipefail
+        [[ "$VKSTORM_COMPILER" == ClangCL ]] || { echo "::error::expected ClangCL"; exit 1; }
+        probe="$RUNNER_TEMP/clang-probe"
+        cmake -S scripts/ci/linux-sysroot/probe -B "$probe" -G 'Visual Studio 18 2026' -A x64 -T "$VKSTORM_COMPILER"
+        grep -q 'set(CMAKE_CXX_COMPILER_ID "Clang")' "$probe"/CMakeFiles/*/CMakeCXXCompiler.cmake
+        cmake --build "$probe" --config Release --parallel 3
+        "$probe/Release/probe_cxx.exe"
+        "$probe/Release/probe_c.exe"
+        python - "$probe" <<'PYCODE'
+        import pathlib, sys
+        objects = list(pathlib.Path(sys.argv[1]).rglob('library.obj'))
+        if len(objects) != 1 or objects[0].read_bytes()[:4] not in (b'BC\xc0\xde', b'\xde\xc0\x17\x0b'):
+            raise SystemExit('Clang probe did not produce an LTO bitcode object')
+        PYCODE
+
     # A toy built with the toolchain file proves the compile and link against the sysroot (and the
     # guard that it did not read the runner's /usr) before the viewer's long build starts.
     - name: Prove the Linux toolchain on a toy
@@ -173,7 +193,7 @@ runs:
         bad="$probe/contaminated"
         mkdir -p "$bad/CMakeFiles/x.dir"
         printf 'x.o: /usr/include/stdio.h \\\n /usr/include/c++/14/string\n' > "$bad/CMakeFiles/x.dir/x.o.d"
-        printf '%s\n' '/usr/bin/g++-14 -L/usr/lib/x86_64-linux-gnu x.o -o x /usr/lib/x86_64-linux-gnu/libc.so' > "$bad/CMakeFiles/x.dir/link.txt"
+        printf '%s\n' '/usr/bin/clang++-18 -L/usr/lib/x86_64-linux-gnu x.o -o x /usr/lib/x86_64-linux-gnu/libc.so' > "$bad/CMakeFiles/x.dir/link.txt"
         printf '%s\n' 'FOO_LIBRARY:FILEPATH=/usr/lib/x86_64-linux-gnu/libfoo.so' > "$bad/CMakeCache.txt"
         status=0
         out=$(bash scripts/ci/linux-sysroot/check_host_leaks.sh "$VKSTORM_SYSROOT" "$bad" "$CC" 2>&1) || status=$?
@@ -227,6 +247,7 @@ runs:
       shell: bash
       env:
         BUILD_DIRECTORY: ${{ inputs.directory }}
+        VKSTORM_COMPILER: ${{ inputs.compiler }}
         VKSTORM_NEOJ2K: ${{ inputs.neoj2k }}
         VKSTORM_NEOJ2K_STATIC: ${{ inputs.neoj2k_static }}
       run: |
@@ -249,7 +270,7 @@ runs:
         if [[ "$RUNNER_OS" == Windows ]]; then
           # The flags used by the successful local Release build.
           export LL_BUILD='/MD /O2 /Ob2 /std:c++20 /permissive- /Zc:wchar_t /Zi /GR /DLL_RELEASE=1 /DNDEBUG /D_SECURE_STL=0 /D_HAS_ITERATOR_DEBUGGING=0 /DWIN32 /D_WINDOWS /DLL_WINDOWS=1 /DUNICODE /D_UNICODE /DWINVER=0x0601 /D_WIN32_WINNT=0x0601 /DLL_OS_DRAGDROP_ENABLED=1 /DLIB_NDOF=1'
-          options+=(-G 'Visual Studio 18 2026' -A x64 -DUSE_MESAZINK:BOOL=OFF -DUSE_INNOSETUP:BOOL=ON)
+          options+=(-G 'Visual Studio 18 2026' -A x64 -T "$VKSTORM_COMPILER" -DUSE_MESAZINK:BOOL=OFF -DUSE_INNOSETUP:BOOL=ON)
         else
           # Ubuntu 24.04's headers and libraries, through the toolchain file (VKSTORM_SYSROOT and
           # VKSTORM_LINUX_COMPILER are in the environment); -ffp-contract=off and the other compile
@@ -307,10 +328,7 @@ runs:
         cmake -S indra -B ${{ inputs.directory }} -DVS_CI_TRACE_COMPILE_CHECK:BOOL=ON
         cmake --build ${{ inputs.directory }} --config ${{ env.VIEWER_BUILD_TYPE }} --target lltrace_compile_check --parallel 3
 
-    # The GCC LTO link of vulkanstorm-bin writes its temporary objects to
-    # $TMPDIR. On a 26.04 host /tmp is an 8 GiB tmpfs, which overran
-    # ("lto-wrapper: fatal error: write: Disk quota exceeded", run
-    # 40710871603), so the build uses disk-backed temporary space.
+    # Keep temporary build files on disk rather than the runner's small /tmp tmpfs.
     - name: Prepare Linux temporary space and swap for the LTO link
       if: runner.os == 'Linux'
       shell: bash

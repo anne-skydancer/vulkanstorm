@@ -8,7 +8,7 @@ This procedure is based on discussions with the Firestorm Linux development team
 - 16GB or more RAM ([Low Memory Caution](#common-issuesbugsglitches-and-solutions))
 - 64GB hard drive space 
 - 4 or more core CPU (you could get by with 2 cores, but the process will take much longer)
-- GCC 11 compiler (which is the default version on Ubuntu 22.04 LTS)
+- Clang 18, LLD 18 and LLVM 18 tools (including `llvm-ar-18` and `llvm-ranlib-18`)
 
 It is recommended that you use a virtual machine for compiling, ensuring the guest can meet the hardware requirements.
 
@@ -19,7 +19,10 @@ This procedure may or may not work on other Linux distributions (or you might ne
 > Building on a system with a glibc version older than 2.34 will likely result in linker errors.
 
 > [!NOTE]
-> Vulkanstorm's CI has one workflow per platform (doc/release_channels.md). Build Linux, `linux-latest` (`*-linux.tar.xz`), runs on GitHub's `ubuntu-latest` runner with GCC 14 and compiles and links against an Ubuntu 24.04 sysroot: the headers and libraries of 24.04, in `scripts/ci/linux-sysroot/`. CI fails it if anything needs more than glibc 2.39, GLIBCXX_3.4.33 or CXXABI_1.3.15, or was read from the runner instead of the sysroot, so the package runs on Ubuntu 24.04 and newer.
+> Vulkanstorm's CI has one workflow per platform (doc/release_channels.md). Build Linux, `linux-latest` (`*-linux.tar.xz`), runs on GitHub's `ubuntu-latest` runner with Clang 18 and the sysroot's GCC 14 C++ runtime, and compiles and links against an Ubuntu 24.04 sysroot: the headers and libraries of 24.04, in `scripts/ci/linux-sysroot/`. CI fails it if anything needs more than glibc 2.39, GLIBCXX_3.4.33 or CXXABI_1.3.15, or was read from the runner instead of the sysroot, so the package runs on Ubuntu 24.04 and newer.
+
+> [!NOTE]
+> When switching an existing build to Clang, clean its build directory and configure it again before building.
 
 > [!IMPORTANT]
 > Only 64 bit builds are possible - 32 bit support was dropped quite some time ago.
@@ -34,16 +37,16 @@ Typically, Linux source code is stored in a src directory in your home directory
 
 ### Install required packages
 
-A few packages must be installed on the build system. Some may already be installed:
+Install Clang 18, LLD 18 and LLVM 18 from packages available for your distribution. The following additional packages are required; some may already be installed:
 
 |                 |                  |               |                    |                  |        |
 | --------------- | ---------------- | ------------- | ------------------ | ---------------- | ------ |
 | libgl1-mesa-dev | libglu1-mesa-dev | libpulse-dev  | build-essential    | python3-pip      | git    |
-| libssl-dev      | libxinerama-dev  | libxrandr-dev | libfontconfig-dev  | libfreetype6-dev | gcc-11 |
+| libssl-dev      | libxinerama-dev  | libxrandr-dev | libfontconfig-dev  | libfreetype6-dev |        |
 | cmake           |                  |               |                    |                  |        |
 
 ```
-sudo apt install libgl1-mesa-dev libglu1-mesa-dev libpulse-dev build-essential python3-pip git libssl-dev libxinerama-dev libxrandr-dev libfontconfig-dev libfreetype6-dev gcc-11 cmake
+sudo apt install libgl1-mesa-dev libglu1-mesa-dev libpulse-dev build-essential python3-pip git libssl-dev libxinerama-dev libxrandr-dev libfontconfig-dev libfreetype6-dev cmake
 ```
 
 ### Optional: Set up a Python virtual environment

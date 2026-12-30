@@ -562,12 +562,12 @@ bool LLViewerJoystick::initDevice(void * preffered_device /*LPDIRECTINPUTDEVICE8
         mNdofDev->manufacturer[0] = '\0';
     }
 #else
-#ifdef LL_LINUX
+#if defined(LL_LINUX) && !defined(__clang__)
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wstringop-truncation"
 #endif
     strncpy(mNdofDev->product, name.c_str(), sizeof(mNdofDev->product));
-#ifdef LL_LINUX
+#if defined(LL_LINUX) && !defined(__clang__)
 #pragma GCC diagnostic pop
 #endif
 

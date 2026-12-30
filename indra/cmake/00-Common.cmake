@@ -127,9 +127,16 @@ if (WINDOWS)
           /Oi
           /Ot
           /fp:precise
-          /MP
           /permissive-
       )
+
+  # clang-cl ignores /MP and reports it under /WX; MSBuild still builds in parallel.
+  if (CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
+    # Keep multiply and add separately rounded, even when AVX2 enables FMA.
+    add_compile_options(/clang:-ffp-contract=off)
+  else()
+    add_compile_options(/MP)
+  endif()
 
   # <FS:Ansariel> AVX/AVX2 support
   if (USE_AVX_OPTIMIZATION)
@@ -225,7 +232,7 @@ if (LINUX)
     # bit for bit, unlike MSVC /arch:AVX2 under /fp:precise and unlike the
     # Rust crates, and breaks the recorded parity corpora (llvolume).
     # Keep separate rounding of multiply and add, as without AVX2.
-    if (USE_AVX_OPTIMIZATION OR USE_AVX2_OPTIMIZATION)
+    if (USE_AVX_OPTIMIZATION OR USE_AVX2_OPTIMIZATION OR CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
       add_compile_options(-ffp-contract=off)
     endif ()
   endif ()
