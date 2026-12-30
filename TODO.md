@@ -10,7 +10,7 @@ This file is the plan. Work branches are cut from the tip of `vkstorm-devel`.
 
 These come before the main path.
 
-- [ ] **One Linux build.** Build once, on GitHub's `ubuntu-latest` runner, with Clang and an Ubuntu 24.04 sysroot (a folder with 24.04's system libraries and headers that the compiler builds against). The viewer gets the newest compiler and still runs on Ubuntu 24.04 and newer. The third-party Linux packages are built against the same 24.04 floor. This moves Linux to Clang ahead of the main path's Clang step. Done on 2026-12-25 (#718): the one build with the 24.04 sysroot, with GCC 14, and `linux-lts` removed. Left: Clang 22 on this line; canary keeps GCC 14.
+- [x] **One Linux build.** Build once, on GitHub's `ubuntu-latest` runner, with Clang and an Ubuntu 24.04 sysroot (a folder with 24.04's system libraries and headers that the compiler builds against). The viewer gets the newest compiler and still runs on Ubuntu 24.04 and newer. The third-party Linux packages are built against the same 24.04 floor. This moves Linux to Clang ahead of the main path's Clang step. Done: the one build with the 24.04 sysroot and `linux-lts` removed on 2026-12-25 (#718), Clang 23 in place of GCC 14 on 2026-12-30 (#731, #732). Canary keeps GCC 14.
 - [ ] **Drop OpenJPEG.** neo-j2k is built in statically, so OpenJPEG is no longer needed. Remove `llimagej2coj`, the `openjpeg` package, the `USE_NEOJ2K=OFF` path and the OpenJPEG CI builds. The OpenJPEG licence notice stays, because neo-j2k contains code ported from OpenJPEG. Allow the neo-j2k source build on FreeBSD, which today stops at the platform check.
 - [ ] **Review the CI workflows** across the whole repository for redundancies, and list them for a decision.
 
@@ -18,7 +18,7 @@ These come before the main path.
 
 - [ ] **OpenGL 4.6 as the minimum, macOS removed.** Delete the paths that let the viewer run below 4.6: the Intel downgrade to 3.3, the GL3 and pre-3.0 feature masks, the version ladder in `llgl.cpp`, the compatibility-context option, the `glVertexAttribPointer` fallback and the GL3 shader retries. Delete the dead terrain code (`renderFull4TU`, `renderFull2TU`) and all macOS code and build branches. The exact deletion list is approved before any code changes.
 - [ ] **Slang only.** Convert the hybrid Slang/GLSL shaders to pure Slang and retire the handwritten GLSL.
-- [ ] **Migrate to Clang.** Build with Clang on every platform, in place of MSVC on Windows and GCC on Linux. Linux moves first, with the one-Linux-build item above.
+- [x] **Migrate to Clang.** Build with Clang on every platform, in place of MSVC on Windows and GCC on Linux. Done on 2026-12-30 (#731, #732): Clang 23.1.7 with ThinLTO on both.
 - [ ] **C++20.** Rewrite old-style code in modern C++20, module by module. The build already compiles as C++20; this step changes the code, not the language setting.
 
 ## Third-party libraries
