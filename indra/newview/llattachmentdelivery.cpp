@@ -15,6 +15,8 @@
 #include <array>
 #include <chrono>
 #include <memory>
+#include <set>
+#include <tuple>
 
 namespace LLAttachmentDelivery
 {
@@ -46,6 +48,11 @@ struct Session
     LLViewerRegion* interestRegion = nullptr; // current visit only, cleared on departure
     Clock::time_point nextInterestCheck{};
     std::map<LLUUID, Wearer> people;
+    std::array<size_t, static_cast<size_t>(TraceEvent::Count)> traceCounts{};
+    std::set<std::tuple<U32, U32, U32>> traceUnknown;
+    LLUUID traceRegion;
+    Clock::time_point nextSnapshot{};
+    unsigned snapshots = 0;
 
     struct ChildMiss
     {
@@ -240,6 +247,59 @@ struct Session
 
 std::unique_ptr<Session> session;
 
+void traceSnapshot(Session::Clock::time_point now)
+{
+    LL_DEBUGS("AvatarArrivalTrace") << "";
+    auto* region = gAgent.getRegion();
+    if (!session || !region) return;
+    if (session->traceRegion != region->getRegionID())
+    {
+        session->traceRegion = region->getRegionID();
+        session->nextSnapshot = now;
+        session->snapshots = 0;
+    }
+    if (session->snapshots >= 7 || now < session->nextSnapshot) return;
+    session->nextSnapshot = now + std::chrono::seconds(30);
+    ++session->snapshots;
+    LL_CONT << "snapshot=" << session->snapshots << " region=" << region->getRegionID();
+    size_t avatars = 0;
+    size_t roots = 0;
+    for (const auto& [id, person] : session->people)
+    {
+        auto* live = gObjectList.findObject(id);
+        if (!live || live != person.instance || live->isDead() || live->getRegion() != region) continue;
+        if (avatars++ >= 256) { LL_CONT << " avatars_truncated=1"; break; }
+        auto* avatar = live->asAvatar();
+        LL_CONT << " [avatar=" << id << " local=" << live->getLocalID()
+                << " appearance=" << (person.outfitRegion == region)
+                << " loaded=" << avatar->isFullyLoaded()
+                << " expected=" << person.outfit.size()
+                << " unnamed=" << person.outfit.unnamed.size();
+        if (person.outfitRegion == region)
+        {
+            for (const auto& [task, point] : person.outfit.tasks)
+            {
+                if (roots++ >= 2048) { LL_CONT << " roots_truncated=1"; break; }
+                auto* root = gObjectList.findObject(task);
+                const auto joint = avatar->mAttachmentPoints.find(point);
+                LL_CONT << " {task=" << task << " point=" << static_cast<unsigned>(point)
+                        << " blocked=" << gObjectList.isAttachmentBlocked(task, false)
+                        << " hud=" << (joint != avatar->mAttachmentPoints.end() && joint->second &&
+                                      joint->second->getIsHUDAttachment());
+                if (!root) LL_CONT << " state=missing";
+                else LL_CONT << " local=" << root->getLocalID() << " dead=" << root->isDead()
+                             << " same_region=" << (root->getRegion() == region)
+                             << " parent_is_avatar=" << (root->getParent() == live)
+                             << " at_point=" << (joint != avatar->mAttachmentPoints.end() && joint->second &&
+                                                 joint->second->isObjectAttached(root));
+                LL_CONT << "}";
+            }
+        }
+        LL_CONT << "]";
+    }
+    LL_ENDL;
+}
+
 Wearer* lookup(LLVOAvatar& avatar)
 {
     auto it = session->people.find(avatar.getID());
@@ -272,6 +332,9 @@ void appearance(LLVOAvatar& avatar, Outfit&& outfit)
     if (!session) return;
     auto* person = lookup(avatar);
     if (!person) return;
+    if (auto* region = avatar.getRegion())
+        traceArrival(TraceEvent::AcceptedAppearance, avatar.getID(), avatar.getLocalID(),
+                     static_cast<U32>(outfit.size()), region->getHost().getAddress(), region->getHost().getPort());
     std::sort(outfit.unnamed.begin(), outfit.unnamed.end());
     if (person->revision && person->outfitRegion == avatar.getRegion() && person->outfit == outfit)
     {
@@ -370,7 +433,13 @@ void leaveRegion(LLViewerRegion* region)
 void restartInterestClock()
 {
     // A round trip or an off/on toggle can happen between frames.
-    if (session) session->interestRegion = nullptr;
+    if (session)
+    {
+        session->interestRegion = nullptr;
+        session->traceRegion = LLUUID::null;
+        session->traceCounts.fill(0);
+        session->traceUnknown.clear();
+    }
 }
 
 void changeRegion()
@@ -383,7 +452,30 @@ void tick(bool in_world)
 {
     if (!session) return;
     const auto at = Session::Clock::now();
-    if (in_world) session->checkInterest(at);
+    if (in_world)
+    {
+        traceSnapshot(at);
+        session->checkInterest(at);
+    }
+}
+
+void traceArrival(TraceEvent event, const LLUUID& id, U32 local_id, U32 parent_id,
+                  U32 ip, U32 port)
+{
+    LL_DEBUGS("AvatarArrivalTrace") << "";
+    if (!session) return;
+    constexpr size_t limit = 2048;
+    const auto category = static_cast<size_t>(event);
+    if (category >= session->traceCounts.size() || session->traceCounts[category] >= limit) return;
+    if (event == TraceEvent::UnknownLocal &&
+        !session->traceUnknown.emplace(ip, port, local_id).second) return;
+    const size_t sequence = ++session->traceCounts[category];
+    static constexpr const char* names[] = { "avatar_mapping", "full_avatar", "unknown_local",
+        "live_orphan", "cached_orphan", "appearance", "accepted_appearance" };
+    LL_CONT << "event=" << names[category] << " sequence=" << sequence << " uuid=" << id
+            << " local=" << local_id << " parent=" << parent_id
+            << " ip=" << ip << " port=" << port << " limit_reached=" << (sequence == limit);
+    LL_ENDL;
 }
 
 void finish()

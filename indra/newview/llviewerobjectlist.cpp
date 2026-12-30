@@ -34,6 +34,7 @@
 #include "llwindow.h"       // decBusyCount()
 
 #include "llviewercontrol.h"
+#include "llattachmentdelivery.h"
 #include "llface.h"
 #include "llvoavatar.h"
 #include "llviewerobject.h"
@@ -235,6 +236,10 @@ void LLViewerObjectList::setUUIDAndLocal(const LLUUID &id,
 
     mIndexAndLocalIDToUUID[indexid] = id;
 
+    if (objectp->isAvatar())
+        LLAttachmentDelivery::traceArrival(LLAttachmentDelivery::TraceEvent::AvatarMapping,
+                                           id, local_id, 0, ip, port);
+
     //LL_INFOS() << "Adding object to table, full ID " << id
     //  << ", local ID " << local_id << ", ip " << ip << ":" << port << LL_ENDL;
 }
@@ -435,6 +440,9 @@ LLViewerObject* LLViewerObjectList::processObjectUpdateFromCache(LLVOCacheEntry*
     // A cache hit is an announcement by this region as well (see processObjectUpdate)
     objectp->mLastUpdateHost = regionp->getHost();
     objectp->mLastUpdateTime = LLTimer::getTotalSeconds();
+    if (objectp->isAvatar())
+        LLAttachmentDelivery::traceArrival(LLAttachmentDelivery::TraceEvent::FullAvatar,
+            fullid, entry->getLocalID(), 0, regionp->getHost().getAddress(), regionp->getHost().getPort());
     processUpdateCore(objectp, NULL, 0, OUT_FULL_CACHED, cached_dpp, justCreated, true);
     objectp->loadFlags(entry->getUpdateFlags()); //just in case, reload update flags from cache.
 
@@ -574,6 +582,8 @@ void LLViewerObjectList::processObjectUpdate(LLMessageSystem *mesgsys,
                                  gMessageSystem->getSenderPort());
                 if (fullid.isNull())
                 {
+                    LLAttachmentDelivery::traceArrival(LLAttachmentDelivery::TraceEvent::UnknownLocal,
+                        fullid, local_id, 0, mesgsys->getSenderIP(), mesgsys->getSenderPort());
                     LL_DEBUGS() << "update for unknown localid " << local_id << " host " << gMessageSystem->getSender() << ":" << gMessageSystem->getSenderPort() << LL_ENDL;
                     mNumUnknownUpdates++;
                 }
@@ -589,6 +599,8 @@ void LLViewerObjectList::processObjectUpdate(LLMessageSystem *mesgsys,
                             gMessageSystem->getSenderPort());
             if (fullid.isNull())
             {
+                LLAttachmentDelivery::traceArrival(LLAttachmentDelivery::TraceEvent::UnknownLocal,
+                    fullid, local_id, 0, mesgsys->getSenderIP(), mesgsys->getSenderPort());
                 // LL_WARNS() << "update for unknown localid " << local_id << " host " << gMessageSystem->getSender() << LL_ENDL;
                 mNumUnknownUpdates++;
             }
@@ -729,6 +741,9 @@ void LLViewerObjectList::processObjectUpdate(LLMessageSystem *mesgsys,
         // Who announced this object, and when: the outfit check tells phantom attachments from real ones by it
         objectp->mLastUpdateHost = gMessageSystem->getSender();
         objectp->mLastUpdateTime = LLTimer::getTotalSeconds();
+        if (objectp->isAvatar() && update_type != OUT_TERSE_IMPROVED)
+            LLAttachmentDelivery::traceArrival(LLAttachmentDelivery::TraceEvent::FullAvatar,
+                fullid, local_id, 0, mesgsys->getSenderIP(), mesgsys->getSenderPort());
 
         //bool bCached = false;
         if (compressed)
@@ -2403,6 +2418,8 @@ std::vector<LLUUID> LLViewerObjectList::findMeshObjectsBySculptID(LLUUID target_
 
 void LLViewerObjectList::orphanize(LLViewerObject *childp, U32 parent_id, U32 ip, U32 port)
 {
+    LLAttachmentDelivery::traceArrival(LLAttachmentDelivery::TraceEvent::LiveOrphan,
+                                       childp->getID(), childp->getLocalID(), parent_id, ip, port);
     LL_DEBUGS("ORPHANS") << "Orphaning object " << childp->getID() << " with parent " << parent_id << LL_ENDL;
 
     // We're an orphan, flag things appropriately.

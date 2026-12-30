@@ -36,4 +36,10 @@ void leaveRegion(LLViewerRegion* region);
 bool recoverCachedChild(const LLViewerObject& root, U32 child_id);
 void forgetCachedChild(LLViewerRegion& region, U32 child_id);
 void flushCachedChildren(LLViewerRegion& region);
+
+// Temporary, opt-in arrival diagnostics. Event limits last for one viewer session.
+enum class TraceEvent { AvatarMapping, FullAvatar, UnknownLocal, LiveOrphan, CachedOrphan,
+                        Appearance, AcceptedAppearance, Count };
+void traceArrival(TraceEvent event, const LLUUID& id, U32 local_id, U32 parent_id,
+                  U32 ip, U32 port);
 }
