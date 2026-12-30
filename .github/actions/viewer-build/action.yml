@@ -143,7 +143,7 @@ runs:
         probe="$RUNNER_TEMP/clang-probe"
         cmake -S scripts/ci/linux-sysroot/probe -B "$probe" -G 'Visual Studio 18 2026' -A x64 -T "$VKSTORM_COMPILER"
         grep -q 'set(CMAKE_CXX_COMPILER_ID "Clang")' "$probe"/CMakeFiles/*/CMakeCXXCompiler.cmake
-        cmake --build "$probe" --config Release --parallel 3
+        python .github/actions/viewer-build/build.py "$probe" --config Release --parallel 3
         "$probe/Release/probe_cxx.exe"
         "$probe/Release/probe_c.exe"
         "$probe/Release/probe_shadow.exe"
@@ -165,7 +165,7 @@ runs:
         cmake -S scripts/ci/linux-sysroot/probe -B "$probe" \
           -DCMAKE_TOOLCHAIN_FILE="$GITHUB_WORKSPACE/scripts/ci/linux-sysroot/toolchain.cmake" \
           -DCMAKE_BUILD_TYPE=Release -DCMAKE_VERBOSE_MAKEFILE=ON
-        cmake --build "$probe"
+        python .github/actions/viewer-build/build.py "$probe"
         "$probe/probe_cxx"
         "$probe/probe_c"
         python .github/actions/viewer-build/check_thinlto.py probe "$probe"
@@ -315,7 +315,7 @@ runs:
       shell: bash
       run: |
         cmake -S indra -B ${{ inputs.directory }} -DVS_CI_TRACE_COMPILE_CHECK:BOOL=ON
-        cmake --build ${{ inputs.directory }} --config ${{ env.VIEWER_BUILD_TYPE }} --target lltrace_compile_check --parallel 3
+        python .github/actions/viewer-build/build.py ${{ inputs.directory }} --config ${{ env.VIEWER_BUILD_TYPE }} --target lltrace_compile_check --parallel 3
 
     # Keep temporary build files on disk rather than the runner's small /tmp tmpfs.
     - name: Prepare Linux temporary space and swap for the LTO link
@@ -344,7 +344,7 @@ runs:
 
     - name: Build viewer and stage runtime
       shell: bash
-      run: cmake --build ${{ inputs.directory }} --config ${{ env.VIEWER_BUILD_TYPE }} --parallel 3
+      run: python .github/actions/viewer-build/build.py ${{ inputs.directory }} --config ${{ env.VIEWER_BUILD_TYPE }} --parallel 3
 
     - name: Verify viewer ThinLTO
       shell: bash
@@ -487,7 +487,7 @@ runs:
           done
           export LD_LIBRARY_PATH="$test_libs${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
         fi
-        cmake --build "${{ inputs.directory }}" --config "$VIEWER_BUILD_TYPE" --parallel 3 \
+        python .github/actions/viewer-build/build.py "${{ inputs.directory }}" --config "$VIEWER_BUILD_TYPE" --parallel 3 \
           --target INTEGRATION_TEST_lltrace INTEGRATION_TEST_llinventory_runtime INTEGRATION_TEST_jsonrpcws INTEGRATION_TEST_wsserver \
           llprimitive_tests INTEGRATION_TEST_llnightsky INTEGRATION_TEST_llmodel_decomposition \
           INTEGRATION_TEST_llcorehttp PROJECT_llmessage_TEST_llexperiencecache \
@@ -500,7 +500,7 @@ runs:
         # the J2K-only decoder) against neo-j2k itself, through its OpenJPEG-compatible headers
         # (indra/llimagej2cneo/CMakeLists.txt).
         if [ "${{ inputs.neoj2k }}" = true ]; then
-          cmake --build "${{ inputs.directory }}" --config "$VIEWER_BUILD_TYPE" --parallel 3 \
+          python .github/actions/viewer-build/build.py "${{ inputs.directory }}" --config "$VIEWER_BUILD_TYPE" --parallel 3 \
             --target llj2c_reduce_neoj2k_test llj2c_decodeguard_neoj2k_test llj2c_decoderlimits_neoj2k_test \
             llj2c_jp2_file_neoj2k_test llj2c_reduce_rule_test llimagej2c_corpus_tool
           for test in llj2c_reduce_neoj2k_test llj2c_decodeguard_neoj2k_test llj2c_decoderlimits_neoj2k_test llj2c_jp2_file_neoj2k_test llj2c_reduce_rule_test; do
@@ -512,7 +512,7 @@ runs:
         # The credential-store tests stub LLControlGroup and link llui.
         # They have never linked on Linux.
         if [ "$RUNNER_OS" = Windows ]; then
-          cmake --build "${{ inputs.directory }}" --config "$VIEWER_BUILD_TYPE" --parallel 3 \
+          python .github/actions/viewer-build/build.py "${{ inputs.directory }}" --config "$VIEWER_BUILD_TYPE" --parallel 3 \
             --target INTEGRATION_TEST_llsechandler_basic INTEGRATION_TEST_llsecapi
         fi
 
