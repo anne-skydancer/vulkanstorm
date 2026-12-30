@@ -21,6 +21,12 @@ These come before the main path.
 - [ ] **Migrate to Clang.** Build with Clang on every platform, in place of MSVC on Windows and GCC on Linux. Linux moves first, with the one-Linux-build item above.
 - [ ] **C++20.** Rewrite old-style code in modern C++20, module by module. The build already compiles as C++20; this step changes the code, not the language setting.
 
+## Third-party libraries
+
+- [ ] **Update all third-party libraries to the latest stable upstream releases.** Start with Tracy. Update related libraries together and verify each group on Windows and Linux with Clang and ThinLTO. Keep Ubuntu 24.04 as the Linux minimum. Record any library that must stay on an older version and why.
+  - Check the actual archives and bundled sources against the versions in `autobuild.xml` and CMake. For example, the SDL2 entry says 2.24.1 but the Linux archive is 2.28.0.
+  - Fix Autobuild as needed so each platform fetches the intended archive, verifies its checksum and installs the right files. Check that the staged viewer loads the updated libraries.
+
 ## Networking
 
 - [ ] **Investigate the feasibility of using HTTP/2 for data transport.** Identify which services support HTTP/2, what changes the viewer would need and how throughput and latency would compare with the current transport.

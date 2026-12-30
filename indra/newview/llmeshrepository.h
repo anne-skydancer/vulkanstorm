@@ -230,7 +230,7 @@ public:
         }
     };
 
-    PendingRequestBase() : mScore(0.f), mTrackedData(nullptr), mScoreDirty(true) {};
+    PendingRequestBase() : mScore(0.f), mScoreDirty(true), mTrackedData(nullptr) {};
     virtual ~PendingRequestBase() {}
 
     bool operator<(const PendingRequestBase& rhs) const

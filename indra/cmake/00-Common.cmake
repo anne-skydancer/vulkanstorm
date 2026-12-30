@@ -179,8 +179,8 @@ if (LINUX)
   # And another hack for FORTIFY_SOURCE. Some distributions (for example Gentoo) define FORTIFY_SOURCE by default.
   # Check if this is the case, if yes, do not define it again.
   execute_process(
-      COMMAND echo "int main( char **a, int c ){ \n#ifdef _FORTIFY_SOURCE\n#error FORTITY_SOURCE_SET\n#else\nreturn 0;\n#endif\n}" 
-      COMMAND sh -c "${CMAKE_CXX_COMPILER} ${CMAKE_CXX_COMPILER_ARG1} -xc++ -w - -o /dev/null"
+      COMMAND echo "int main( int c, char **a ){ \n#ifdef _FORTIFY_SOURCE\n#error FORTITY_SOURCE_SET\n#else\nreturn 0;\n#endif\n}"
+      COMMAND sh -c "${CMAKE_CXX_COMPILER} ${CMAKE_CXX_COMPILER_ARG1} -xc++ -w -fsyntax-only -"
       OUTPUT_VARIABLE FORTIFY_SOURCE_OUT
          ERROR_VARIABLE FORTIFY_SOURCE_ERR
          RESULT_VARIABLE FORTIFY_SOURCE_RES
