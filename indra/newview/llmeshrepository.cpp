@@ -1919,7 +1919,7 @@ bool LLMeshRepoThread::fetchMeshDecomposition(const LLUUID& mesh_id)
 
     ++LLMeshRepository::sMeshRequestCount;
     const auto& header = header_it->second;
-    U32 header_size = header.mHeaderSize;
+    S32 header_size = header.mHeaderSize;
     bool ret = true;
 
     if (header_size > 0)
@@ -2003,10 +2003,16 @@ bool LLMeshRepoThread::fetchMeshDecomposition(const LLUUID& mesh_id)
                 ret = false;
             }
         }
+        else
+        {
+            // No usable convex block: complete the ask without pinning the header.
+            askFailed(mesh_id, false, true);
+        }
     }
     else
     {
         mHeaderMutex->unlock();
+        askFailed(mesh_id, false, true);
     }
 
     //early out was not hit, effectively fetched
@@ -5087,12 +5093,25 @@ void LLMeshRepository::notifyLoadedMeshes()
                 sCacheBytesHeaders.store(headers.size() * sizeof(LLMeshHeader), std::memory_order_relaxed);
             }
         }
-        mDecompositionMap.trim(64, [] { return sCacheBytesDecomps > DECOMPOSITION_BUDGET; },
-            [&](const LLUUID& id, const DecompositionPtr& decomp)
-            {
-                return mHeaderUsers.contains(id) || decomp.use_count() > 1;
-            },
-            [](const DecompositionPtr& decomp) { sCacheBytesDecomps -= decomp->sizeBytes(); });
+        LLMutexTrylock mesh_lock(mMeshMutex);
+        if (mesh_lock.isLocked())
+        {
+            mDecompositionMap.trim(64, [] { return sCacheBytesDecomps > DECOMPOSITION_BUDGET; },
+                [&](const LLUUID& id, const DecompositionPtr& decomp)
+                {
+                    return mHeaderUsers.contains(id) || decomp.use_count() > 1;
+                },
+                [&](const DecompositionPtr& decomp)
+                {
+                    if (!decomp->mHull.empty() || !decomp->mBaseHull.empty())
+                    {
+                        const auto ask = mLoadingDecompositions.find(decomp->mMeshID);
+                        if (ask != mLoadingDecompositions.end() && ask->second == PhysicsAsk::Terminal)
+                            mLoadingDecompositions.erase(ask);
+                    }
+                    sCacheBytesDecomps -= decomp->sizeBytes();
+                });
+        }
     }
 
     // For major operations, attempt to get the required locks

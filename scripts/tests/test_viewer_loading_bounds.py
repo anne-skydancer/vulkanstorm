@@ -285,6 +285,171 @@ int main() {
 }
 """)
 
+    def test_missing_convex_block_completes_the_ask(self):
+        fetch = section("indra/newview/llmeshrepository.cpp",
+                        "bool LLMeshRepoThread::fetchMeshDecomposition(",
+                        "bool LLMeshRepoThread::fetchMeshPhysicsShape(")
+        self.compile_and_run(r"""
+#include <cassert>
+#include <map>
+#include <memory>
+#include <set>
+#include <sstream>
+#include <string>
+using LLUUID = int;
+using S32 = int;
+using U32 = unsigned;
+using U8 = unsigned char;
+constexpr S32 MAX_MESH_VERSION = 9, CACHE_PREAMBLE_SIZE = 0;
+constexpr int LLCORE_HTTP_HANDLE_INVALID = 0;
+namespace LLCore { using HttpHandle = int; }
+#define LL_PROFILE_ZONE_SCOPED ((void)0)
+#define LL_WARNS(x) log_stream
+#define LL_ENDL std::endl
+std::ostringstream log_stream;
+namespace LLAssetType { constexpr int AT_MESH = 1; }
+struct LLFileSystem {
+    LLFileSystem(int, int) {}
+    int getSize() { return 0; }
+    void seek(int) {}
+    void read(U8*, int) {}
+};
+struct LLMeshRepository {
+    inline static int sMeshRequestCount = 0, sCacheBytesRead = 0, sCacheReads = 0;
+};
+struct Mutex { void lock() {} void unlock() {} };
+struct Header {
+    S32 mHeaderSize = -1;
+    S32 mVersion = 1, mPhysicsConvexOffset = 0, mPhysicsConvexSize = 0;
+    bool mPhysicsConvexInCache = false;
+};
+struct Handler { bool mProcessed = false; int mHttpHandle = 0; virtual ~Handler() = default; };
+struct LLMeshHandlerBase { using ptr_t = std::shared_ptr<Handler>; };
+struct LLMeshDecompositionHandler : Handler { LLMeshDecompositionHandler(int, int, int) {} };
+struct Status { std::string toString() { return {}; } std::string toTerseString() { return {}; } };
+S32 llmin(S32 a, S32 b) { return a < b ? a : b; }
+struct LLMeshRepoThread {
+    Mutex mutex, *mHeaderMutex = &mutex;
+    std::map<int, Header> mMeshHeader;
+    std::set<LLMeshHandlerBase::ptr_t> mHttpRequestSet;
+    int mID = 0, terminal = 0;
+    Status mHttpStatus;
+    void askFailed(int id, bool physics, bool final = false) {
+        assert(!physics && final);
+        terminal = id;
+    }
+    U8* getDiskCacheBuffer(S32) { return nullptr; }
+    bool decompositionReceived(int, U8*, S32) { return false; }
+    void constructUrl(int, std::string*, int*) {}
+    int getByteRange(const std::string&, int, int, int, LLMeshHandlerBase::ptr_t) { return 0; }
+    bool fetchMeshDecomposition(const LLUUID&);
+};
+""" + fetch + r"""
+int main() {
+    LLMeshRepoThread repo;
+    assert(!repo.fetchMeshDecomposition(1) && repo.terminal == 0);
+    repo.mMeshHeader[2].mHeaderSize = 10;
+    assert(repo.fetchMeshDecomposition(2) && repo.terminal == 2);
+    repo.mMeshHeader[3].mHeaderSize = -1;
+    assert(repo.fetchMeshDecomposition(3) && repo.terminal == 3);
+    repo.mMeshHeader[4].mHeaderSize = 10;
+    repo.mMeshHeader[4].mPhysicsConvexSize = 10;
+    assert(!repo.fetchMeshDecomposition(4) && repo.terminal == 3);
+}
+""")
+
+    def test_decomposition_eviction_restores_only_usable_data(self):
+        source = (REPO / "indra/newview/llmeshrepository.cpp").read_text(encoding="utf-8-sig")
+        start = source.index("        LLMutexTrylock mesh_lock(mMeshMutex);",
+                             source.index("sCacheBytesHeaders.store(headers.size()"))
+        end = source.index("\n    }\n\n    // For major operations", start)
+        trim = source[start:end]
+        self.compile_and_run(r"""
+#include <cassert>
+#include <map>
+#include <memory>
+#include <set>
+#include <vector>
+#include "llmeshmetadatacache.h"
+using LLUUID = int;
+using U64 = unsigned long long;
+U64 sCacheBytesDecomps = 0;
+constexpr U64 DECOMPOSITION_BUDGET = 32 * 1024 * 1024;
+struct LLMutexTrylock {
+    explicit LLMutexTrylock(int&) {}
+    bool isLocked() const { return true; }
+};
+struct Decomposition {
+    LLUUID mMeshID;
+    std::vector<int> mHull, mBaseHull;
+    U64 sizeBytes() const { return DECOMPOSITION_BUDGET + 1; }
+};
+using DecompositionPtr = std::shared_ptr<Decomposition>;
+struct Repository {
+    enum class PhysicsAsk { Pending, Terminal };
+    int mMeshMutex = 0;
+    std::set<int> mHeaderUsers;
+    std::map<int, PhysicsAsk> mLoadingDecompositions;
+    LLMeshMetadataCache<int, DecompositionPtr> mDecompositionMap;
+    void trim() {
+""" + trim + r"""
+    }
+    void check(int id, bool usable, PhysicsAsk state, bool remains) {
+        auto data = std::make_shared<Decomposition>();
+        data->mMeshID = id;
+        if (usable) data->mHull.push_back(1);
+        sCacheBytesDecomps = data->sizeBytes();
+        mDecompositionMap.tryEmplace(id, std::move(data));
+        mLoadingDecompositions.emplace(id, state);
+        trim();
+        assert(mDecompositionMap.size() == 0);
+        assert(mLoadingDecompositions.contains(id) == remains);
+    }
+};
+int main() {
+    Repository repo;
+    repo.check(1, true, Repository::PhysicsAsk::Terminal, false);
+    repo.check(2, false, Repository::PhysicsAsk::Terminal, true);
+    repo.check(3, true, Repository::PhysicsAsk::Pending, true);
+}
+""")
+
+    def test_unknown_kill_cancels_child_recovery(self):
+        unknown_kill = section("indra/newview/llviewermessage.cpp",
+                               "        gObjectList.getUUIDFromLocal(id, local_id, ip, port);",
+                               "        else\n")
+        self.compile_and_run(r"""
+#include <cassert>
+#include <sstream>
+using U32 = unsigned;
+struct LLUUID {
+    int id = 0;
+    static const LLUUID null;
+    bool operator==(const LLUUID&) const = default;
+};
+const LLUUID LLUUID::null{};
+struct LLViewerRegion {};
+struct ObjectList {
+    void getUUIDFromLocal(LLUUID& id, U32, U32, U32) { id = {}; }
+} gObjectList;
+namespace LLAttachmentDelivery {
+U32 forgotten = 0;
+void forgetCachedChild(const LLViewerRegion&, U32 id) { forgotten = id; }
+}
+std::ostringstream log_stream;
+#define LL_DEBUGS(x) log_stream
+#define LL_ENDL std::endl
+int main() {
+    LLViewerRegion region, *regionp = &region;
+    LLUUID id;
+    U32 local_id = 42, ip = 1, port = 2;
+    for (int i = 0; i < 1; ++i) {
+""" + unknown_kill + r"""
+    }
+    assert(LLAttachmentDelivery::forgotten == 42);
+}
+""")
+
     def test_known_missing_children_use_bounded_requests(self):
         members = section("indra/newview/llattachmentdelivery.cpp", "    struct ChildMiss",
                           "    // Check delivery against the live scene.")
@@ -363,6 +528,10 @@ int main() {
     assert(state.childMisses.size() == 64);
     recoverCachedChild(root, 21); // duplicate
     forgetCachedChild(region, 22); // explicit kill without a cache entry
+    assert(!state.childMisses.contains(22));
+    recoverCachedChild(root, 22); // local ID can be reused
+    assert(state.childMisses.contains(22));
+    forgetCachedChild(region, 22);
     region.entries[23].valid = false;
     region.entries[24].parent = 12;
     region.entries[25].available = true;
@@ -371,11 +540,18 @@ int main() {
     assert((region.requested == std::vector<U32>{21, 26, 27, 28}));
     state.checkChildren(region, now + std::chrono::milliseconds(500));
     assert(region.requested.size() == 4);
+    region.entries[21].available = true; // a sent request has been satisfied
     state.checkChildren(region, now + std::chrono::seconds(1));
     assert((region.requested == std::vector<U32>{21, 26, 27, 28, 29, 30, 31, 32}));
-    gAgent.region = nullptr;
+    assert(!state.childMisses.contains(21));
+    region.entries[21].available = false;
+    recoverCachedChild(root, 21); // the local ID may now refer to a new missing child
     state.checkChildren(region, now + std::chrono::seconds(2));
-    assert(state.childMisses.empty() && region.requested.size() == 8);
+    assert((region.requested == std::vector<U32>{21, 26, 27, 28, 29, 30, 31, 32, 21, 33, 34, 35}));
+    gAgent.region = nullptr;
+    state.checkChildren(region, now + std::chrono::seconds(3));
+    assert(state.childMisses.empty() && region.requested.size() == 12);
+
 }
 """)
 
