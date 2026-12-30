@@ -53,6 +53,8 @@ jobs:
           "$RUNNER_TEMP/actionlint" -color -shellcheck= -pyflakes= "${workflows[@]}"
       - name: Publish and promote scripts
         run: node --test scripts/tests/ci_publish_latest.test.cjs scripts/tests/ci_promote_stable.test.cjs
+      - name: CodeQL activity reporting
+        run: node --test scripts/tests/ci_codeql_progress.test.cjs
       - name: Build progress reporting
         run: python3 scripts/tests/ci_build_progress_test.py
       - name: PR readiness verdict

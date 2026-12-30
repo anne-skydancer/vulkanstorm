@@ -25,7 +25,8 @@ on:
     # PR that builds no viewer: workflow_run has a write token in the base context.
     # PR review event is the same path for reviews and review comments on fork PRs, whose own
     # token is read-only.
-    workflows: ["Build Viewer", "Build Windows", "Build Linux", "Check PR", "CI lint", "CodeQL", "FreeBSD runner image", "PR review event"]
+    # Canary still runs under the original CodeQL name. This listener runs from the default branch.
+    workflows: ["Build Viewer", "Build Windows", "Build Linux", "Check PR", "CI lint", "Vulkanstorm CodeQL", "CodeQL", "FreeBSD runner image", "PR review event"]
     types: [completed]
   # A base line that moves can make open PRs on it conflict.
   push:
