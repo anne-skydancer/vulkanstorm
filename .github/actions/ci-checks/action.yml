@@ -7,6 +7,9 @@
 name: CI checks
 description: Tests of the CI scripts and the repository checks that gate every viewer build.
 inputs:
+  platform:
+    description: Viewer platform whose compiler and packaging checks to run.
+    required: true
   publish:
     description: "'true' for a dispatch with publish (vkstorm-canary keeps development hooks out then)."
     required: false
@@ -16,11 +19,17 @@ runs:
   steps:
     - run: node --test scripts/tests/ci_publish_latest.test.cjs scripts/tests/ci_promote_stable.test.cjs
       shell: bash
+    - run: python3 scripts/tests/ci_build_progress_test.py
+      shell: bash
     - run: python3 scripts/tests/test_autobuild_clang.py
       shell: bash
+      env:
+        VKSTORM_TEST_PLATFORM: ${{ inputs.platform }}
     - run: python3 scripts/tests/test_clangcl_lto.py
+      if: inputs.platform == 'windows'
       shell: bash
     - run: python3 scripts/tests/test_windows_symbol_archive.py
+      if: inputs.platform == 'windows'
       shell: bash
     - run: python3 scripts/tests/test_version_schema.py
       shell: bash

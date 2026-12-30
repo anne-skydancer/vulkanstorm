@@ -24,8 +24,9 @@ import yaml
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 STEP_KEYS = {"name", "id", "if", "run", "shell", "env", "uses", "with", "working-directory", "continue-on-error"}
 
-# The build workflows are every .github/workflows/build-*.yaml or .yml (one per platform); the events
-# whose path filters must agree are the code-triggered ones they declare.
+# Manual entry points call the same jobs without triggering a second automatic build.
+PLATFORMS = ("windows", "linux")
+MANUAL_BUILDS = {f"build-{platform}.yaml" for platform in PLATFORMS}
 FILTERED_EVENTS = ("pull_request", "push")
 SHOWN = 10  # differences listed in full before they are summarised
 # Build-skipped without being linted: documentation has nothing for ci-lint to check.
@@ -70,6 +71,42 @@ def pattern_list(value):
     return [value] if isinstance(value, str) else [str(item) for item in value]
 
 
+def check_build_jobs(workflows):
+    """Automatic checks can run concurrently. Each platform can also run alone."""
+    errors = []
+    viewer = workflows.get("build-viewer.yaml", {})
+    if set(triggers_of(viewer)) != {"push", "pull_request", "workflow_call"}:
+        errors.append("build-viewer.yaml: expected push, pull_request and workflow_call")
+    watched = triggers_of(workflows.get("pr-readiness.yaml", {})).get("workflow_run") or {}
+    if viewer.get("name") not in watched.get("workflows", []):
+        errors.append("PR readiness must watch the automatic build")
+    jobs = viewer.get("jobs", {})
+    for platform in PLATFORMS:
+        check = f"checks-{platform}"
+        checks = jobs.get(check, {})
+        build = jobs.get(platform, {})
+        publish = jobs.get(f"publish-{platform}", {})
+        actions = [step for step in checks.get("steps", []) if step.get("uses") == "./.github/actions/ci-checks"]
+        if len(actions) != 1 or actions[0].get("with", {}).get("platform") != "${{ env.PLATFORM }}":
+            errors.append(f"{check} must run the checks for its own platform")
+        if checks.get("needs") or checks.get("env", {}).get("PLATFORM") != platform:
+            errors.append(f"{check} must plan its own platform independently")
+        if checks.get("if") != f"github.event_name != 'workflow_dispatch' || inputs.platform == '{platform}'":
+            errors.append(f"{check} must run automatically and on its own manual dispatch")
+        if build.get("name", platform) != platform or pattern_list(build.get("needs")) != [check]:
+            errors.append(f"{platform} must keep its check name and depend only on {check}")
+        if set(pattern_list(publish.get("needs"))) != {check, platform} or publish.get("env", {}).get("PLATFORM") != platform:
+            errors.append(f"publish-{platform} must depend only on its own checks and build")
+        name = f"build-{platform}.yaml"
+        manual = workflows.get(name, {})
+        caller = manual.get("jobs", {}).get("build", {})
+        if (set(triggers_of(manual)) != {"workflow_dispatch"} or set(manual.get("jobs", {})) != {"build"}
+                or caller.get("uses") != "./.github/workflows/build-viewer.yaml"
+                or caller.get("with") != {"platform": platform, "publish": "${{ inputs.publish }}"}):
+            errors.append(f"{name} must dispatch only the {platform} build and forward publish")
+    return errors
+
+
 def check_path_lists(documents):
     """The build workflows skip the same files per event; ci-lint lints every CI file they skip."""
     errors = []
@@ -77,9 +114,10 @@ def check_path_lists(documents):
     # trigger check instead of being skipped.
     workflows = {path.name: doc if isinstance(doc, dict) else {} for path, doc in documents.items()
                  if path.parent.name == "workflows"}
+    errors.extend(check_build_jobs(workflows))
     by_event = {event: {} for event in FILTERED_EVENTS}  # event -> {workflow: the paths list, in order}
     build_names = sorted(name for name in workflows
-                         if name.startswith("build-") and name.endswith((".yaml", ".yml")))
+                         if name not in MANUAL_BUILDS and name.startswith("build-") and name.endswith((".yaml", ".yml")))
     if not build_names:
         errors.append("no .github/workflows/build-*.yaml or build-*.yml build workflows found")
     for name in build_names:
@@ -110,6 +148,8 @@ def check_path_lists(documents):
                 elif ".github/**" in excluded_at and ordered.index(kept) < excluded_at[".github/**"]:
                     errors.append(f"{name}: {event} paths lists '{kept}' before '!.github/**', which would exclude it again")
             by_event[event][name] = ordered
+    if by_event["pull_request"].get("build-viewer.yaml") != by_event["push"].get("build-viewer.yaml"):
+        errors.append("build-viewer.yaml: push and pull_request path filters differ")
     ignored = set()  # the excluded patterns, without their `!`
     for event, lists in by_event.items():
         if not lists:

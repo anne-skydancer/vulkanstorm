@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026, Anne Skydancer (Vulkanstorm)
-// Plans one platform workflow's run (build-<platform>.yaml) and publishes its
+// Plans one platform in build-viewer.yaml and publishes its
 // channel (a tag with its release) after that platform's build succeeded,
 // under the channel's publication concurrency lock. doc/release_channels.md
 // describes the channels.
@@ -43,7 +43,7 @@ function channelFor(kind, platform) {
 const channels = Object.fromEntries(Object.values(lines).flatMap(({ kind }) =>
     Object.keys(platforms).map(platform => channelFor(kind, platform))).map(channel => [channel.tag, channel]));
 
-// One platform workflow's plan (build-<platform>.yaml, doc/release_channels.md):
+// One platform's plan in build-viewer.yaml (doc/release_channels.md).
 // its build entry, whether it builds a Release package, and the tag it
 // publishes to ('' for none). vkstorm-release publishes its automatic
 // platforms (windows, linux) on every push; a dispatch with publish set

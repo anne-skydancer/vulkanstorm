@@ -1,0 +1,261 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026, Anne Skydancer (Vulkanstorm)
+#
+# Pushes and PRs run two independent checks → build → publish chains.
+# The manual entry points call this workflow for just their own platform.
+name: Build Viewer
+
+on:
+  pull_request:
+    # Keep compiler and toolchain inputs in the viewer builds. PR readiness
+    # reads this list in order, and ci-lint checks both event filters.
+    paths:
+      - '**'
+      - '!.github/**'
+      - '.github/build-platforms.json'
+      - '.github/actions/viewer-build/**'
+      - '!.gitignore'
+      - '!doc/**'
+      - '!**/*.md'
+      - '!scripts/ci_*'
+      - '!scripts/tests/ci_*'
+      - '!scripts/tests/test_ci_files.py'
+  # Feature branches build through their pull request only, so one commit
+  # never builds twice; pushes build the vkstorm-* lines. No tag triggers a
+  # build.
+  push:
+    branches: ["vkstorm-release", "vkstorm-devel", "vkstorm-canary", "vkstorm-vulkan"]
+    paths:
+      - '**'
+      - '!.github/**'
+      - '.github/build-platforms.json'
+      - '.github/actions/viewer-build/**'
+      - '!.gitignore'
+      - '!doc/**'
+      - '!**/*.md'
+      - '!scripts/ci_*'
+      - '!scripts/tests/ci_*'
+      - '!scripts/tests/test_ci_files.py'
+  workflow_call:
+    inputs:
+      platform:
+        required: true
+        type: string
+      publish:
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+# One run per pull request or line: a new push cancels the previous run.
+# Not on vkstorm-release (its pushes publish; a newer push queues behind
+# the running one), and each dispatch has a group of its own, so a
+# publication is never cancelled half-way. The publish job also holds its
+# tag's lock.
+concurrency:
+  group: build-viewer-${{ github.event_name == 'workflow_dispatch' && format('dispatch-{0}', github.run_id) || github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref != 'refs/heads/vkstorm-release') }}
+
+jobs:
+  checks-windows:
+    if: github.event_name != 'workflow_dispatch' || inputs.platform == 'windows'
+    env:
+      PLATFORM: windows
+    runs-on: ubuntu-latest
+    outputs: &plan-outputs
+      base_sha: ${{ steps.merge.outputs.base_sha }}
+      entry: ${{ steps.plan.outputs.entry }}
+      release: ${{ steps.plan.outputs.release }}
+      tag: ${{ steps.plan.outputs.tag }}
+    steps: &check-steps
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Merge the pull request into its base
+        # What GitHub's merge commit would be; built here because that commit is not
+        # always ready when a run starts. Local to this run, never pushed. The base
+        # branch's current tip is resolved once here and handed to the build job, so
+        # both jobs on this platform merge the same commit (pull_request.base.sha is not refreshed on a reopen).
+        id: merge
+        if: github.event_name == 'pull_request'
+        shell: bash
+        env:
+          BASE: ${{ github.base_ref }}
+        run: |
+          git fetch --no-tags origin "+refs/heads/$BASE:refs/remotes/origin/$BASE"
+          base_sha=$(git rev-parse "origin/$BASE")
+          echo "base_sha=$base_sha" >> "$GITHUB_OUTPUT"
+          echo "Merging $BASE at $base_sha" >> "$GITHUB_STEP_SUMMARY"
+          if ! git -c user.name=ci -c user.email=ci@invalid merge --no-edit --no-ff "$base_sha"; then
+            echo "::error::this pull request conflicts with $BASE; resolve the conflict first"
+            exit 1
+          fi
+      - uses: ./.github/actions/ci-checks
+        with:
+          platform: ${{ env.PLATFORM }}
+          publish: ${{ github.event_name == 'workflow_dispatch' && inputs.publish == true }}
+      - id: plan
+        uses: actions/github-script@v9
+        env:
+          INPUTS: ${{ toJSON(inputs) }}
+        with:
+          script: |
+            const { planPlatform } = require('./scripts/ci_publish_latest.cjs');
+            const result = planPlatform({
+              eventName: context.eventName, ref: context.ref, repository: `${context.repo.owner}/${context.repo.repo}`,
+              inputs: JSON.parse(process.env.INPUTS || 'null'), platform: process.env.PLATFORM,
+            });
+            core.setOutput('entry', JSON.stringify(result.entry));
+            core.setOutput('release', String(result.release));
+            core.setOutput('tag', result.tag);
+            core.info(JSON.stringify(result, null, 2));
+      # The builds use neo-j2k (USE_NEOJ2K, on by default) and need the released 3p-neoj2k package named in
+      # autobuild.xml: stop here when it is still the placeholder.
+      - run: python scripts/ci_neoj2k_pin.py --require
+
+  checks-linux:
+    if: github.event_name != 'workflow_dispatch' || inputs.platform == 'linux'
+    env:
+      PLATFORM: linux
+    runs-on: ubuntu-latest
+    outputs: *plan-outputs
+    steps: *check-steps
+
+  windows:
+    name: windows
+    needs: checks-windows
+    runs-on: ${{ fromJSON(needs.checks-windows.outputs.entry).os }}
+    env:
+      BASE_SHA: ${{ needs.checks-windows.outputs.base_sha }}
+      VIEWER_BUILD_TYPE: ${{ needs.checks-windows.outputs.release == 'true' && 'Release' || 'RelWithDebInfo' }}
+      VIEWER_PACKAGE: ${{ needs.checks-windows.outputs.release == 'true' && 'ON' || 'OFF' }}
+      AUTOBUILD_ADDRSIZE: 64
+      AUTOBUILD_CONFIGURATION: ReleaseFS_open
+      AUTOBUILD_VSVER: "180"
+      LL_SKIP_REQUIRE_SYSROOT: 1
+    steps:
+      - &checkout-source
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+      - &merge-base
+        name: Merge the pull request into its base
+        # The same base commit the checks job merged.
+        if: github.event_name == 'pull_request'
+        shell: bash
+        env:
+          BASE: ${{ github.base_ref }}
+        run: |
+          git fetch --no-tags origin "$BASE_SHA"
+          if ! git -c user.name=ci -c user.email=ci@invalid merge --no-edit --no-ff "$BASE_SHA"; then
+            echo "::error::this pull request conflicts with $BASE; resolve the conflict first"
+            exit 1
+          fi
+      - uses: ./.github/actions/viewer-build
+        with:
+          platform: windows
+          directory: ${{ fromJSON(needs.checks-windows.outputs.entry).directory }}
+          compiler: ${{ fromJSON(needs.checks-windows.outputs.entry).compiler }}
+
+  linux:
+    name: linux
+    needs: checks-linux
+    runs-on: ${{ fromJSON(needs.checks-linux.outputs.entry).os }}
+    env:
+      BASE_SHA: ${{ needs.checks-linux.outputs.base_sha }}
+      VIEWER_BUILD_TYPE: ${{ needs.checks-linux.outputs.release == 'true' && 'Release' || 'RelWithDebInfo' }}
+      VIEWER_PACKAGE: ${{ needs.checks-linux.outputs.release == 'true' && 'ON' || 'OFF' }}
+      AUTOBUILD_ADDRSIZE: 64
+      AUTOBUILD_CONFIGURATION: ReleaseFS_open
+      AUTOBUILD_VSVER: "180"
+      # Not this build's sysroot: a Linden build-variables switch nothing in the tree reads.
+      LL_SKIP_REQUIRE_SYSROOT: 1
+    steps:
+      - *checkout-source
+      - *merge-base
+      - uses: ./.github/actions/viewer-build
+        with:
+          platform: linux
+          directory: ${{ fromJSON(needs.checks-linux.outputs.entry).directory }}
+          compiler: ${{ fromJSON(needs.checks-linux.outputs.entry).compiler }}
+          max_glibc: ${{ fromJSON(needs.checks-linux.outputs.entry).max_glibc }}
+          max_glibcxx: ${{ fromJSON(needs.checks-linux.outputs.entry).max_glibcxx }}
+          max_cxxabi: ${{ fromJSON(needs.checks-linux.outputs.entry).max_cxxabi }}
+          package_suffix: ${{ fromJSON(needs.checks-linux.outputs.entry).package_suffix }}
+
+  # Each publisher waits only for its own jobs and locks only its own tag.
+  publish-windows:
+    name: publish-windows
+    needs: [checks-windows, windows]
+    if: needs.checks-windows.outputs.tag != '' && needs.checks-windows.outputs.release == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: vulkanstorm-publish-${{ needs.checks-windows.outputs.tag }}
+      cancel-in-progress: false
+    env:
+      PLATFORM: windows
+      TAG: ${{ needs.checks-windows.outputs.tag }}
+      DOWNLOADS_HIDDEN: ${{ vars.VKSTORM_DOWNLOADS_HIDDEN }}
+    steps: &publish-steps
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: ${{ env.PLATFORM }}-installer
+          path: installers/${{ env.PLATFORM }}-installer
+      - name: Publish and move ${{ env.TAG }}
+        uses: actions/github-script@v9
+        with:
+          script: |
+            const publish = require('./scripts/ci_publish_latest.cjs');
+            const channel = publish.channels[process.env.TAG];
+            if (!channel || !channel.platforms.includes(process.env.PLATFORM)) {
+              throw new Error(`${process.env.TAG} is not a channel of ${process.env.PLATFORM}`);
+            }
+            await publish({ github, context, core, directory: 'installers', channel,
+              hidden: String(process.env.DOWNLOADS_HIDDEN).trim().toLowerCase() === 'true' });
+
+  publish-linux:
+    name: publish-linux
+    needs: [checks-linux, linux]
+    if: needs.checks-linux.outputs.tag != '' && needs.checks-linux.outputs.release == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: vulkanstorm-publish-${{ needs.checks-linux.outputs.tag }}
+      cancel-in-progress: false
+    env:
+      PLATFORM: linux
+      TAG: ${{ needs.checks-linux.outputs.tag }}
+      DOWNLOADS_HIDDEN: ${{ vars.VKSTORM_DOWNLOADS_HIDDEN }}
+    steps: *publish-steps
+
+  # This is a report only. No platform job waits for it or for the other platform.
+  split-result:
+    name: Report split result
+    needs: [checks-windows, windows, checks-linux, linux]
+    if: >-
+      ${{ !cancelled() &&
+          ((needs.windows.result == 'success' && (needs.checks-linux.result == 'failure' || needs.linux.result == 'failure')) ||
+           (needs.linux.result == 'success' && (needs.checks-windows.result == 'failure' || needs.windows.result == 'failure'))) }}
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - name: Identify the failed platform
+        shell: bash
+        env:
+          PASSED: ${{ needs.windows.result == 'success' && 'Windows' || 'Linux' }}
+          FAILED: ${{ needs.windows.result == 'success' && 'Linux' || 'Windows' }}
+          STAGE: ${{ (needs.checks-windows.result == 'failure' || needs.checks-linux.result == 'failure') && 'checks' || 'build' }}
+        run: |
+          echo "## Action required — $FAILED $STAGE failed, $PASSED build passed" >> "$GITHUB_STEP_SUMMARY"
+          echo "Review the failed $FAILED $STAGE log. The $PASSED build completed independently." >> "$GITHUB_STEP_SUMMARY"

@@ -1,58 +1,10 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026, Anne Skydancer (Vulkanstorm)
 #
-# The Linux viewer built directly on GitHub's ubuntu-latest runner against an
-# Ubuntu 24.04 sysroot (scripts/ci/linux-sysroot/), with the linux64 packages
-# of autobuild.xml (built on 24.04): one package that runs on Ubuntu 24.04 and
-# newer. The compiler is data (.github/build-platforms.json).
-# Publishes linux-latest on every vkstorm-release push; on a dispatch with
-# publish, linux-latest, experimental-linux-latest (canary) or
-# preview-linux-latest (devel).
-# One workflow per platform, so that it publishes the moment its build
-# finishes, whatever the other platforms do. It runs the shared build steps,
-# .github/actions/viewer-build; the platform's data is in
-# .github/build-platforms.json; doc/release_channels.md describes the tags.
+# Manual entry point. Automatic builds run in Build Viewer.
 name: Build Linux
 
 on:
-  pull_request:
-    # A pull request that changes only CI files or documentation builds no
-    # viewer: ci-lint.yaml validates it. The package list and autobuild.xml
-    # are build inputs and are never ignored; so are the platform list
-    # (.github/build-platforms.json) and the shared build steps
-    # (.github/actions/viewer-build/), which decide what the viewer builds
-    # with. A `paths` list with `!` patterns, because paths-ignore cannot
-    # include a file again: the LAST pattern that matches a file decides,
-    # so the two re-inclusions come right after the `.github/**` exclusion.
-    # The same list in every build workflow and event
-    # (scripts/tests/test_ci_files.py); scripts/ci_pr_readiness.py reads it.
-    paths:
-      - '**'
-      - '!.github/**'
-      - '.github/build-platforms.json'
-      - '.github/actions/viewer-build/**'
-      - '!.gitignore'
-      - '!doc/**'
-      - '!**/*.md'
-      - '!scripts/ci_*'
-      - '!scripts/tests/ci_*'
-      - '!scripts/tests/test_ci_files.py'
-  # Feature branches build through their pull request only, so one commit
-  # never builds twice; pushes build the vkstorm-* lines. No tag triggers a
-  # build.
-  push:
-    branches: ["vkstorm-release", "vkstorm-devel", "vkstorm-canary", "vkstorm-vulkan"]
-    paths:
-      - '**'
-      - '!.github/**'
-      - '.github/build-platforms.json'
-      - '.github/actions/viewer-build/**'
-      - '!.gitignore'
-      - '!doc/**'
-      - '!**/*.md'
-      - '!scripts/ci_*'
-      - '!scripts/tests/ci_*'
-      - '!scripts/tests/test_ci_files.py'
   workflow_dispatch:
     inputs:
       publish:
@@ -63,148 +15,12 @@ on:
         type: boolean
         default: false
 
-permissions:
-  contents: read
-
-# One run per pull request or line: a new push cancels the previous run.
-# Not on vkstorm-release (its pushes publish; a newer push queues behind
-# the running one), and each dispatch has a group of its own, so a
-# publication is never cancelled half-way. The publish job also holds its
-# tag's lock.
-concurrency:
-  group: build-linux-${{ github.event_name == 'workflow_dispatch' && format('dispatch-{0}', github.run_id) || github.event.pull_request.number || github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref != 'refs/heads/vkstorm-release') }}
-
 jobs:
-  # The repository checks, and this run's plan (scripts/ci_publish_latest.cjs
-  # planPlatform): the platform's build entry, Release or not, and its tag.
-  checks:
-    runs-on: ubuntu-latest
-    outputs:
-      base_sha: ${{ steps.merge.outputs.base_sha }}
-      entry: ${{ steps.plan.outputs.entry }}
-      release: ${{ steps.plan.outputs.release }}
-      tag: ${{ steps.plan.outputs.tag }}
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
-          fetch-depth: 0
-          persist-credentials: false
-      - name: Merge the pull request into its base
-        # What GitHub's merge commit would be; built here because that commit is not
-        # always ready when a run starts. Local to this run, never pushed. The base
-        # branch's current tip is resolved once here and handed to the build job, so
-        # both merge the same commit (pull_request.base.sha is not refreshed on a reopen).
-        id: merge
-        if: github.event_name == 'pull_request'
-        shell: bash
-        env:
-          BASE: ${{ github.base_ref }}
-        run: |
-          git fetch --no-tags origin "+refs/heads/$BASE:refs/remotes/origin/$BASE"
-          base_sha=$(git rev-parse "origin/$BASE")
-          echo "base_sha=$base_sha" >> "$GITHUB_OUTPUT"
-          echo "Merging $BASE at $base_sha" >> "$GITHUB_STEP_SUMMARY"
-          if ! git -c user.name=ci -c user.email=ci@invalid merge --no-edit --no-ff "$base_sha"; then
-            echo "::error::this pull request conflicts with $BASE; resolve the conflict first"
-            exit 1
-          fi
-      - uses: ./.github/actions/ci-checks
-        with:
-          publish: ${{ github.event_name == 'workflow_dispatch' && inputs.publish == true }}
-      - id: plan
-        uses: actions/github-script@v9
-        env:
-          INPUTS: ${{ toJSON(inputs) }}
-        with:
-          script: |
-            const { planPlatform } = require('./scripts/ci_publish_latest.cjs');
-            const result = planPlatform({
-              eventName: context.eventName, ref: context.ref, repository: `${context.repo.owner}/${context.repo.repo}`,
-              inputs: JSON.parse(process.env.INPUTS || 'null'), platform: 'linux',
-            });
-            core.setOutput('entry', JSON.stringify(result.entry));
-            core.setOutput('release', String(result.release));
-            core.setOutput('tag', result.tag);
-            core.info(JSON.stringify(result, null, 2));
-      # The builds use neo-j2k (USE_NEOJ2K, on by default) and need the released 3p-neoj2k package named in
-      # autobuild.xml: stop here when it is still the placeholder.
-      - run: python scripts/ci_neoj2k_pin.py --require
-
-  linux:
-    name: linux
-    needs: checks
-    runs-on: ${{ fromJSON(needs.checks.outputs.entry).os }}
-    env:
-      VIEWER_BUILD_TYPE: ${{ needs.checks.outputs.release == 'true' && 'Release' || 'RelWithDebInfo' }}
-      VIEWER_PACKAGE: ${{ needs.checks.outputs.release == 'true' && 'ON' || 'OFF' }}
-      AUTOBUILD_ADDRSIZE: 64
-      AUTOBUILD_CONFIGURATION: ReleaseFS_open
-      AUTOBUILD_VSVER: "180"
-      # Not this build's sysroot: a Linden build-variables switch nothing in the tree reads.
-      LL_SKIP_REQUIRE_SYSROOT: 1
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
-          fetch-depth: 0
-      - name: Merge the pull request into its base
-        # The same base commit the checks job merged.
-        if: github.event_name == 'pull_request'
-        shell: bash
-        env:
-          BASE: ${{ github.base_ref }}
-          BASE_SHA: ${{ needs.checks.outputs.base_sha }}
-        run: |
-          git fetch --no-tags origin "$BASE_SHA"
-          if ! git -c user.name=ci -c user.email=ci@invalid merge --no-edit --no-ff "$BASE_SHA"; then
-            echo "::error::this pull request conflicts with $BASE; resolve the conflict first"
-            exit 1
-          fi
-      - uses: ./.github/actions/viewer-build
-        with:
-          platform: linux
-          directory: ${{ fromJSON(needs.checks.outputs.entry).directory }}
-          compiler: ${{ fromJSON(needs.checks.outputs.entry).compiler }}
-          max_glibc: ${{ fromJSON(needs.checks.outputs.entry).max_glibc }}
-          max_glibcxx: ${{ fromJSON(needs.checks.outputs.entry).max_glibcxx }}
-          max_cxxabi: ${{ fromJSON(needs.checks.outputs.entry).max_cxxabi }}
-          package_suffix: ${{ fromJSON(needs.checks.outputs.entry).package_suffix }}
-
-  # Advances this platform's tag (a tag with its release) once its build
-  # succeeded; its step names the tag.
-  publish:
-    name: publish
-    needs: [checks, linux]
-    if: needs.checks.outputs.tag != '' && needs.checks.outputs.release == 'true'
-    runs-on: ubuntu-latest
+  build:
+    # The called workflow restricts write access to the publish job.
     permissions:
       contents: write
-    concurrency:
-      group: vulkanstorm-publish-${{ needs.checks.outputs.tag }}
-      cancel-in-progress: false
-    env:
-      PLATFORM: linux
-      TAG: ${{ needs.checks.outputs.tag }}
-      DOWNLOADS_HIDDEN: ${{ vars.VKSTORM_DOWNLOADS_HIDDEN }}
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          ref: ${{ github.sha }}
-          persist-credentials: false
-      - uses: actions/download-artifact@v8
-        with:
-          name: linux-installer
-          path: installers/linux-installer
-      - name: Publish and move ${{ needs.checks.outputs.tag }}
-        uses: actions/github-script@v9
-        with:
-          script: |
-            const publish = require('./scripts/ci_publish_latest.cjs');
-            const channel = publish.channels[process.env.TAG];
-            if (!channel || !channel.platforms.includes(process.env.PLATFORM)) {
-              throw new Error(`${process.env.TAG} is not a channel of ${process.env.PLATFORM}`);
-            }
-            await publish({ github, context, core, directory: 'installers', channel,
-              hidden: String(process.env.DOWNLOADS_HIDDEN).trim().toLowerCase() === 'true' });
+    uses: ./.github/workflows/build-viewer.yaml
+    with:
+      platform: linux
+      publish: ${{ inputs.publish }}

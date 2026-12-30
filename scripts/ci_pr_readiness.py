@@ -25,7 +25,8 @@ CONTEXT = "PR readiness"
 MARKER = "<!-- pr-readiness -->"
 BOT = "github-actions[bot]"  # the sticky comment is only ever the bot's own
 BUILDS = ("windows", "linux")
-BUILD_WORKFLOW = ".github/workflows/build-windows.yaml"  # test_ci_files.py keeps the build workflows equal
+BUILD_WORKFLOW = ".github/workflows/build-viewer.yaml"
+LEGACY_BUILD_WORKFLOW = ".github/workflows/build-windows.yaml"
 BAD_CONCLUSIONS = {"failure", "timed_out", "cancelled", "action_required", "startup_failure", "stale"}
 STATUS_MAX = 140
 OWN_JOB = "readiness"  # this workflow's job: never a build, and its own cancelled runs are not a failure
@@ -106,7 +107,7 @@ def latest_runs(check_runs, workflows=None):
     A rerun of a job keeps its workflow run id (the highest check run id wins). A new run of the
     same workflow on the same commit (an edited PR, a reopen, a dispatch) replaces the whole older
     run: only the newest run of each workflow counts. `workflows` maps a run id to its workflow id
-    (Build Windows and Build Linux each have a job named `checks`); an unknown
+    (older platform workflows each have a job named `checks`); an unknown
     run counts as a workflow of its own. Check runs from outside Actions are keyed by name."""
     workflows = workflows or {}
     jobs = {}
@@ -331,7 +332,15 @@ def base_patterns(gh, base, cache):
     means every file counts, so the builds are required: the safe side."""
     if base not in cache:
         try:
-            cache[base] = parse_ignore_patterns(gh.raw(f"/repos/{gh.repo}/contents/{BUILD_WORKFLOW}?ref={base}"))
+            contents = f"/repos/{gh.repo}/contents"
+            try:
+                workflow = gh.raw(f"{contents}/{BUILD_WORKFLOW}?ref={base}")
+            except urllib.error.HTTPError as error:
+                if error.code != 404:
+                    raise
+                # Lines that still build in separate workflows have identical path filters.
+                workflow = gh.raw(f"{contents}/{LEGACY_BUILD_WORKFLOW}?ref={base}")
+            cache[base] = parse_ignore_patterns(workflow)
         except Exception as err:  # noqa: BLE001 - any failure falls back to "builds required"
             print(f"path filter of {base} not read ({err!r}); builds required")
             cache[base] = []

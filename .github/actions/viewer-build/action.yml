@@ -1,9 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026, Anne Skydancer (Vulkanstorm)
 #
-# The shared build steps of the one workflow per platform: build-windows.yaml
-# and build-linux.yaml (doc/release_channels.md). A
-# composite action, so each build's check keeps its plain name. The
+# Build Viewer uses this action for both automatic and manual builds.
+# Each platform keeps its own build check (doc/release_channels.md). The
 # calling job checks the source out (full history) and sets the build's env
 # (VIEWER_BUILD_TYPE, VIEWER_PACKAGE, AUTOBUILD_*); everything after the
 # checkout is here. The Linux build compiles against an Ubuntu 24.04 sysroot

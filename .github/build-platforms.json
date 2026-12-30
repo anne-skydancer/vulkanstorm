@@ -1,5 +1,5 @@
 {
-  "_about": "The viewer's CI platforms (doc/release_channels.md). Each is a workflow of its own, build-<name>.yaml, whose checks job plans it with scripts/ci_publish_latest.cjs planPlatform(): build is its build job's runner, container and the inputs of .github/actions/viewer-build, which uploads <name>-installer with one package ending in package.suffix. tags.main is its vkstorm-release tag, published on every push when automatic, otherwise on a dispatch with publish; vkstorm-canary and vkstorm-devel publish it on a dispatch with publish as experimental-<tags.line> and preview-<tags.line>. A FreeBSD build (freebsd-latest, planned) is one more entry and one more workflow.",
+  "_about": "The viewer's CI platforms (doc/release_channels.md). Each has independent checks, build and publish jobs in build-viewer.yaml and a manual build-<name>.yaml entry point. scripts/ci_publish_latest.cjs planPlatform() selects the runner and inputs to .github/actions/viewer-build. Each <name>-installer contains one package ending in package.suffix. tags.main is the release tag. Canary and devel publish on demand to experimental-<tags.line> and preview-<tags.line>.",
   "_llvm": {
     "version": "23.1.7",
     "windows_sha256": "525654af41500b4ead89a02f1657d23fc1351ffb3950a936155fd19bf77c5322",
