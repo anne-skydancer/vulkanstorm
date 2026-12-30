@@ -63,6 +63,7 @@ struct Session
 
     void clearChildRequests()
     {
+        if (childRegion) childRegion->clearDeferredAttachmentOrphans();
         childRegion = nullptr;
         deferredChildren.clear();
         childMisses.clear();
@@ -101,15 +102,14 @@ struct Session
         return child.isNull() || (!gObjectList.findObject(child) && !gObjectList.isAttachmentBlocked(child, false));
     }
 
-    void checkChildren(LLViewerRegion& region, Clock::time_point now)
+    bool checkChildren(LLViewerRegion& region, Clock::time_point now)
     {
         if (childRegion != gAgent.getRegion())
         {
             clearChildRequests();
-            return;
+            return false;
         }
-        if (childRegion != &region || (childMisses.empty() && deferredChildren.empty()) ||
-            now < nextChildBatch || !region.isAlive()) return;
+        if (childRegion != &region || now < nextChildBatch || !region.isAlive()) return false;
         nextChildBatch = now + std::chrono::seconds(1);
 
         for (auto it = childMisses.begin(); it != childMisses.end();)
@@ -139,6 +139,7 @@ struct Session
             childMisses.insert(deferredChildren.extract(it++));
             --remaining;
         }
+        return deferredChildren.size() < max_deferred;
     }
 
     // Check delivery against the live scene. Decloud can time out with a
@@ -301,13 +302,14 @@ void crossing(LLVOAvatar& avatar)
     }
 }
 
-void recoverCachedChild(const LLViewerObject& root, U32 child_id)
+// Return false only when the caller should keep the child in its orphan list.
+bool recoverCachedChild(const LLViewerObject& root, U32 child_id)
 {
     auto* region = root.getRegion();
     if (!session || !region || region != gAgent.getRegion() || !child_id || child_id == root.getLocalID() ||
-        root.isDead() || !root.isAttachment() || root.isHUDAttachment()) return;
+        root.isDead() || !root.isAttachment() || root.isHUDAttachment()) return true;
     const auto* wearer = attachmentWearer(root);
-    if (!wearer && !root.isOrphaned()) return;
+    if (!wearer && !root.isOrphaned()) return true;
     if (session->childRegion != region)
     {
         session->clearChildRequests();
@@ -323,31 +325,34 @@ void recoverCachedChild(const LLViewerObject& root, U32 child_id)
     const auto sent = session->childMisses.find(child_id);
     if (sent != session->childMisses.end())
     {
-        if (same_child(sent->second)) return;
+        if (same_child(sent->second)) return true;
         session->childMisses.erase(sent);
     }
     const auto waiting = session->deferredChildren.find(child_id);
     if (waiting != session->deferredChildren.end())
     {
-        if (same_child(waiting->second)) return;
+        if (same_child(waiting->second)) return true;
         session->deferredChildren.erase(waiting);
     }
 
     // Keep waiting candidates separate from the outstanding request limit.
-    if (session->deferredChildren.size() >= Session::max_deferred) return;
+    if (session->deferredChildren.size() >= Session::max_deferred) return false;
     session->deferredChildren.try_emplace(child_id, Session::ChildMiss{ root.getID(), wearer_id, root.getLocalID() });
+    return true;
 }
 
-void forgetCachedChild(const LLViewerRegion& region, U32 child_id)
+void forgetCachedChild(LLViewerRegion& region, U32 child_id)
 {
     if (!session || session->childRegion != &region) return;
     session->deferredChildren.erase(child_id);
     session->childMisses.erase(child_id);
+    region.forgetDeferredAttachmentOrphan(child_id);
 }
 
 void flushCachedChildren(LLViewerRegion& region)
 {
-    if (session) session->checkChildren(region, Session::Clock::now());
+    if (session && session->checkChildren(region, Session::Clock::now()))
+        region.retryDeferredAttachmentOrphans();
 }
 
 void leaveRegion(LLViewerRegion* region)

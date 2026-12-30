@@ -998,6 +998,11 @@ void LLViewerObject::addChild(LLViewerObject *childp)
     {
         mChildList.push_back(childp);
         childp->afterReparent();
+        if (isAvatar() && childp->isAttachment() && !childp->isHUDAttachment() && childp->getRegion())
+        {
+            childp->getRegion()->findOrphans(*childp);
+        }
+
 
         if (childp->isAvatar())
         {

@@ -416,6 +416,9 @@ public:
     //update object cache if the object receives a full-update or terse update
     LLViewerObject* updateCacheEntry(U32 local_id, LLViewerObject* objectp);
     void findOrphans(const LLViewerObject& parent);
+    void retryDeferredAttachmentOrphans();
+    void forgetDeferredAttachmentOrphan(U32 local_id);
+    void clearDeferredAttachmentOrphans();
     void clearCachedVisibleObjects();
     void dumpCache();
     void clearVOCacheFromMemory();
@@ -624,6 +627,7 @@ public:
 
     typedef std::map<U32, std::vector<U32> > orphan_list_t;
     orphan_list_t mOrphanMap;
+    std::map<U32, LLUUID> mDeferredAttachmentRoots; // index into mOrphanMap
 
     // <FS:CR> Opensim region capabilities
 #ifdef OPENSIM

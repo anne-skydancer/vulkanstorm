@@ -453,8 +453,12 @@ int main() {
     def test_known_missing_children_use_bounded_requests(self):
         members = section("indra/newview/llattachmentdelivery.cpp", "    struct ChildMiss",
                           "    // Check delivery against the live scene.")
-        enqueue = section("indra/newview/llattachmentdelivery.cpp", "void recoverCachedChild(",
+        enqueue = section("indra/newview/llattachmentdelivery.cpp", "bool recoverCachedChild(",
                           "void leaveRegion(")
+        orphans = section("indra/newview/llviewerregion.cpp", "void LLViewerRegion::findOrphans(",
+                          "void LLViewerRegion::decodeBoundingInfo(")
+        reparent = section("indra/newview/llviewerobject.cpp", "        childp->afterReparent();",
+                           "\n        if (childp->isAvatar())")
         self.compile_and_run(r"""
 #include <algorithm>
 #include <cassert>
@@ -465,10 +469,20 @@ using U32 = unsigned;
 using std::size_t;
 struct LLUUID {
     int id = 0;
-    bool notNull() const { return id != 0; }
+    static const LLUUID null;
+    bool isNull() const { return id == 0; }
+    bool notNull() const { return !isNull(); }
     bool operator==(const LLUUID&) const = default;
 };
+const LLUUID LLUUID::null{};
+struct LLViewerObject;
 struct LLViewerRegion {
+    std::map<U32, std::vector<U32>> mOrphanMap;
+    std::map<U32, LLUUID> mDeferredAttachmentRoots;
+    void findOrphans(const LLViewerObject&);
+    void retryDeferredAttachmentOrphans();
+    void forgetDeferredAttachmentOrphan(U32);
+    void clearDeferredAttachmentOrphans();
     struct Entry {
         bool valid = true, available = false;
         U32 parent = 10;
@@ -476,6 +490,7 @@ struct LLViewerRegion {
         U32 getParentID() const { return parent; }
         bool getEntry() { return available; }
     };
+    void addVisibleChildCacheEntry(Entry*, Entry*) {}
     std::map<U32, Entry> entries;
     std::vector<U32> requested;
     bool isAlive() const { return true; }
@@ -495,8 +510,20 @@ struct LLViewerObject {
     LLViewerRegion* getRegion() const { return region; }
     U32 getLocalID() const { return 10; }
     LLUUID getID() const { return id; }
+    bool isDead() const { return false; }
+    bool isAttachment() const { return id.id == 1; }
+    bool isHUDAttachment() const { return false; }
+    bool isAvatar() const { return !isAttachment(); }
+    void afterReparent() {}
+    bool isOrphaned() const;
+    void addChild(LLViewerObject* childp);
 };
-LLViewerObject* current_wearer;
+const LLViewerObject* current_wearer;
+bool LLViewerObject::isOrphaned() const { return !current_wearer; }
+void LLViewerObject::addChild(LLViewerObject* childp) {
+    current_wearer = this;
+""" + reparent + r"""
+}
 const LLViewerObject* attachmentWearer(const LLViewerObject&) { return current_wearer; }
 struct Agent {
     LLViewerRegion* region = nullptr;
@@ -514,7 +541,11 @@ struct Session {
     using Clock = std::chrono::steady_clock;
 """ + members + r"""
 } state, *session = &state;
+namespace LLAttachmentDelivery {
 """ + enqueue + r"""
+}
+using namespace LLAttachmentDelivery;
+""" + orphans + r"""
 int main() {
     LLViewerRegion region;
     LLViewerObject root{&region};
@@ -524,34 +555,68 @@ int main() {
     gObjectList.root = &root;
     recoverCachedChild(root, 19); // associated with another wearer before flush
     current_wearer = &wearer;
-    for (U32 id = 20; id < 90; ++id) recoverCachedChild(root, id);
-    assert(state.childMisses.size() == 64);
-    recoverCachedChild(root, 21); // duplicate
+    for (U32 id = 20; id <= 26; ++id) assert(recoverCachedChild(root, id));
+    assert(recoverCachedChild(root, 21)); // duplicate
     forgetCachedChild(region, 22); // explicit kill without a cache entry
-    assert(!state.childMisses.contains(22));
-    recoverCachedChild(root, 22); // local ID can be reused
-    assert(state.childMisses.contains(22));
-    forgetCachedChild(region, 22);
     region.entries[23].valid = false;
     region.entries[24].parent = 12;
     region.entries[25].available = true;
     auto now = Session::Clock::now();
     state.checkChildren(region, now);
-    assert((region.requested == std::vector<U32>{21, 26, 27, 28}));
-    state.checkChildren(region, now + std::chrono::milliseconds(500));
-    assert(region.requested.size() == 4);
-    region.entries[21].available = true; // a sent request has been satisfied
+    assert((region.requested == std::vector<U32>{21, 26}));
+    assert(state.deferredChildren.empty());
+    recoverCachedChild(root, 21);
     state.checkChildren(region, now + std::chrono::seconds(1));
-    assert((region.requested == std::vector<U32>{21, 26, 27, 28, 29, 30, 31, 32}));
-    assert(!state.childMisses.contains(21));
-    region.entries[21].available = false;
-    recoverCachedChild(root, 21); // the local ID may now refer to a new missing child
-    state.checkChildren(region, now + std::chrono::seconds(2));
-    assert((region.requested == std::vector<U32>{21, 26, 27, 28, 29, 30, 31, 32, 21, 33, 34, 35}));
-    gAgent.region = nullptr;
-    state.checkChildren(region, now + std::chrono::seconds(3));
-    assert(state.childMisses.empty() && region.requested.size() == 12);
+    assert(region.requested.size() == 2);
 
+    // Discover a missing child before its root has been attached to an avatar.
+    current_wearer = nullptr;
+    region.mOrphanMap[10] = {100, 101};
+    region.findOrphans(root);
+    state.checkChildren(region, now + std::chrono::seconds(2));
+    assert(region.requested.size() == 2 && state.deferredChildren.contains(101));
+    forgetCachedChild(region, 100);
+    wearer.addChild(&root);
+    state.checkChildren(region, now + std::chrono::seconds(3));
+    assert((region.requested == std::vector<U32>{21, 26, 101}));
+    state.clearChildRequests();
+    region.requested.clear();
+
+    // Fill the pending limit and then the deferred queue.
+    for (U32 id = 200; id < 520; ++id)
+    {
+        assert(recoverCachedChild(root, id));
+        if (id < 264 && id % 4 == 3)
+            state.checkChildren(region, now + std::chrono::seconds(5 + (id - 200) / 4));
+    }
+    assert(state.childMisses.size() == 64 && state.deferredChildren.size() == 256);
+    region.mOrphanMap[10] = {520, 520, 521};
+    region.findOrphans(root);
+    assert(region.mOrphanMap.at(10).size() == 3);
+    forgetCachedChild(region, 521); // a kill also cancels an overflow candidate
+    assert(!state.checkChildren(region, now + std::chrono::seconds(21)));
+    assert(region.requested.size() == 64 && region.mOrphanMap.at(10).size() == 2);
+
+    // Once pending capacity opens, another batch drains the deferred queue
+    // and the remaining orphan advances into it only once.
+    assert(state.checkChildren(region, now + std::chrono::seconds(60)));
+    region.retryDeferredAttachmentOrphans();
+    assert(region.mOrphanMap.empty() && state.deferredChildren.contains(520));
+    assert(state.deferredChildren.size() == 253 && region.requested.size() == 68);
+    now += std::chrono::seconds(60);
+    for (int tick = 1; tick <= 150; ++tick)
+        state.checkChildren(region, now + std::chrono::seconds(tick));
+    assert(region.requested.size() == 321 && region.requested.back() == 520);
+    assert(state.deferredChildren.empty());
+
+    // Departing the region clears both forms of deferred tracking.
+    for (U32 id = 600; id < 856; ++id) assert(recoverCachedChild(root, id));
+    region.mOrphanMap[10] = {856};
+    region.findOrphans(root);
+    assert(region.mOrphanMap.contains(10));
+    gAgent.region = nullptr;
+    state.checkChildren(region, now + std::chrono::seconds(151));
+    assert(region.mOrphanMap.empty() && state.deferredChildren.empty() && state.childMisses.empty());
 }
 """)
 
