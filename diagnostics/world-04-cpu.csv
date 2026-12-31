@@ -1,0 +1,1108 @@
+name,src_file,src_line,total_ns,total_perc,counts,mean_ns,min_ns,max_ns,std_ns
+LLVertexBuffer::genBuffer,indra/llrender/llvertexbuffer.cpp,1369,17788730,0.007327,20491,868,50,4305978,35785.843462
+Class,indra/newview/llviewerdisplay.cpp,1010,2045689,0.000843,757,2702,1563,20479,2604.337021
+tfwdw - WAIT_ON_WRITE,indra/newview/lltexturefetch.cpp,2182,915402,0.000377,287,3189,1,133994,8929.889006
+lllog,indra/newview/llvoavatar.cpp,11475,1443,0.000001,62,23,1,160,37.263572
+cglt - sync,indra/llrender/llimagegl.cpp,1854,412257603,0.169796,1225,336536,13736,9952242,465584.275467
+virtual LLTextureCache::threadedUpdate,indra/newview/lltexturecache.cpp,443,631878,0.000260,1,631878,631878,631878,0.000000
+virtual LLTextureCacheRemoteWorker::doRead,indra/newview/lltexturecache.cpp,315,31531208,0.012987,740,42609,31,310738,43966.710869
+virtual LLPolyMorphTarget::apply,indra/llappearance/llpolymorph.cpp,551,74937753,0.030864,314667,238,1,62158,620.810045
+LLViewerObjectList::update,indra/newview/llviewerobjectlist.cpp,1098,3801753425,1.565819,757,5022131,3066967,15426730,1542624.509430
+LLPipeline::resetFrameStats,indra/newview/pipeline.cpp,2312,34843,0.000014,757,46,40,772,29.023367
+LLVertexBuffer::flushBuffers,indra/llrender/llvertexbuffer.cpp,1292,106782786,0.043980,28881,3697,1,1815142,36608.884772
+virtual LLEnvironment::DayInstance::applyTimeDelta,indra/newview/llenvironment.cpp,3048,32247861,0.013282,757,42599,32331,119136,7167.370007
+LLTextureFetch::addToHTTPQueue,indra/newview/lltexturefetch.cpp,3042,131637,0.000054,114,1154,500,8717,1218.376538
+glBufferSubData,indra/llrender/llvertexbuffer.cpp,1691,102661737,0.042283,121233,846,10,315719,8186.050331
+avatar not loaded,indra/newview/lldrawpoolavatar.cpp,818,206360,0.000085,6045,34,1,922,52.814377
+virtual LLCore::HttpOpRequest::visitNotifier,indra/llcorehttp/_httpoprequest.cpp,343,219769139,0.090516,291,755220,1002,19577262,2071512.509436
+virtual LLVOSky::updateGeometry,indra/newview/llvosky.cpp,984,3299712,0.001359,1060,3112,1553,16060,965.779540
+lllog,indra/newview/llvoavatar.cpp,13133,7523,0.000003,65,115,10,261,72.831998
+media sort,indra/newview/llviewermedia.cpp,708,663975,0.000273,757,877,702,8185,358.971971
+lllog,indra/llui/lluictrl.cpp,359,281,0.000000,12,23,1,130,36.708929
+LLMeshRepository::getSkinInfo,indra/newview/llmeshrepository.cpp,5496,358252,0.000148,14612,24,1,6552,89.341536
+FTM_RENDER_BLOOM,indra/newview/pipeline.cpp,10044,21795662,0.008977,757,28792,22403,58410,4461.266625
+process_object_animation,indra/newview/llviewermessage.cpp,5395,11352,0.000005,1,11352,11352,11352,0.000000
+LLSpatialPartition::put,indra/newview/llspatialpartition.cpp,962,8525374,0.003511,5749,1482,100,22954,1400.633795
+Picking,indra/newview/llviewerdisplay.cpp,607,125099,0.000052,757,165,81,421,41.826266
+LLStopWatchControlsMixinCommon::stop,indra/llcommon/lltracerecording.cpp,954,14634693,0.006028,757,19332,15369,42571,2915.841904
+LLViewerMediaImpl::calculateInterest,indra/newview/llviewermedia.cpp,3870,5190936,0.002138,3028,1714,461,16231,763.785955
+vb cache miss,indra/llrender/llrender.cpp,1777,29702136,0.012233,14462,2053,320,4307911,46985.573830
+LLViewerTextureList::getImage,indra/newview/llviewertexturelist.cpp,570,27023479,0.011130,109186,247,40,79160,532.387771
+LLTrace::AccumulatorBuffer<class LLTrace::CountAccumulator>::AccumulatorBuffer,indra/llcommon/lltraceaccumulators.h,68,856414,0.000353,1514,565,210,5140,274.050847
+getGeometryVolume - texgen default,indra/newview/llface.cpp,1904,24665776,0.010159,9208,2678,110,150419,5900.943547
+virtual LLTextureFetchWorker::doWork,indra/newview/lltexturefetch.cpp,1173,27625545,0.011378,3655,7558,440,146007,9894.405479
+LLPipeline::resetDrawOrders,indra/newview/pipeline.cpp,6273,13115940,0.005402,7885,1663,400,64923,1381.757883
+render rigid meshes (eyeballs),indra/newview/lldrawpoolavatar.cpp,918,11029741,0.004543,12591,876,70,60124,1317.576564
+virtual LLDrawPoolMaterials::endDeferredPass,indra/newview/lldrawpoolmaterials.cpp,126,716006,0.000295,31080,23,1,1112,26.534557
+lllog,indra/newview/llviewerobject.cpp,6037,4507,0.000002,366,12,1,461,26.303445
+virtual LLViewerJointMesh::updateFaceData,indra/newview/llviewerjointmesh.cpp,381,5589619,0.002302,7741,722,100,20819,768.741145
+audio update,indra/newview/llappviewer.cpp,6439,41294674,0.017008,757,54550,21120,4436815,312182.618415
+getGeometryVolume - normal,indra/newview/llface.cpp,2153,18895971,0.007783,10514,1797,30,128875,5994.219794
+lllog,indra/newview/llviewerassetstorage.cpp,706,19126,0.000008,1,19126,19126,19126,0.000000
+lllog,indra/newview/llvoavatar.cpp,3152,4939,0.000002,444,11,1,100,9.613877
+LLViewerTextureList::updateImages,indra/newview/llviewertexturelist.cpp,840,1625365686,0.669435,757,2147114,1855559,2934957,130572.782996
+virtual LLSpatialGroup::handleChildAddition,indra/newview/llspatialpartition.cpp,836,3183732,0.001311,4144,768,220,10319,453.717697
+LLVOAvatar::processAnimationStateChanges,indra/newview/llvoavatar.cpp,7161,29391346,0.012105,605,48580,150,4916766,282198.639274
+lllog,indra/newview/llviewerassetstorage.cpp,704,18706,0.000008,1,18706,18706,18706,0.000000
+LLFace::init,indra/newview/llface.cpp,149,523375,0.000216,8918,58,10,6763,102.148327
+separate body shadow casters,indra/newview/pipeline.cpp,12004,7159249,0.002949,3125,2290,772,81695,2406.429509
+lllog,indra/newview/llvoavatar.cpp,11293,64302,0.000026,1,64302,64302,64302,0.000000
+LLRenderPass::uploadMatrixPalette,indra/newview/lldrawpool.cpp,865,393092665,0.161902,1527091,257,1,2071389,3536.866735
+render_ui_2d,indra/newview/llviewerdisplay.cpp,1934,231122867,0.095192,757,305314,209607,566976,53478.461582
+virtual LLWorkerThread::WorkRequest::processRequest,indra/llcommon/llworkerthread.cpp,182,70537573,0.029052,3765,18735,1011,313363,26354.599214
+lllog,indra/newview/llvovolume.cpp,2880,3649,0.000002,359,10,1,110,7.282987
+vbo cache timeout,indra/llrender/llvertexbuffer.cpp,589,16855401,0.006942,6085,2769,60,238032,15525.599814
+lllog,indra/newview/llvoavatar.cpp,7439,33564,0.000014,1251,26,1,812,52.623903
+LLVOAvatar::getAverageGPURenderTime,indra/newview/llvoavatar.cpp,13828,2558054,0.001054,757,3379,2905,31971,1567.094044
+virtual LLDrawPoolAvatar::render,indra/newview/lldrawpoolavatar.cpp,448,107607183,0.044320,396497,271,20,506219,1138.027560
+virtual LLBreatheMotionRot::onUpdate,indra/newview/llvoavatar.cpp,509,56560,0.000023,474,119,1,6082,276.949847
+LLGLSLShader::uniform3fv,indra/llrender/llglslshader.cpp,1574,27806218,0.011452,1581262,17,1,13105,45.254064
+LLCore::HttpOpRequest::headerCallback,indra/llcorehttp/_httpoprequest.cpp,1017,1784060,0.000735,3463,515,30,90839,1753.169381
+LLEnvironment::updateShaderUniforms,indra/newview/llenvironment.cpp,1870,89065815,0.036683,74872,1189,711,154724,919.407033
+LLStopWatchControlsMixinCommon::setPlayState,indra/llcommon/lltracerecording.cpp,1065,9588042,0.003949,757,12665,10550,117729,4281.530156
+lllog,indra/newview/llviewermessage.cpp,5406,50,0.000000,1,50,50,50,0.000000
+virtual LLDrawPoolAvatar::endDeferredPass,indra/newview/lldrawpoolavatar.cpp,200,1866539,0.000769,6084,306,10,12955,367.919377
+lllog,indra/llfilesystem/lldiskcache.cpp,184,150,0.000000,1,150,150,150,0.000000
+lllog,indra/newview/llviewerassetstorage.cpp,705,18535,0.000008,1,18535,18535,18535,0.000000
+lllog,indra/newview/llvovolume.cpp,429,762769,0.000314,10639,71,1,801,55.123062
+Render Cube Face,indra/newview/llviewerdisplay.cpp,1322,614339380,0.253026,304,2020853,113886,14164039,2228154.121360
+lllog,indra/llprimitive/llprimitive.cpp,1563,16503,0.000007,736,22,1,331,28.798975
+LLReflectionMapManager::updateProbeFace,indra/newview/llreflectionmapmanager.cpp,827,617971097,0.254522,304,2032799,124176,14177135,2229040.376585
+lllog,indra/llcharacter/llkeyframemotion.cpp,607,311,0.000000,2,155,151,160,6.403124
+lllog,indra/newview/llviewerobjectlist.cpp,656,107375,0.000044,8058,13,1,1162,28.824698
+LLRenderPass::pushRiggedBatches,indra/newview/lldrawpool.cpp,538,354172570,0.145872,85123,4160,1,2195975,21086.355769
+virtual LLFolderView::filter,indra/llui/llfolderview.cpp,352,28529645,0.011750,5299,5383,751,48913,6177.453673
+tfwdw - DONE,indra/newview/lltexturefetch.cpp,2199,83921,0.000035,744,112,30,681,73.905809
+lllog,indra/newview/llvoavatar.cpp,9249,40,0.000000,1,40,40,40,0.000000
+LLVOAvatar::calculateBodyPartsComplexity,indra/newview/llvoavatar.cpp,12852,77905,0.000032,54,1442,721,4208,524.442615
+getGeometryVolume - norm mat override,indra/newview/llface.cpp,1635,173536,0.000071,9064,19,1,1162,33.664741
+LLGLSLShader::uniform2f,indra/llrender/llglslshader.cpp,1905,763296,0.000314,4544,167,20,1854,132.764706
+LLPipeline::renderGeomDeferred,indra/newview/pipeline.cpp,4452,589630897,0.242850,1576,374131,16551,1414262,323327.976250
+lllog,indra/newview/llviewerobjectlist.cpp,664,350919,0.000145,10153,34,1,912,62.665630
+LLTrace::PeriodicRecording::getPeriodMeanPerSec,indra/llcommon/lltracerecording.h,586,7385536,0.003042,2271,3252,882,30998,1876.741119
+lllog,indra/newview/llvoavatar.cpp,9807,10,0.000000,1,10,10,10,0.000000
+getGeometryVolume - color,indra/newview/llface.cpp,2234,7665941,0.003157,20107,381,20,23535,871.801951
+lllog,indra/newview/llviewermessage.cpp,5365,11821,0.000005,200,59,1,481,82.623837
+getGeometryVolume - emissive,indra/newview/llface.cpp,2260,719652,0.000296,2403,299,20,12453,462.090869
+lllog,indra/newview/llviewerobject.cpp,1268,208091,0.000086,12360,16,1,5861,55.914995
+virtual LLKeyframeWalkMotion::onUpdate,indra/llcharacter/llkeyframewalkmotion.cpp,108,359363,0.000148,76,4728,1392,19357,1964.855336
+lllog,indra/newview/llvoavatar.cpp,11277,10,0.000000,1,10,10,10,0.000000
+LLVolumeGeometryManager::registerFace,indra/newview/llvovolume.cpp,5841,5579040,0.002298,11590,481,20,112383,1230.516568
+virtual LLDrawPoolAlphaMask::renderDeferred,indra/newview/lldrawpoolsimple.cpp,128,17907560,0.007376,1500,11938,100,100791,9787.317373
+LLTrace::AccumulatorBuffer<class LLTrace::SampleAccumulator>::getDefaultBuffer,indra/llcommon/lltraceaccumulators.h,223,51942,0.000021,2612,19,1,300,15.234136
+proxy geometry upload,indra/newview/llproxypass.h,319,1595071895,0.656958,757,2107096,1942534,3993234,165611.645967
+shadow alpha blend,indra/newview/pipeline.cpp,12040,267073321,0.109999,12008,22241,50,354238,43170.216957
+Collect Alpha groups,indra/newview/pipeline.cpp,4058,68326713,0.028142,2339507,29,1,91644,80.247077
+LLDrawPoolBump::beginFullbrightShiny,indra/newview/lldrawpoolbump.cpp,287,6870249,0.002830,4791,1433,270,16361,961.325908
+LLViewerTextureList::createImage,indra/newview/llviewertexturelist.cpp,627,169417,0.000070,63,2689,1212,7775,1996.937195
+glBeginQuery,indra/newview/llvieweroctree.cpp,1234,9326478,0.003841,91374,102,30,15819,148.598853
+LLGLDepthTest::LLGLDepthTest,indra/llrender/llgl.cpp,2902,5204950,0.002144,132053,39,1,72734,220.755923
+render_ui,indra/newview/llviewerdisplay.cpp,1649,661751829,0.272554,757,874176,611029,5214751,249578.581936
+AddVariables,indra/llmessage/lltemplatemessagereader.cpp,638,60482851,0.024911,527816,114,30,116741,358.778951
+lllog,indra/newview/llviewerassetstorage.cpp,644,1922,0.000001,17,113,40,140,27.412360
+LLVertexBuffer::mapVertexBuffer,indra/llrender/llvertexbuffer.cpp,1561,14430918,0.005944,190354,75,1,25839,158.120025
+bil - create normal map,indra/newview/lldrawpoolbump.cpp,899,41227,0.000017,4,10306,3256,19888,8229.094827
+llvfcs - generate indices,indra/llmath/llvolume.cpp,6824,106062,0.000044,394,269,1,1143,338.750879
+vftuf - missing asset,indra/newview/llviewertexture.cpp,2252,13038,0.000005,306,42,1,341,30.722449
+lllog,indra/newview/llsechandler_basic.cpp,1139,50,0.000000,1,50,50,50,0.000000
+LLDrawPoolAlpha::renderAlpha,indra/newview/lldrawpoolalpha.cpp,971,823100794,0.339009,11604,70932,10,657386,71907.735819
+LLViewerFetchedTexture::loadFromFastCache,indra/newview/llviewertexture.cpp,1370,307805,0.000127,63,4885,130,73720,13664.606272
+LLGLState::~LLGLState,indra/llrender/llgl.cpp,2666,23266783,0.009583,2151989,10,1,61616,56.166967
+LLGLSLShader::uniform3f,indra/llrender/llglslshader.cpp,1921,211710,0.000087,1214,174,20,19042,551.741464
+LLImageGL::createGLTexture,indra/llrender/llimagegl.cpp,1721,449109204,0.184974,1225,366619,19677,9988821,492093.201093
+lllog,indra/llmessage/llassetstorage.cpp,490,873,0.000000,19,45,30,80,11.803954
+LLSkinningUtil::initSkinningMatrixPalette,indra/newview/llskinningutil.cpp,135,210112155,0.086538,340766,616,10,93077,663.361025
+lllog,indra/newview/lltexturefetch.cpp,2281,11060,0.000005,108,102,1,380,76.137603
+mesh_thread_loop,indra/newview/llmeshrepository.cpp,1140,250341234,0.103107,7376,33939,761,100739640,1284258.645675
+lllog,indra/newview/llvovolume.cpp,2329,132091,0.000054,7715,17,1,801,27.417966
+LLWorld::updateRegions,indra/newview/llworld.cpp,1123,8284493,0.003412,757,10943,7184,46669,3731.187931
+LLTrace::AccumulatorBuffer<class LLTrace::CountAccumulator>::resize,indra/llcommon/lltraceaccumulators.h,182,397459,0.000164,1514,262,110,4879,185.074057
+LLVOVolume::regenFaces,indra/newview/llvovolume.cpp,2166,1242287,0.000512,1856,669,50,23635,745.059284
+genDrawInfo - face size,indra/newview/llvovolume.cpp,7067,424325,0.000175,4618,91,1,4699,186.355723
+lllog,indra/llcommon/lleventcoro.cpp,249,22385,0.000009,257,87,10,381,45.182270
+Texture Unbind,indra/newview/llviewerdisplay.cpp,1182,495198,0.000204,756,655,511,1874,119.690351
+lllog,indra/newview/llviewerobject.cpp,6016,462234,0.000190,34309,13,1,812,19.987882
+FTM_CONSOLE_UPDATE_PARAGRAPHS,indra/llui/llconsole.cpp,988,3774955,0.001555,757,4986,2134,22272,2054.334028
+df pauseMainloopTimeout,indra/newview/llappviewer.cpp,1781,677693,0.000279,757,895,581,14617,971.916222
+lllog,indra/newview/llmaterialmgr.cpp,253,5152,0.000002,399,12,1,151,17.337182
+LLAtmosphereLUTs::update,indra/newview/llatmosphereluts.cpp,541,4266307,0.001757,757,5635,4498,20789,1332.663720
+LLVolume::createVolumeFaces,indra/llmath/llvolume.cpp,2846,1165293,0.000480,222,5249,681,18976,4592.204107
+lllog,indra/llplugin/llpluginprocessparent.cpp,785,120,0.000000,6,20,10,60,20.000000
+LLGLSLShader::uniform2fv,indra/llrender/llglslshader.cpp,1539,551084,0.000227,38190,14,1,2424,26.291783
+LLGLDepthTest::~LLGLDepthTest,indra/llrender/llgl.cpp,2935,3429568,0.001413,130974,26,1,12634,59.854953
+LLStringUtilBase<char>::format,indra/llcommon/llstring.cpp,1731,2992042,0.001232,9923,301,10,24236,594.078158
+lllog,indra/newview/llvoavatar.cpp,7987,140,0.000000,11,12,10,40,9.077445
+LLTextureFetch::sendRequestListToSimulators,indra/newview/lltexturefetch.cpp,3491,532465,0.000219,757,703,90,9097,958.957453
+LLTrace::AccumulatorBuffer<class LLTrace::SampleAccumulator>::reset,indra/llcommon/lltraceaccumulators.h,132,38160923,0.015717,12112,3150,3025,73439,981.925408
+LLHUDNameTag::updateAll,indra/newview/llhudnametag.cpp,722,26218629,0.010799,757,34634,19807,101062,6547.468725
+FTM_UPDATE_HUD_EFFECTS,indra/newview/llhudmanager.cpp,61,12466991,0.005135,757,16468,8626,2703819,97846.659461
+tfwdw - WAIT_HTTP_REQ,indra/newview/lltexturefetch.cpp,1758,3726994,0.001535,504,7394,1,144950,18270.242806
+LLDrawPoolAvatar::beginDeferredRigid,indra/newview/lldrawpoolavatar.cpp,598,520866,0.000215,2028,256,90,8265,241.345208
+LLTextureFetch::getFetchState,indra/newview/lltexturefetch.cpp,3945,894570,0.000368,728,1228,851,28227,1610.413336
+Texture Cache,indra/newview/llappviewer.cpp,2021,8545999,0.003520,757,11289,4709,83979,6189.546975
+lllog,indra/llwindow/llwindowwin32.cpp,5586,351,0.000000,4,87,70,110,16.960739
+deferred pools,indra/newview/pipeline.cpp,4483,585212701,0.241030,1576,371327,15930,1412078,323144.590851
+checkOcclusionAndRebuildMesh,indra/newview/pipeline.cpp,3516,575638844,0.237087,8312,69253,1,1075199,115020.553769
+LLViewerDynamicTexture::updateAllInstances,indra/newview/lldynamictexture.cpp,186,4401811,0.001813,757,5814,3967,21240,1323.505875
+LLVolumeFace::createTangents,indra/llmath/llvolume.cpp,6421,360701,0.000149,27197,13,1,27312,203.508419
+LLVolumetricClouds::render,indra/newview/llvolumetricclouds.cpp,769,10412126,0.004288,757,13754,8205,40557,3215.603239
+virtual LLOctreeCull::processGroup,indra/newview/llspatialpartition.cpp,1124,81930414,0.033744,1718165,47,1,24175,90.683103
+LLDrawable::updateGeometry,indra/newview/lldrawable.cpp,995,94620230,0.038971,35801,2642,120,148171,3482.917668
+FTM_LOD_UPDATE,indra/newview/llappviewer.cpp,6431,358670711,0.147725,757,473805,26711,1375099,241241.021665
+LLViewerTextureList::removeImageFromList,indra/newview/llviewertexturelist.cpp,748,77037,0.000032,100,770,281,2074,374.665332
+LLCore::HttpRequest::requestGetByteRange,indra/llcorehttp/httprequest.cpp,219,663458,0.000273,268,2475,621,7274,1414.344297
+glTexImage2D copy,indra/llrender/llimagegl.cpp,1573,24376,0.000010,5,4875,4359,5530,434.962929
+stateSort,indra/newview/pipeline.cpp,3607,90295345,0.037190,8108,11136,1,325518,30616.837020
+LL::WorkQueueBase::postMaybe,indra/llcommon/workqueue.h,554,697006,0.000287,1225,568,20,27432,1076.319152
+renderDeferredLighting - atmospherics,indra/newview/pipeline.cpp,10800,11792576,0.004857,1060,11125,6342,36439,3136.637478
+LLCore::HttpOpRequest::setupPost,indra/llcorehttp/_httpoprequest.cpp,447,2416,0.000001,5,483,391,692,123.183806
+df idle,indra/newview/llappviewer.cpp,1788,5565554853,2.292271,757,7352120,3949220,29734557,2517512.142211
+tfwdw - DECODE_IMAGE_UPDATE,indra/newview/lltexturefetch.cpp,2092,738698,0.000304,1462,505,1,5801,566.995359
+lllog,indra/newview/llavatarrenderinfoaccountant.cpp,140,596,0.000000,55,10,1,101,12.682738
+LLVOAvatar::accountRenderComplexityForObject,indra/newview/llvoavatar.cpp,13248,34854382,0.014355,833,41841,501,1231546,113192.038015
+LLFileSystem::seek,indra/llfilesystem/llfilesystem.cpp,308,9324162,0.003840,118,79018,43402,244574,30739.126484
+LLPipeline::stateSort,indra/newview/pipeline.cpp,3496,2130536153,0.877499,8337,255551,3717,4876128,381416.833282
+LLTrace::PeriodicRecording::getPeriodMeanPerSec,indra/llcommon/lltracerecording.h,586,3972618,0.001636,757,5247,3627,20178,1510.316450
+Image Decode,indra/newview/llappviewer.cpp,2025,388568,0.000160,757,513,320,1813,147.856023
+lllog,indra/llwindow/llwindowwin32.cpp,3452,15604,0.000006,50,312,121,641,96.714180
+virtual LLTextureFetch::threadedUpdate,indra/newview/lltexturefetch.cpp,3454,5570829,0.002294,758,7349,2114,243722,11486.757285
+LLViewerWindow::cubeSnapshot,indra/newview/llviewerwindow.cpp,6644,615238721,0.253397,304,2023811,116120,14168559,2228720.092039
+Render face highlights,indra/newview/pipeline.cpp,4238,1809709,0.000745,1513,1196,270,10791,650.357321
+virtual LLHandMotion::onUpdate,indra/llcharacter/llhandmotion.cpp,124,5715150,0.002354,14921,383,170,69251,1116.965937
+LLGLSLShader::uniformMatrix4fv,indra/llrender/llglslshader.cpp,2072,581002,0.000239,5296,109,20,1743,101.831124
+LLViewerFetchedTexture::addToCreateTexture,indra/newview/llviewertexture.cpp,1518,3665802,0.001510,1225,2992,471,23725,2004.851424
+virtual LLDrawPoolTerrain::endDeferredPass,indra/newview/lldrawpoolterrain.cpp,158,113945,0.000047,1060,107,70,461,22.404661
+LLViewerTextureList::addImage,indra/newview/llviewertexturelist.cpp,797,43825,0.000018,63,695,300,1503,321.288384
+virtual LLSpatialBridge::updateDistance,indra/newview/lldrawable.cpp,1639,236342946,0.097342,17106,13816,301,321359,29879.924246
+LLTrace::AccumulatorBuffer<class LLTrace::EventAccumulator>::getDefaultBuffer,indra/llcommon/lltraceaccumulators.h,223,62045,0.000026,2729,22,1,571,22.919525
+Network,indra/newview/llappviewer.cpp,6176,385870786,0.158928,757,509736,47610,9826668,848334.686426
+LLViewerFetchedTexture::updateVirtualSize,indra/newview/llviewertexture.cpp,1973,18751469,0.007723,184088,101,30,10580,67.160963
+LLTrace::AccumulatorBuffer<class LLTrace::SampleAccumulator>::addSamples,indra/llcommon/lltraceaccumulators.h,112,4428364,0.001824,11355,389,110,20349,343.990786
+LLTrace::AccumulatorBuffer<class LLTrace::SampleAccumulator>::AccumulatorBuffer,indra/llcommon/lltraceaccumulators.h,68,1232265,0.000508,1514,813,311,22723,732.821749
+lllog,indra/newview/lltoolpie.cpp,956,136564,0.000056,666,205,100,982,85.221869
+LLPipeline::unlinkDrawable,indra/newview/pipeline.cpp,2154,6007905,0.002474,623,9643,531,1683953,69287.604294
+LLTextureFetch::commonUpdate,indra/newview/lltexturefetch.cpp,3349,5466749,0.002252,758,7212,1924,243472,11480.134202
+virtual LLTrace::Recording::handleStop,indra/llcommon/lltracerecording.cpp,146,14480594,0.005964,757,19128,15179,42371,2903.346346
+LLTrace::AccumulatorBuffer<class LLTrace::CountAccumulator>::getDefaultBuffer,indra/llcommon/lltraceaccumulators.h,223,58233,0.000024,2557,22,1,321,20.765768
+tfwdw - LOAD_FROM_NETWORK,indra/newview/lltexturefetch.cpp,1430,415230,0.000171,113,3674,1012,11382,2026.575410
+LL::WorkQueueBase::postMaybe,indra/llcommon/workqueue.h,554,208414,0.000086,1225,170,20,971,118.704499
+LLRenderPass::pushBatches,indra/newview/lldrawpool.cpp,434,432059544,0.177951,96310,4486,1,192380,12137.888953
+LLDrawable::updateMoveDamped,indra/newview/lldrawable.cpp,853,91246965,0.037582,367343,248,50,83188,495.347084
+lllog,indra/llcorehttp/_httppolicy.cpp,178,10,0.000000,1,10,10,10,0.000000
+scaleDown - glGenerateMipmap,indra/llrender/llimagegl.cpp,2746,163564,0.000067,1043,156,10,24627,769.831007
+proxy wearer geometry,indra/newview/llproxypass.h,287,17960044,0.007397,757,23725,18465,175793,12908.579563
+getGeometryVolume - tcoord,indra/newview/llface.cpp,1661,38348732,0.015795,20107,1907,60,150499,4748.123527
+LLPipeline::doAtmospherics,indra/newview/pipeline.cpp,11366,5762309,0.002373,2069,2785,1,22952,2832.937996
+pushRiggedGLTFBatch,indra/newview/lldrawpool.cpp,1078,23908238,0.009847,88507,270,60,74461,569.612882
+LLImageGL::updateStats,indra/llrender/llimagegl.cpp,447,36443,0.000015,757,48,40,90,4.635240
+LLViewerFetchedTexture::scheduleCreateTexture,indra/newview/llviewertexture.cpp,1760,3357426,0.001383,1225,2740,441,23414,1799.477561
+LLPipeline::updateMove,indra/newview/pipeline.cpp,2431,131233996,0.054051,757,173360,119086,408304,35540.160615
+lllog,indra/newview/llviewerinput.cpp,1222,31,0.000000,4,7,1,10,4.582576
+virtual LLVOVolume::markDead,indra/newview/llvovolume.cpp,300,157525,0.000065,181,870,30,5040,687.536031
+LLMaterial::getHash,indra/llprimitive/llmaterial.cpp,470,1024696,0.000422,4263,240,150,109708,1694.599634
+virtual (anonymous namespace)::RecordToFixedBuffer::recordMessage,indra/llcommon/llerror.cpp,320,197443,0.000081,96,2056,781,6061,1094.014216
+lllog,indra/llui/llview.cpp,815,1042,0.000000,12,86,1,711,201.673003
+LLMotionController::updateMotionsMinimal,indra/llcharacter/llmotioncontroller.cpp,922,47238675,0.019456,36646,1289,90,147700,2927.402581
+lllog,indra/newview/aoengine.cpp,861,5257,0.000002,161,32,1,250,52.908234
+LLGLSLShader::setMinimumAlpha,indra/llrender/llglslshader.cpp,2102,51841961,0.021352,1568151,33,20,83398,85.470667
+LLMeshRepoThread::notifyLoadedMeshes,indra/newview/llmeshrepository.cpp,3676,14557932,0.005996,7425,1960,791,488195,10318.210766
+LLVOAvatar::isVisuallyMuted,indra/newview/llvoavatar.cpp,4826,352985912,0.145383,5095784,69,1,124056,122.766077
+virtual LLHeadRotMotion::onUpdate,indra/llcharacter/llheadrotmotion.cpp,178,445356,0.000183,845,527,70,10209,395.295655
+LLGLSLShader::bind,indra/llrender/llglslshader.cpp,1063,139797790,0.057578,1799388,77,1,155135,326.697866
+lllog,indra/llmessage/llcoproceduremanager.cpp,500,4518,0.000002,60,75,1,150,50.258316
+virtual LLViewerOctreeGroup::rebound,indra/newview/llvieweroctree.cpp,548,446114186,0.183740,1068384,417,1,127883,1794.437581
+vb cache hash,indra/llrender/llrender.cpp,1739,32514901,0.013392,169447,191,70,110149,339.021310
+rebuild delayed upd groups,indra/newview/pipeline.cpp,4111,85943272,0.035397,8337,10308,20,1819691,67306.045421
+LLMotionController::updateIdleMotion,indra/llcharacter/llmotioncontroller.cpp,513,988482,0.000407,79496,12,1,12884,63.534720
+LLReflectionMapManager::update,indra/newview/llreflectionmapmanager.cpp,213,622600887,0.256429,757,822458,4629,14186683,1728056.749932
+virtual LLDrawPoolFullbright::renderPostDeferred,indra/newview/lldrawpoolsimple.cpp,168,29585031,0.012185,2774,10665,100,67318,11444.725260
+lllog,indra/llui/lllineeditor.cpp,928,240,0.000000,2,120,110,130,14.142136
+virtual LLDrawPoolTerrain::endShadowPass,indra/newview/lldrawpoolterrain.cpp,201,734701,0.000303,6004,122,20,11892,223.110838
+LLEnvironment::updatePrimaryLight,indra/newview/llenvironment.cpp,1941,9313164,0.003836,757,12302,10951,29536,1477.083406
+virtual LLDrawPoolGrass::renderDeferred,indra/newview/lldrawpoolsimple.cpp,149,1224827,0.000504,984,1244,912,3426,268.898195
+pushGLTFBatch,indra/newview/lldrawpool.cpp,970,6011950,0.002476,9515,631,120,14347,525.106859
+lllog,indra/llcommon/llmemory.cpp,198,65083,0.000027,1,65083,65083,65083,0.000000
+lllog,indra/newview/llviewerassetstorage.cpp,601,2055,0.000001,16,128,10,161,33.014138
+lllog,indra/newview/llviewerobjectlist.cpp,1408,111,0.000000,1,111,111,111,0.000000
+LLFace::dirtyTexture,indra/newview/llface.cpp,358,127197,0.000052,253,502,20,2915,578.341886
+lllog,indra/llcharacter/llkeyframemotion.cpp,505,2967,0.000001,19,156,10,481,102.460562
+LLImageGL::createPickMask,indra/llrender/llimagegl.cpp,2472,3338,0.000001,5,667,441,822,151.762149
+LLTrace::AccumulatorBufferGroup::reset,indra/llcommon/lltraceaccumulators.cpp,124,35725091,0.014714,9841,3630,3306,68320,1024.428184
+idle network,indra/newview/llappviewer.cpp,6795,358254846,0.147554,757,473256,19346,9782053,845916.162970
+LLRenderTarget::allocateDepth,indra/llrender/llrendertarget.cpp,301,340958,0.000140,3,113652,45537,208085,84409.053336
+LLCore::HttpLibcurl::completeRequest,indra/llcorehttp/_httplibcurl.cpp,618,2177139,0.000897,292,7455,1002,82506,6599.156711
+virtual LLVOVolume::updateGeometry,indra/newview/llvovolume.cpp,2517,18318859,0.007545,12898,1420,100,71847,2764.769468
+LLPipeline::clearReferences,indra/newview/pipeline.cpp,2534,54752,0.000023,1034,52,1,250,21.964505
+LLGLTexture::setSubImage,indra/llrender/llgltexture.cpp,270,69562,0.000029,5,13912,11592,15720,1790.315754
+process_kill_object,indra/newview/llviewermessage.cpp,4682,1636344,0.000674,4,409086,2996,1356673,644459.044470
+LLBumpImageList::getBrightnessDarknessImage,indra/newview/lldrawpoolbump.cpp,756,76729,0.000032,54,1420,20,28303,4705.281691
+LLTextureFetchWorker::setState,indra/newview/lltexturefetch.cpp,3738,1225987,0.000505,5744,213,49,5801,260.499502
+LLViewerTextureList::updateImageDecodePriority,indra/newview/llviewertexturelist.cpp,956,1489176292,0.613343,182304,8168,40,956013,35662.693587
+media update interest,indra/newview/llviewermedia.cpp,691,29515339,0.012156,757,38989,16381,509977,60473.511110
+httppt - curl_multi_info_read,indra/llcorehttp/_httplibcurl.cpp,479,3575644,0.001473,16900,211,1,83097,1418.267578
+LLPerfStats::RecordTime<LLPerfStats::ObjType_t::OT_GENERAL>::RecordTime,indra/newview/llperfstats.h,392,113203,0.000047,6978,16,1,350,12.695771
+lllog,indra/newview/llviewerobjectlist.cpp,1652,48133,0.000020,549,87,1,902,72.612787
+LLMeshRepository::getMeshSize,indra/newview/llmeshrepository.cpp,5972,6077674,0.002503,10355,586,410,13546,362.840405
+LLVertexBuffer::destroyGLBuffer,indra/llrender/llvertexbuffer.cpp,1448,9205974,0.003792,24681,372,60,1672171,12762.931452
+LLTexUnit::bind,indra/llrender/llrender.cpp,245,32607544,0.013430,159729,204,1,124456,576.871481
+lllog,indra/llwindow/llwindowwin32.cpp,5219,51048,0.000021,939,54,10,441,19.684830
+lllog,indra/newview/llvoavatar.cpp,997,40,0.000000,1,40,40,40,0.000000
+LLDrawPoolAvatar::beginDeferredSkinned,indra/newview/lldrawpoolavatar.cpp,662,1425935,0.000587,2028,703,80,13205,767.031711
+process_object_update,indra/newview/llviewermessage.cpp,4600,118979095,0.049004,2697,44115,16392,491913,32637.522215
+LLGLSLShader::uniform2f,indra/llrender/llglslshader.cpp,1362,3403319,0.001402,194052,17,1,13436,56.778432
+iglgt - reup pool,indra/llrender/llimagegl.cpp,1349,1584776,0.000653,1,1584776,1584776,1584776,0.000000
+virtual LLSettingsBlenderTimeDelta::applyTimeDelta,indra/llinventory/llsettingsbase.cpp,808,31764193,0.013083,1514,20980,3717,113566,16445.832600
+lllog,indra/llcommon/lleventcoro.cpp,313,34254,0.000014,234,146,10,1052,84.179504
+LLVOVolume::genBBoxes,indra/newview/llvovolume.cpp,2214,8431010,0.003472,12821,657,30,67899,1987.997810
+lllog,indra/newview/llviewerobject.cpp,1270,127916,0.000053,10235,12,1,902,21.461219
+LLImageGL::createGLTexture,indra/llrender/llimagegl.cpp,1587,1222,0.000001,4,305,40,671,312.805584
+LLMeshCostData::init,indra/newview/llmeshrepository.cpp,6238,626529,0.000258,21359,29,1,811,35.593490
+virtual LLSettingsSky::updateSettings,indra/llinventory/llsettingssky.cpp,1123,870994,0.000359,757,1150,932,2725,168.805350
+doOcclusion - early fail,indra/newview/llvieweroctree.cpp,1194,164959,0.000068,2922,56,1,1282,85.170640
+LLDrawPoolAvatar::renderAvatars,indra/newview/lldrawpoolavatar.cpp,691,101281133,0.041714,345124,293,1,506190,1211.576504
+virtual (anonymous namespace)::RecordToFile::recordMessage,indra/llcommon/llerror.cpp,173,943460,0.000389,96,9827,3947,34696,8219.385596
+LL::WorkQueueBase::runFor,indra/llcommon/workqueue.h,171,47692436,0.019643,8133,5864,210,11065431,189949.190664
+virtual LLDrawPoolTerrain::beginShadowPass,indra/newview/lldrawpoolterrain.cpp,189,1523806,0.000628,6004,253,60,13867,259.247228
+LLMeshRepoThread::fetchMeshSkinInfo,indra/newview/llmeshrepository.cpp,1715,2751454,0.001133,76,36203,871,119847,22711.974351
+LLVolumeFace::cacheOptimize,indra/llmath/llvolume.cpp,5507,243958651,0.100479,119,2050072,3627,14206726,3093622.880862
+LLPipeline::doWaterHaze,indra/newview/pipeline.cpp,11431,7456846,0.003071,1964,3796,1,96804,4114.197635
+vftuf - make request,indra/newview/llviewertexture.cpp,2379,6733788,0.002773,728,9249,3988,97635,5838.211078
+Image Update Bump,indra/newview/llviewerdisplay.cpp,1015,1221708,0.000503,757,1613,751,62238,2266.185878
+vftuf - priority <= 0,indra/newview/llviewertexture.cpp,2330,246435,0.000101,22715,10,1,12624,84.052087
+voiceConnectionCoroLoop,indra/newview/llvoicewebrtc.cpp,657,9144395,0.003766,194,47136,17363,148482,16615.281887
+llsd_equals,indra/llcommon/llsdutil.cpp,811,207065,0.000085,757,273,130,1122,112.070485
+lllog,indra/newview/llvoavatar.cpp,11521,1624,0.000001,66,24,1,251,42.615996
+lllog,indra/newview/llvoicewebrtc.cpp,422,240,0.000000,2,120,80,160,56.568542
+glTexImage2D,indra/llrender/llimagegl.cpp,1551,20939916,0.008624,1329,15756,1142,1033981,55633.992435
+Check inside?,indra/newview/llvieweroctree.cpp,1362,3570216696,1.470456,1824249,1957,1,540595,9949.540642
+LLTrace::PeriodicRecording::getPeriodMedianPerSec,indra/llcommon/lltracerecording.h,595,298648,0.000123,21,14221,11683,19487,2103.176443
+Env Update,indra/newview/llviewerdisplay.cpp,882,52776314,0.021737,757,69717,50987,391502,34462.835549
+LLRenderTarget::setColorAttachment,indra/llrender/llrendertarget.cpp,158,1584,0.000001,4,396,50,752,399.609810
+LLWebRTCVoiceClient::sessionState::processSessionStates,indra/newview/llvoicewebrtc.cpp,2347,7050,0.000003,194,36,30,50,4.983912
+LLViewerObjectList::cleanupReferences,indra/newview/llviewerobjectlist.cpp,1627,641274,0.000264,599,1070,181,5410,434.079262
+shadow alpha material,indra/newview/pipeline.cpp,12067,202463510,0.083388,12008,16860,100,265253,35671.624725
+virtual LLParticlePartition::rebuildGeom,indra/newview/llvopartgroup.cpp,680,118457127,0.048789,21216,5583,40,787734,9019.243740
+LLFileSystem::rename,indra/llfilesystem/llfilesystem.cpp,358,9362666,0.003856,17,550745,391623,677164,81125.746884
+LLRender::setAmbientLightColor,indra/llrender/llrender.cpp,1541,185382,0.000076,5196,35,1,331,22.352862
+virtual LLVOAvatar::updateMeshTextures,indra/newview/llvoavatar.cpp,10362,8404226,0.003461,68,123591,13285,253371,59583.995701
+lllog,indra/newview/llvoavatar.cpp,3846,84070,0.000035,3,28023,26771,29656,1479.627149
+LLTextureFetch::deleteRequest,indra/newview/lltexturefetch.cpp,3064,5831997,0.002402,1648,3538,1913,24036,1865.555078
+LLViewerFetchedTexture::updateFetch,indra/newview/llviewertexture.cpp,2223,41550914,0.017113,206639,201,20,145716,1563.795953
+lllog,indra/newview/llvoavatar.cpp,7955,4261,0.000002,255,16,1,361,34.674357
+LLViewerObjectList::cleanDeadObjects,indra/newview/llviewerobjectlist.cpp,1812,28355786,0.011679,344,82429,6312,2776075,147903.584596
+virtual LLDrawPoolAvatar::beginDeferredPass,indra/newview/lldrawpoolavatar.cpp,174,2924308,0.001204,6082,480,10,13265,544.637129
+lllog,indra/newview/llvoavatar.cpp,13295,11054,0.000005,679,16,1,221,18.575843
+LLImageGL::scaleDown,indra/llrender/llimagegl.cpp,2667,3042234,0.001253,1065,2856,20,30618,1870.763823
+update sky,indra/newview/llviewerdisplay.cpp,1070,638191,0.000263,756,844,561,2825,188.731629
+virtual LLVOAvatar::updateRiggingInfo,indra/newview/llvoavatar.cpp,12424,24780414,0.010206,927,26731,801,903434,41938.443239
+lllog,indra/newview/llvoavatar.cpp,11084,11675,0.000005,1130,10,1,211,7.882271
+LLDrawPoolAvatar::endDeferredSkinned,indra/newview/lldrawpoolavatar.cpp,676,272380,0.000112,2028,134,40,12323,279.893164
+lllog,indra/newview/llface.cpp,858,6529,0.000003,176,37,1,2675,200.662004
+lllog,indra/newview/lltexturefetch.cpp,1704,5191,0.000002,107,48,1,281,39.291244
+tgd - do bump,indra/newview/llface.cpp,2031,45534,0.000019,33,1379,331,4629,1306.255538
+FTM_MEDIA_UPDATE_VOLUME,indra/newview/llviewermedia.cpp,2218,1540574,0.000635,3028,508,230,18165,462.554746
+lllog,indra/newview/llmeshrepository.cpp,6370,1042,0.000000,12,86,10,310,88.250676
+df MainLoop,indra/newview/llappviewer.cpp,1747,3592004,0.001479,757,4745,2745,88728,5559.797571
+LLTextureCache::readComplete,indra/newview/lltexturecache.cpp,671,4462160,0.001838,740,6029,2715,138743,6428.150340
+LLSettingsBlenderTimeDelta::calculateBlend,indra/llinventory/llsettingsbase.cpp,802,112970,0.000047,1514,74,10,671,68.724274
+ProcessMessage,indra/llmessage/lltemplatemessagereader.cpp,722,207967644,0.085655,3907,53229,711,4921999,122533.959578
+LLImageGL::generateTextures,indra/llrender/llimagegl.cpp,1342,1764395,0.000727,1204,1465,1,1585136,45678.670358
+virtual LLDrawable::cleanupReferences,indra/newview/lldrawable.cpp,261,8162062,0.003362,623,13101,611,1686008,69429.407458
+Find avatarp,indra/newview/lldrawpoolavatar.cpp,721,1085493,0.000447,98260,11,1,27352,99.591082
+virtual LLViewerTexture::bindDefaultImage,indra/newview/llviewertexture.cpp,939,892764,0.000368,4180,213,30,94359,1471.231048
+FTM_FRAME,indra/newview/llappviewer.cpp,1619,21950105598,9.040536,755,29072987,137120,54827577,5696631.520308
+virtual LLBodyNoiseMotion::onUpdate,indra/newview/llvoavatar.cpp,388,2892479,0.001191,15169,190,20,7895,126.876114
+LLTrans::getString,indra/llui/lltrans.cpp,191,6221,0.000003,2,3110,3085,3136,36.069378
+display_stats,indra/newview/llviewerdisplay.cpp,271,801151,0.000330,757,1058,291,275753,10555.466177
+FTM_MOUSEHANDLER,indra/llwindow/llwindowwin32.cpp,2959,511220,0.000211,2,255610,74201,437019,256551.068137
+virtual LLTextureFetchWorker::finishWork,indra/newview/lltexturefetch.cpp,2350,26258,0.000011,671,39,1,281,27.560544
+LLViewerTextureList::deleteImage,indra/newview/llviewertexturelist.cpp,821,189198,0.000078,100,1891,601,4658,759.589456
+LLMaterialMgr::onIdle,indra/newview/llmaterialmgr.cpp,578,1040446,0.000429,757,1374,751,6532,406.196248
+FTM_NETWORK,indra/newview/llappviewer.cpp,6349,394203,0.000162,757,520,190,16762,1308.740572
+lllog,indra/newview/llavatarrenderinfoaccountant.cpp,178,340,0.000000,1,340,340,340,0.000000
+LLPipeline::stateSort,indra/newview/pipeline.cpp,3651,136495448,0.056218,577655,236,1,86695,988.429360
+df JoystickKeyboard,indra/newview/llappviewer.cpp,1761,3188427,0.001313,757,4211,2354,87937,5510.745182
+LLMeshRepository::loadMesh,indra/newview/llmeshrepository.cpp,4786,846173,0.000349,93,9098,1022,22763,7151.205874
+LLVOAvatarSelf::writeWearablesToAvatar,indra/newview/llvoavatarself.cpp,1175,62886140,0.025901,757,83072,71716,175764,8547.003664
+LLTrace::BlockTimer::updateTimes,indra/llcommon/llfasttimer.cpp,266,165909,0.000068,3028,54,10,1232,68.948943
+LLMemory::logMemoryInfo,indra/llcommon/llmemory.cpp,192,152529,0.000063,1,152529,152529,152529,0.000000
+co - query available,indra/newview/llvieweroctree.cpp,1132,3936666,0.001621,91194,43,1,20939,149.953495
+LLTrace::AccumulatorBuffer<class LLTrace::EventAccumulator>::reset,indra/llcommon/lltraceaccumulators.h,132,1291624,0.000532,12112,106,49,64873,593.374080
+lllog,indra/llcommon/lleventcoro.cpp,275,1211,0.000000,23,52,10,61,11.014453
+LLRenderTarget::addColorAttachment,indra/llrender/llrendertarget.cpp,207,4683771,0.001929,12,390314,135687,837999,297949.164249
+HUD Update,indra/newview/llviewerdisplay.cpp,903,58423831,0.024063,757,77178,55525,2764774,98805.374196
+LLTextureFetch::getWorkerAfterLock,indra/newview/lltexturefetch.cpp,3161,1143750,0.000471,5275,216,10,9207,271.159145
+LLCore::HttpService::processRequestQueue,indra/llcorehttp/_httpservice.cpp,329,4183641,0.001723,7875,531,1,1001596,11486.370081
+virtual LLViewerObject::setTEGLTFMaterialOverride,indra/newview/llviewerobject.cpp,6084,204403,0.000084,744,274,10,3467,404.113001
+FTM_UPDATE_WORLD_VIEW,indra/newview/llviewerwindow.cpp,4490,304599,0.000125,757,402,270,11803,429.498084
+LLVolumeImplFlexible::doFlexibleUpdate,indra/newview/llflexibleobject.cpp,431,9347,0.000004,8,1168,761,2195,632.452483
+lllog,indra/newview/pipeline.cpp,13655,57510,0.000024,516,111,10,410,53.112740
+LLPipeline::stateSort,indra/newview/pipeline.cpp,3641,243793585,0.100411,216870,1124,20,321410,9189.212734
+projector index,indra/newview/llprojectorshadows.cpp,1819,40126253,0.016527,757,53006,15529,160199,23443.686060
+LLViewerAssetStorage::queueRequestHttp,indra/newview/llviewerassetstorage.cpp,383,109596,0.000045,19,5768,571,8686,2457.879371
+virtual LLSettingsVOWater::updateSettings,indra/newview/llsettingsvo.cpp,1179,2661023,0.001096,757,3515,2324,22022,987.685683
+LLImageDecodeThread::decodeImage,indra/llimage/llimageworker.cpp,150,1166010,0.000480,740,1575,200,13647,1029.159787
+rebuildMesh - flush,indra/newview/llvovolume.cpp,6857,95450518,0.039313,4434,21526,20,1815243,91302.963402
+LLPerfStats::RecordTime<LLPerfStats::ObjType_t::OT_GENERAL>::RecordTime,indra/newview/llperfstats.h,359,161010,0.000066,7014,22,1,491,27.430589
+shadow alpha grass,indra/newview/pipeline.cpp,12056,206656041,0.085115,12008,17209,190,265543,35728.540772
+LLRenderPass::pushBumpBatch,indra/newview/lldrawpoolbump.cpp,1020,618260,0.000255,852,725,110,11542,422.317244
+virtual LLSettingsWater::blend,indra/llinventory/llsettingswater.cpp,236,503616,0.000207,757,665,371,5451,255.171830
+lllog,indra/newview/llviewerassetstorage.cpp,701,24196,0.000010,1,24196,24196,24196,0.000000
+tfwdw - CACHE_POST,indra/newview/lltexturefetch.cpp,1370,480766,0.000198,740,649,80,2565,386.628108
+LLDrawPoolBump::beginBump,indra/newview/lldrawpoolbump.cpp,499,2860382,0.001178,4791,597,30,14658,665.408231
+LLViewerObject::createObject,indra/newview/llviewerobject.cpp,168,1812315,0.000746,576,3146,260,16552,2359.612497
+lllog,indra/newview/llvovolume.cpp,4324,1407,0.000001,124,11,1,60,10.472185
+virtual LLVOVolume::updateRiggingInfo,indra/newview/llvovolume.cpp,4355,2036061,0.000839,857,2375,1,31550,2082.326737
+virtual LLPolySkeletalDistortion::apply,indra/llappearance/llpolyskeletaldistortion.cpp,191,80106741,0.032993,100129,800,1,99178,1275.088804
+LLVOAvatar::getTotalGPURenderTime,indra/newview/llvoavatar.cpp,13800,5427543,0.002235,757,7169,3266,70644,5628.841559
+LLRenderPass::pushGLTFBatches,indra/newview/lldrawpool.cpp,965,6601871,0.002719,11912,554,1,171575,4713.897582
+lllog,indra/llcommon/llprocess.cpp,124,51408,0.000021,757,67,40,852,39.535514
+lllog,indra/newview/lltexturefetch.cpp,2993,59721,0.000025,694,86,1,802,80.504318
+LLDate::toHTTPDateString,indra/llcommon/lldate.cpp,94,213384,0.000088,144,1481,301,6863,1859.958880
+deferred pool render,indra/newview/pipeline.cpp,4531,515583612,0.212352,14132,36483,100,790379,82030.542415
+df suspend,indra/newview/llappviewer.cpp,1735,62226916,0.025629,757,82202,2204,7832275,667837.559826
+virtual LLSpatialPartition::rebuildGeom,indra/newview/llspatialpartition.cpp,364,242994,0.000100,5399,45,1,992,85.904838
+LLTrace::AccumulatorBufferGroup::makeCurrent,indra/llcommon/lltraceaccumulators.cpp,69,529496,0.000218,1514,349,140,15991,490.898530
+virtual LLVolumeGeometryManager::rebuildGeom,indra/newview/llvovolume.cpp,6187,180960777,0.074532,2506,72211,7084,1786107,124843.231002
+virtual LLSettingsBlender::update,indra/llinventory/llsettingsbase.cpp,750,31341369,0.012908,1514,20701,3667,113015,16217.029376
+virtual LLDrawPoolAvatar::renderPostDeferred,indra/newview/lldrawpoolavatar.cpp,266,39510399,0.016273,125504,314,30,89750,964.102173
+media misc,indra/newview/llviewermedia.cpp,739,1813880,0.000747,757,2396,1673,21421,1036.552348
+lllog,indra/newview/llmeshrepository.cpp,2431,1996,0.000001,37,53,1,311,68.799830
+lllog,indra/newview/llviewerobjectlist.cpp,2397,2727,0.000001,158,17,1,351,29.074142
+virtual LLVOAvatar::getJoint,indra/newview/llvoavatar.cpp,7583,2247823,0.000926,5866,383,30,23504,561.035488
+virtual LLCore::HttpOpRequest::stageFromReady,indra/llcorehttp/_httpoprequest.cpp,298,3317546,0.001366,291,11400,1904,250560,16341.256076
+lllog,indra/newview/llvoavatar.cpp,13185,1905,0.000001,53,35,10,80,21.339743
+FTM_GEO_UPDATE,indra/newview/pipeline.cpp,3162,201114541,0.082833,757,265673,138823,956364,80838.373864
+StateSort: visible groups,indra/newview/pipeline.cpp,3582,270112968,0.111251,8269,32665,1,3212954,89303.890782
+ra - push batch,indra/newview/lldrawpoolalpha.cpp,1099,701522014,0.288934,1440649,486,110,122653,575.892119
+renderDeferredLighting - soften shadow,indra/newview/pipeline.cpp,10721,5223045,0.002151,756,6908,5731,23815,1197.607156
+virtual LLParticlePartition::getGeometry,indra/newview/llvopartgroup.cpp,801,82258756,0.033880,20005,4111,271,78068,5422.583734
+doOcclusion - draw,indra/newview/llvieweroctree.cpp,1267,2537690,0.001045,91374,27,20,3817,22.807553
+LLDrawPoolBump::renderBump,indra/newview/lldrawpoolbump.cpp,521,2057107,0.000847,4791,429,130,36238,731.528304
+LLCore::HttpPolicy::processReadyQueue,indra/llcorehttp/_httppolicy.cpp,216,7156591,0.002948,7922,903,60,251853,4423.444287
+LLMeshRepository::unregisterMesh,indra/newview/llmeshrepository.cpp,4684,15271,0.000006,527,28,1,1072,79.284239
+LLMessageTemplate::callHandlerFunc,indra/llmessage/llmessagetemplate.h,368,207149587,0.085318,3907,53020,501,4920967,122490.715770
+LLViewerMediaImpl::update,indra/newview/llviewermedia.cpp,2985,24065919,0.009912,3028,7947,2024,421309,29985.356273
+lllog,indra/llplugin/llpluginclassmedia.cpp,1229,260,0.000000,3,86,10,130,66.588287
+LLProfile::generate,indra/llmath/llvolume.cpp,754,406652,0.000167,222,1831,10,9919,1766.143576
+vtluift - copy,indra/newview/llviewertexturelist.cpp,1319,31503815,0.012975,757,41616,31510,243352,10521.849300
+LLPipeline::generateImpostor,indra/newview/pipeline.cpp,13642,174946432,0.072055,516,339043,108085,4150902,394703.954720
+LLPipeline::postSort,indra/newview/pipeline.cpp,3961,930935611,0.383422,8337,111663,2815,4746262,252345.748117
+HUD,indra/newview/llviewerdisplay.cpp,1678,639023557,0.263193,757,844152,586061,5185184,248028.937431
+lllog,indra/newview/llsechandler_basic.cpp,543,50,0.000000,1,50,50,50,0.000000
+FTM_UPDATE_CAMERA,indra/newview/llagentcamera.cpp,1310,9428827,0.003883,757,12455,9849,36650,2436.422657
+lllog,indra/newview/llviewerassetstorage.cpp,703,19296,0.000008,1,19296,19296,19296,0.000000
+LLRender::flush,indra/llrender/llrender.cpp,1656,138596366,0.057083,169502,817,260,4308682,13753.438999
+lllog,indra/newview/pipeline.cpp,13665,25817,0.000011,514,50,1,521,41.247293
+DS - FPS,indra/newview/llviewerdisplay.cpp,275,130598,0.000054,2,65299,62769,67829,3577.960313
+LLPipeline::generateSunShadow,indra/newview/pipeline.cpp,13120,7193670937,2.962840,1061,6780085,35197,17306129,4390213.311580
+lllog,indra/llui/lluictrl.cpp,390,191,0.000000,7,27,1,70,26.108747
+LLGLSLShader::bindTexture,indra/llrender/llglslshader.cpp,1162,2138981,0.000881,16489,129,10,10380,126.878605
+virtual LLViewerOctreeGroup::unbound,indra/newview/llvieweroctree.cpp,519,51628219,0.021264,565830,91,1,93513,218.822971
+LLRenderPass::pushUntexturedGLTFBatches,indra/newview/lldrawpool.cpp,980,9198718,0.003789,6004,1532,10,37691,2874.177618
+LLEnvironment::updateGLVariablesForSettings,indra/newview/llenvironment.cpp,1856,2756602,0.001135,2122,1299,711,15971,505.099792
+LLFileSystem::tell,indra/llfilesystem/llfilesystem.cpp,339,1483,0.000001,41,36,20,61,7.146678
+Update Geom,indra/newview/llviewerdisplay.cpp,910,201562554,0.083017,757,266264,139364,956925,80869.610761
+lllog,indra/newview/llviewermedia_streamingaudio.cpp,329,127021,0.000052,2,63510,61206,65815,3259.055231
+Swap,indra/newview/llviewerdisplay.cpp,1747,53909195,0.022203,757,71214,33964,276549,18000.383591
+getGeometryVolume - weight,indra/newview/llface.cpp,2220,5982781,0.002464,3132,1910,30,44074,3900.676783
+virtual LLTextBase::updateSegments,indra/llui/lltextbase.cpp,2328,404092,0.000166,18871,21,1,962,42.538206
+virtual LLVOVolume::getBinRadius,indra/newview/llvovolume.cpp,5039,81137199,0.033418,633584,128,1,81505,282.333748
+lllog,indra/newview/llmeshrepository.cpp,7062,84430,0.000035,1,84430,84430,84430,0.000000
+df gatherInput,indra/newview/llappviewer.cpp,1702,123459,0.000051,757,163,100,1002,72.042407
+lllog,indra/llcommon/llmemory.cpp,200,24797,0.000010,1,24797,24797,24797,0.000000
+LLFileSystem::getExists,indra/llfilesystem/llfilesystem.cpp,77,1440888,0.000593,38,37918,11091,89730,27070.492613
+LLVOAvatar::renderRigid,indra/newview/llvoavatar.cpp,6540,10703527,0.004408,12591,850,60,60114,1296.199832
+FTM_HUD_UPDATE,indra/newview/llhudobject.cpp,286,45392978,0.018696,757,59964,43202,146177,11504.205856
+LLPipeline::createObject,indra/newview/pipeline.cpp,2273,2796659,0.001152,576,4855,972,14808,2639.094594
+LLTrace::PeriodicRecording::getPeriodMedianPerSec,indra/llcommon/lltracerecording.h,615,302714,0.000125,21,14414,11873,19677,2110.792624
+world update,indra/newview/llappviewer.cpp,6398,131370104,0.054107,757,173540,119186,408975,35557.776834
+LLTextureFetchWorker::callbackCacheRead,indra/newview/lltexturefetch.cpp,2629,468944,0.000193,740,633,410,4729,382.113707
+LLImageDecodeThread::update,indra/llimage/llimageworker.cpp,135,231031,0.000095,757,305,160,1413,120.463841
+proxy state save,indra/newview/llproxypass.h,366,818443651,0.337090,32262,25368,15058,889495,30335.097045
+virtual LLDefaultVBOPool::free,indra/llrender/llvertexbuffer.cpp,516,12075929,0.004974,30764,392,49,1744860,15554.811625
+lllog,indra/newview/llviewermessage.cpp,5291,57864,0.000024,575,100,1,721,82.616236
+LLPipeline::updateCull,indra/newview/pipeline.cpp,2790,680666627,0.280344,7822,87019,1373,612402,103739.398869
+shadow alpha,indra/newview/pipeline.cpp,12020,566022612,0.233126,6004,94274,1543,614983,103590.510777
+DS - Asset Storage,indra/newview/llviewerdisplay.cpp,297,275372,0.000113,1,275372,275372,275372,0.000000
+virtual LLDrawPoolAlpha::renderPostDeferred,indra/newview/lldrawpoolalpha.cpp,164,913294056,0.376156,3759,242961,40,1802513,421491.890893
+lllog,indra/newview/llvovolume.cpp,4345,1729,0.000001,129,13,1,150,18.010414
+LLPipeline::updateMovedList,indra/newview/pipeline.cpp,2390,231907458,0.095515,1514,153175,86444,386674,37925.041391
+rmmsu - update buffer,indra/newview/llreflectionmapmanager.cpp,1352,4070141,0.001676,1576,2582,1242,28394,1063.102834
+MISSING TEXTURE,indra/llrender/llrender.cpp,227,1321855,0.000544,4180,316,40,94970,1501.367149
+lllog,indra/newview/lltexturefetch.cpp,1288,47628,0.000020,670,71,1,411,62.874683
+renderDeferredLighting - sun shadow,indra/newview/pipeline.cpp,10652,6517408,0.002684,1060,6148,4780,16471,1010.399340
+virtual LLDrawPoolMaterials::renderDeferred,indra/newview/lldrawpoolmaterials.cpp,140,250920168,0.103346,31282,8021,1,416620,20018.683146
+LLFontWidthBuffer::getWidth,indra/llrender/llfontvertexbuffer.cpp,278,352917,0.000145,13159,26,1,2686,92.744398
+virtual LLSpatialBridge::setVisible,indra/newview/lldrawable.cpp,1524,219683386,0.090480,756513,290,1,138603,437.418296
+vftuf - current <= desired,indra/newview/llviewertexture.cpp,2371,985282,0.000406,102270,9,1,5661,19.572111
+LLGLSLShader::uniform4uiv,indra/llrender/llglslshader.cpp,2049,205789,0.000085,1514,135,41,892,43.644761
+LLDrawable::getSpatialPartition,indra/newview/lldrawable.cpp,1209,7359996,0.003031,286686,25,1,21691,92.255177
+LLGLSLShader::uniform4f,indra/llrender/llglslshader.cpp,1412,20551570,0.008465,1447056,14,1,27883,51.835525
+virtual LLView::findChildView,indra/llui/llview.cpp,1718,126422,0.000052,166,761,1,30217,2814.111533
+virtual LLViewerObject::markDead,indra/newview/llviewerobject.cpp,441,12121794,0.004993,599,20236,1973,1688693,90884.851131
+Render,indra/newview/llviewerdisplay.cpp,497,15597121883,6.423948,756,20631113,16060611,43762239,3609147.582475
+httppt - curl_multi_perform,indra/llcorehttp/_httplibcurl.cpp,469,117141335,0.048247,17016,6884,781,745694,21774.829841
+virtual LLViewerOctreeCull::traverse,indra/newview/llvieweroctree.cpp,1346,6242607563,2.571127,4649083,1342,20,540616,8855.738111
+LLPluginClassMedia::idle,indra/llplugin/llpluginclassmedia.cpp,184,28084956,0.011567,3785,7420,1643,417572,27447.417623
+tfwdw - DECODE_IMAGE,indra/newview/lltexturefetch.cpp,2010,1844986,0.000760,740,2493,351,15081,1584.729959
+genDrawInfo - allocate,indra/newview/llvovolume.cpp,7191,9704865,0.003997,4713,2059,200,732660,17094.709395
+clear max/sum,indra/newview/llperfstats.cpp,240,84782,0.000035,1514,55,10,250,43.842987
+lllog,indra/newview/lleventpoll.cpp,211,121,0.000000,1,121,121,121,0.000000
+LLCharacter::updateMotions,indra/llcharacter/llcharacter.cpp,175,2047469462,0.843286,55305,37021,110,418174,58747.563230
+FTM_PROCESS_OBJECTS,indra/newview/llviewerobjectlist.cpp,502,141775736,0.058393,2989,47432,14337,491673,34399.537620
+LLVOAvatar::calculateControlAvatarComplexity,indra/newview/llvoavatar.cpp,12881,8981,0.000004,75,119,10,340,96.094548
+LLVOAvatar::idleUpdateRenderComplexity,indra/newview/llvoavatar.cpp,12663,36545938,0.015052,2728,13396,20,1904532,109455.178500
+LLPipeline::createObjects,indra/newview/pipeline.cpp,2249,97031,0.000040,757,128,100,912,40.558518
+LLQueuedThread::updateQueue,indra/llcommon/llqueuedthread.cpp,157,10390089,0.004279,2271,4575,1503,108035,3694.815561
+GLTF Materials Cleanup,indra/newview/llviewerdisplay.cpp,1027,3125975,0.001287,757,4129,3096,13666,836.568232
+LLPipeline::renderGeomShadow,indra/newview/pipeline.cpp,4735,191193020,0.078746,6004,31844,611,250295,44557.886076
+virtual LLTextureFetch::getPending,indra/newview/lltexturefetch.cpp,3307,2017703,0.000831,1514,1332,831,83398,2944.340094
+LLViewerTextureList::updateImagesFetchTextures,indra/newview/llviewertexturelist.cpp,1290,1615429086,0.665343,757,2133988,1849659,2911228,128798.680866
+LLReflectionMapManager::doProbeUpdate,indra/newview/llreflectionmapmanager.cpp,785,618150252,0.254596,304,2033388,124376,14177475,2228967.066610
+LLPipeline::bindDeferredShader,indra/newview/pipeline.cpp,10319,97321957,0.040084,44000,2211,902,92105,1262.926379
+lllog,indra/newview/llviewertexture.cpp,2459,39955,0.000016,1469,27,1,271,27.740158
+lllog,indra/newview/llviewermessage.cpp,4850,80,0.000000,2,40,40,40,0.000000
+virtual LLControlAvatar::getAttachedAvatar,indra/newview/llcontrolavatar.cpp,94,1057635,0.000436,37772,28,1,8957,67.105994
+virtual LLTextureCacheRemoteWorker::doWrite,indra/newview/lltexturecache.cpp,333,4779116,0.001968,114,41922,9118,181073,23093.955835
+LLImageGL::analyzeAlpha,indra/llrender/llimagegl.cpp,2358,4205417,0.001732,331,12705,70,355374,34685.690117
+LLFileSystem::renameFile,indra/llfilesystem/llfilesystem.cpp,103,9357360,0.003854,17,550432,391322,676794,81118.606691
+llvfcs - copy verts,indra/llmath/llvolume.cpp,6682,364899,0.000150,414,881,30,3587,1052.204483
+lllog,indra/newview/llvoavatar.cpp,9799,120,0.000000,1,120,120,120,0.000000
+lllog,indra/newview/llspeakers.cpp,596,310,0.000000,7,44,10,130,44.669154
+lllog,indra/newview/llviewermessage.cpp,4858,80,0.000000,2,40,40,40,0.000000
+LLTrace::AccumulatorBuffer<class LLTrace::CountAccumulator>::addSamples,indra/llcommon/lltraceaccumulators.h,112,2014015,0.000830,11355,177,40,6723,110.827054
+LLPerfStats::StatsRecorder::send,indra/newview/llperfstats.h,199,3285867,0.001353,8327,394,80,19347,413.816736
+FTM_OBJECTLIST_UPDATE,indra/newview/llappviewer.cpp,6295,3802009563,1.565924,757,5022469,3067158,15427010,1542668.663766
+beacon rendering flags,indra/newview/pipeline.cpp,4143,343138,0.000141,7558,45,1,942,57.569418
+virtual LLViewerTexture::addFace,indra/newview/llviewertexture.cpp,1015,236947,0.000098,6521,36,1,1543,59.919733
+LLRender::syncMatrices,indra/llrender/llrender.cpp,1042,188481514,0.077629,7170222,26,1,133740,127.244311
+LLCore::HttpOpRequest::writeCallback,indra/llcorehttp/_httpoprequest.cpp,937,5343978,0.002201,929,5752,70,119717,11679.553880
+lllog,indra/newview/llvieweraudio.cpp,91,71,0.000000,1,71,71,71,0.000000
+LLVolumeGeometryManager::genDrawInfo,indra/newview/llvovolume.cpp,6974,144846944,0.059658,40096,3612,291,1761511,28688.165330
+lllog,indra/llmessage/llcoproceduremanager.cpp,530,1094,0.000000,17,64,40,81,15.540270
+Update Images,indra/newview/llviewerdisplay.cpp,1007,1632135694,0.672224,757,2156057,1863234,2943893,130766.316151
+LLStopWatchControlsMixinCommon::start,indra/llcommon/lltracerecording.cpp,932,9476151,0.003903,757,12518,10399,117508,4275.847976
+lllog,indra/newview/llviewerobjectlist.cpp,291,108451,0.000045,9815,11,1,320,11.327426
+lllog,indra/newview/llcontrolavatar.cpp,595,300,0.000000,5,60,10,160,67.453688
+FTM_CLEANUP_DRAWABLES,indra/newview/llappviewer.cpp,6318,79698,0.000033,757,105,50,752,51.685928
+LLAppViewer::pingMainloopTimeout,indra/newview/llappviewer.cpp,7143,13078623,0.005387,115031,113,40,27432,138.510963
+LLTrace::AccumulatorBufferGroup::sync,indra/llcommon/lltraceaccumulators.cpp,133,1348334,0.000555,3785,356,140,2014,227.888413
+LLMotionController::updateMotionsByType,indra/llcharacter/llmotioncontroller.cpp,567,1826993344,0.752479,37082,49269,1,306982,37992.745664
+LLVOAvatar::renderImpostor,indra/newview/llvoavatar.cpp,6573,19308838,0.007953,17449,1106,20,505699,4073.194142
+ImageRequest::processRequest,indra/llimage/llimageworker.cpp,266,835403964,0.344076,740,1128924,26521,18788055,1934455.632533
+virtual LLTextureCacheWorker::doWork,indra/newview/lltexturecache.cpp,364,36431017,0.015005,854,42659,150,311309,41820.443619
+lllog,indra/newview/llvoavatar.cpp,6194,812,0.000000,17,47,10,130,25.356212
+lllog,indra/newview/llvoavatar.cpp,985,50,0.000000,1,50,50,50,0.000000
+virtual LLVOAvatar::idleUpdate,indra/newview/llvoavatar.cpp,3217,3600926669,1.483105,55305,65110,2515,2205653,87829.266418
+LLFileSystem::getFileSize,indra/llfilesystem/llfilesystem.cpp,122,22159007,0.009127,320,69246,9589,289153,38774.678581
+LLCore::HttpOpRequest::setupCommon,indra/llcorehttp/_httpoprequest.cpp,528,49603,0.000020,290,171,30,3166,208.545490
+Update Dynamic Textures,indra/newview/llviewerdisplay.cpp,837,4550536,0.001874,757,6011,4148,21440,1350.712002
+ggv - texgen 1,indra/newview/llface.cpp,1786,9933493,0.004091,8593,1155,1,63951,3685.950291
+lllog,indra/newview/llviewerobjectlist.cpp,773,2633,0.000001,137,19,1,340,45.792210
+LLDrawPoolBump::bindBumpMap,indra/newview/lldrawpoolbump.cpp,448,545107,0.000225,852,639,80,28964,1243.191103
+virtual (anonymous namespace)::RecordToStderr::recordMessage,indra/llcommon/llerror.cpp,240,786884,0.000324,96,8196,6352,17232,2597.436056
+virtual LLDrawPoolGlow::renderPostDeferred,indra/newview/lldrawpoolsimple.cpp,48,25499236,0.010502,2017,12642,260,91784,14217.914113
+render_hud_elements,indra/newview/pipeline.cpp,4300,28164981,0.011600,1514,18603,6392,100601,11079.588255
+LLFace::calcPixelArea,indra/newview/llface.cpp,2416,1339490323,0.551693,1932214,693,10,118235,635.397095
+virtual LLMeshHeaderHandler::processData,indra/newview/llmeshrepository.cpp,4046,214368657,0.088291,41,5228503,3642879,19566631,2670110.289272
+override_bbox,indra/newview/llvoavatar.cpp,3537,177969521,0.073300,206057,863,210,96408,589.547487
+LLRenderPass::uploadMatrixPalette,indra/newview/lldrawpool.cpp,899,50620486,0.020849,856490,59,1,69541,204.745295
+lllog,indra/llwindow/llkeyboard.cpp,280,160,0.000000,4,40,30,50,8.164966
+LLPipeline::rebuildPriorityGroups,indra/newview/pipeline.cpp,3133,351275571,0.144679,7425,47309,1453,3372867,186999.483374
+lllog,indra/newview/llviewerobjectlist.cpp,662,44638,0.000018,1809,24,1,801,42.920216
+lllog,indra/newview/llmeshrepository.cpp,6352,272,0.000000,18,15,1,70,18.458220
+LLGLTFMaterialList::applyQueuedOverrides,indra/newview/llgltfmateriallist.cpp,282,1373169,0.000566,6927,198,20,2114,238.698355
+proxy skin,indra/newview/llproxyskins.h,453,4944614489,2.036526,49,100910499,13114706,177578960,41856273.022545
+virtual LLTextureFetchWorker::endWork,indra/newview/lltexturefetch.cpp,2334,5697214,0.002346,1219,4673,451,132200,8967.188237
+LLFileSystem::read,indra/llfilesystem/llfilesystem.cpp,135,69568961,0.028653,27,2576628,19737,8016859,2014930.240104
+lllog,indra/newview/llvoavatar.cpp,12814,961,0.000000,63,15,10,80,14.715583
+LLViewerRegion::updateReflectionProbes,indra/newview/llviewerregion.cpp,1380,1155432,0.000476,757,1526,1082,12284,500.584116
+virtual LLScrollListCtrl::addRow,indra/llui/llscrolllistctrl.cpp,3624,17087321,0.007038,1451,11776,8526,61146,5048.012747
+LLDrawPoolAlpha::renderStochastic,indra/newview/lldrawpoolalpha.cpp,587,647411189,0.266648,757,855232,722830,1490663,121189.628560
+LLGLSLShader::disableTexture,indra/llrender/llglslshader.cpp,1258,3928680,0.001618,213694,18,1,30218,73.851409
+lllog,indra/newview/llvoavatar.cpp,7928,56340,0.000023,3078,18,1,441,38.871119
+renderDeferredLighting - fullscreen lights,indra/newview/pipeline.cpp,11222,756673254,0.311649,1061,713169,2104,8256455,625733.388033
+LLReflectionMapManager::updateNeighbors,indra/newview/llreflectionmapmanager.cpp,1098,91593,0.000038,50,1831,111,3938,1150.109906
+virtual LLDrawPoolMaterials::beginDeferredPass,indra/newview/lldrawpoolmaterials.cpp,75,35011025,0.014420,32545,1075,1,27021,1369.647893
+FTM_DISPLAY_DEBUG_TEXT,indra/newview/llviewerwindow.cpp,1049,100617,0.000041,757,132,90,952,65.987122
+virtual LLSettingsVOSky::applySpecial,indra/newview/llsettingsvo.cpp,752,813026,0.000335,1061,766,521,7665,322.482019
+LLTrace::AccumulatorBuffer<class LLTrace::EventAccumulator>::AccumulatorBuffer,indra/llcommon/lltraceaccumulators.h,68,949363,0.000391,1514,627,210,2134,284.314264
+getGeometryVolume - indices,indra/newview/llface.cpp,1503,9281822,0.003823,10599,875,40,25208,1948.937490
+virtual LLDrawPoolBump::renderDeferred,indra/newview/lldrawpoolbump.cpp,546,5581869,0.002299,1500,3721,431,18846,1634.511460
+lllog,indra/newview/lltexturefetch.cpp,1420,14908,0.000006,109,136,1,401,103.264135
+lllog,indra/llmessage/llassetstorage.cpp,578,132,0.000000,3,44,40,51,6.082763
+LLPipeline::updateGL,indra/newview/pipeline.cpp,3042,568276,0.000234,757,750,30,17413,1372.812917
+ggv - texgen 2,indra/newview/llface.cpp,1799,700539,0.000289,2144,326,1,7324,648.454726
+virtual LLSpatialBridge::updateSpatialExtents,indra/newview/lldrawable.cpp,1345,75191298,0.030969,299503,251,1,96954,389.618281
+check fully_loaded,indra/newview/lldrawpoolavatar.cpp,814,2011454,0.000828,100761,19,1,76776,245.022727
+media sort2,indra/newview/llviewermedia.cpp,926,89841,0.000037,757,118,60,611,41.941522
+rmdo - push query,indra/newview/llreflectionmap.cpp,399,6058857,0.002495,62748,96,60,12534,171.448226
+vftuf - is fetching,indra/newview/llviewertexture.cpp,2282,17304849,0.007127,1219,14195,4919,145456,10798.760490
+virtual LLTextureFetchWorker::DecodeResponder::completed,indra/newview/lltexturefetch.cpp,374,1731437,0.000713,740,2339,450,64563,2537.389690
+Autopilot,indra/newview/llappviewer.cpp,6117,424389,0.000175,757,560,420,1753,118.621675
+virtual LLSettingsSky::blend,indra/llinventory/llsettingssky.cpp,579,17520981,0.007216,757,23145,17974,100551,4570.063566
+virtual LLFlyAdjustMotion::onUpdate,indra/llcharacter/llkeyframewalkmotion.cpp,381,253817,0.000105,723,351,50,1503,131.688649
+lllog,indra/newview/llvoavatar.cpp,11339,1891838,0.000779,68,27821,21841,69132,11323.553261
+virtual LLKeyframeMotion::onUpdate,indra/llcharacter/llkeyframemotion.cpp,688,689029737,0.283789,139177,4950,80,183442,7698.744957
+LLVOAvatar::calculateAttachmentComplexity,indra/newview/llvoavatar.cpp,12824,35205396,0.014500,833,42263,551,1232408,113301.365113
+LLVOAvatar::updateSkinInfoMatrixPalette,indra/newview/llvoavatar.cpp,11588,267886361,0.110334,340766,786,20,93367,749.275865
+"virtual LLError::GenericRecorder<void (*)(enum LLError::ELevel, const class std::basic_string<char> &)>::recordMessage",indra/llcommon/llerrorcontrol.h,197,6144,0.000003,94,65,1,481,98.434193
+virtual LLDrawPoolTerrain::renderDeferred,indra/newview/lldrawpoolterrain.cpp,165,3322278,0.001368,1060,3134,30,61947,9578.673824
+lllog,indra/newview/aoengine.cpp,884,8879,0.000004,137,64,1,521,111.496604
+lllog,indra/llaudio/llaudioengine_soloud.cpp,270,274,0.000000,15,18,1,51,18.898224
+LLVertexBuffer::mapIndexBuffer,indra/llrender/llvertexbuffer.cpp,1598,1825661,0.000752,16762,108,1,13957,147.320633
+LLTextureFetch::getRequestFinished,indra/newview/lltexturefetch.cpp,3185,13158990,0.005420,1219,10794,3908,139444,9723.996456
+LLVOAvatar::getMaxGPURenderTime,indra/newview/llvoavatar.cpp,13814,2012491,0.000829,757,2658,2545,19457,687.326529
+LLGLSLShader::uniformMatrix3fv,indra/llrender/llglslshader.cpp,1692,4959518,0.002043,361464,13,1,70714,125.241132
+cglt - late setImage,indra/llrender/llimagegl.cpp,1797,28141735,0.011591,1225,22972,1483,1136326,68223.887896
+BuildFromTemplate,indra/llmessage/lltemplatemessagereader.cpp,564,75258719,0.030997,9271,8117,210,197885,13653.648932
+LLTrace::AccumulatorBuffer<class LLTrace::EventAccumulator>::addSamples,indra/llcommon/lltraceaccumulators.h,112,2319111,0.000955,11355,204,60,66046,651.969428
+lllog,indra/newview/llviewermessage.cpp,4708,299,0.000000,5,59,9,140,68.745909
+Update Camera,indra/newview/llviewerdisplay.cpp,224,1609173,0.000663,1061,1516,711,14318,607.621861
+virtual LLMeshLODHandler::processData,indra/newview/llmeshrepository.cpp,4248,20676,0.000009,43,480,40,1754,416.841582
+tfwdw - INIT,indra/newview/lltexturefetch.cpp,1244,1942478,0.000800,740,2624,592,14017,1523.968528
+rmdo - glGetQueryObject,indra/newview/llreflectionmap.cpp,380,4186225,0.001724,62748,66,20,24857,313.787939
+FTM_MOUSEHANDLER,indra/llwindow/llwindowwin32.cpp,2911,3046,0.000001,2,1523,1493,1553,42.426407
+lllog,indra/newview/llvoavatar.cpp,11076,1544,0.000001,69,22,10,70,18.045694
+processRequest - post deferred,indra/llcommon/llqueuedthread.cpp,538,271651,0.000112,2167,125,20,5681,183.654243
+LLStopWatchControlsMixinCommon::reset,indra/llcommon/lltracerecording.cpp,1059,3194146,0.001316,757,4219,3797,68670,2394.192668
+lllog,indra/llplugin/llpluginmessagepipe.cpp,307,15474,0.000006,214,72,1,420,73.008907
+LLTrace::AccumulatorBuffer<class LLTrace::TimeBlockAccumulator>::reset,indra/llcommon/lltraceaccumulators.h,132,2777817,0.001144,12112,229,121,6342,102.555130
+proxy lamp,indra/newview/llproxypass.h,347,2040059502,0.840234,54903,37157,120,1230630,50532.596911
+LLRenderPass::pushMaskBatches,indra/newview/lldrawpool.cpp,668,103006762,0.042425,38549,2672,1,152459,5590.191260
+virtual LLDrawPoolWaterExclusion::render,indra/newview/lldrawpoolwaterexclusion.cpp,45,5039255,0.002076,2850,1768,230,13676,1118.902457
+LLReflectionMap::update,indra/newview/llreflectionmap.cpp,55,615335982,0.253437,304,2024131,116400,14168979,2228760.126369
+LLDrawable::makeStatic,indra/newview/lldrawable.cpp,574,2470442,0.001017,231607,10,1,29887,95.804823
+process_avatar_appearance,indra/newview/llviewermessage.cpp,5461,19827905,0.008166,69,287360,144364,467346,74390.593048
+pushGLTFBatch,indra/newview/lldrawpool.cpp,985,8583425,0.003535,41620,206,50,10941,166.406114
+virtual LLDrawPoolWLSky::renderDeferred,indra/newview/lldrawpoolwlsky.cpp,790,17081485,0.007035,1060,16114,9829,42771,3971.305227
+projector classify,indra/newview/llprojectorshadows.cpp,1884,48146236,0.019830,757,63601,58281,132482,6250.488249
+virtual LLImageJ2C::decodeChannels,indra/llimage/llimagej2c.cpp,158,815787143,0.335996,740,1102415,18205,18770071,1935370.379646
+df getTextureCache,indra/newview/llappviewer.cpp,1948,100,0.000000,2,50,50,50,0.000000
+LLMeshRepository::getCostData,indra/newview/llmeshrepository.cpp,6391,16521552,0.006805,20710,797,440,58581,619.477670
+LLFileSystem::getSize,indra/llfilesystem/llfilesystem.cpp,345,22196979,0.009142,320,69365,9619,289353,38806.913970
+virtual LLDrawPoolTerrain::beginDeferredPass,indra/newview/lldrawpoolterrain.cpp,152,54801,0.000023,1060,51,40,551,25.639489
+materials draw loop,indra/newview/lldrawpoolmaterials.cpp,186,241761025,0.099574,769804,314,90,110389,447.648669
+LLVOAvatar::getOverallAppearance,indra/newview/llvoavatar.cpp,13532,63795756,0.026275,1935905,32,1,85762,126.335227
+lllog,indra/llaudio/llaudioengine.cpp,1833,40,0.000000,1,40,40,40,0.000000
+display - 1,indra/newview/llviewerdisplay.cpp,865,15587120136,6.419829,756,20617883,16049721,43743043,3608065.143173
+virtual LLTextureFetchWorker::CacheReadResponder::completed,indra/newview/lltexturefetch.cpp,310,1202549,0.000495,740,1625,881,8276,829.146109
+LLGLSLShader::uniform1f,indra/llrender/llglslshader.cpp,1328,135845706,0.055950,11193579,12,1,86794,66.583139
+LLImageGL::setManualImage,indra/llrender/llimagegl.cpp,1408,125029,0.000051,1278,97,1,4569,153.573449
+lllog,indra/newview/fslslbridgerequest.cpp,54,40,0.000000,1,40,40,40,0.000000
+virtual LLDrawable::updateSpatialExtents,indra/newview/lldrawable.cpp,1073,96430418,0.039717,287686,335,10,920185,3428.308156
+projector select,indra/newview/llprojectorshadows.cpp,2015,10619960,0.004374,757,14029,10711,60004,3385.849829
+lllog,indra/newview/llviewermessage.cpp,577,1224,0.000001,22,55,40,250,43.912250
+virtual LLImageJ2CNeo::decodeImpl,indra/llimagej2cneo/llimagej2cneo.cpp,275,814470863,0.335454,740,1100636,16692,18765743,1934973.192619
+LLBumpImageList::onSourceUpdated,indra/newview/lldrawpoolbump.cpp,877,57560,0.000024,4,14390,4839,27853,11481.340137
+LLTrace::AccumulatorBuffer<class LLTrace::TimeBlockAccumulator>::AccumulatorBuffer,indra/llcommon/lltraceaccumulators.h,68,1354257,0.000558,1514,894,341,6052,384.253669
+LL::WorkQueueBase::postMaybe,indra/llcommon/workqueue.h,554,5297683,0.002182,194,27307,290,5206124,373743.890166
+virtual LLViewerTexture::removeVolume,indra/newview/llviewertexture.cpp,1086,170,0.000000,1,170,170,170,0.000000
+LLViewerMediaTexture::updateClass,indra/newview/llviewertexture.cpp,3420,287646,0.000118,757,379,190,6082,269.283777
+shadow geom,indra/newview/pipeline.cpp,12015,185837614,0.076540,2879,64549,1072,250515,45778.459744
+LLVOAvatar::performPartialComplexityUpdate,indra/newview/llvoavatar.cpp,12972,35828889,0.014757,76,471432,2384,1899764,461647.238279
+lllog,indra/newview/llvoavatar.cpp,13126,1474,0.000001,10,147,90,311,60.752686
+doOcclusion - set state,indra/newview/llvieweroctree.cpp,1287,723052,0.000298,70101,10,1,811,14.044408
+LLTrans::getString,indra/llui/lltrans.cpp,142,13034143,0.005368,3998,3260,1402,33163,1513.859841
+calc_light_dist,indra/newview/pipeline.cpp,6381,9179231,0.003781,308636,29,1,16522,82.902106
+lllog,indra/llplugin/llpluginprocessparent.cpp,1160,26695,0.000011,103,259,10,721,123.811131
+LLVOSky::updateSky,indra/newview/llvosky.cpp,694,312150,0.000129,756,412,240,1243,111.246079
+LLGLSLShader::uniform1i,indra/llrender/llglslshader.cpp,1305,34828913,0.014345,2452891,14,1,152700,163.536650
+LLReflectionMapManager::updateUniforms,indra/newview/llreflectionmapmanager.cpp,1143,9792724,0.004033,1576,6213,2324,32161,1938.778558
+virtual LLVolumeOctreeRebound::visit,indra/llmath/llvolumeoctree.h,138,489123,0.000201,9056,54,1,1804,75.381916
+LLTextureFetch::updateRequestPriority,indra/newview/lltexturefetch.cpp,3278,375357,0.000155,102,3679,140,67268,8430.820674
+virtual LLWalkAdjustMotion::onUpdate,indra/llcharacter/llkeyframewalkmotion.cpp,202,26457,0.000011,39,678,431,1423,237.649288
+LLDrawable::addFace,indra/newview/lldrawable.cpp,327,1736583,0.000715,8355,207,70,6903,255.042432
+LLSpatialGroup::updateInGroup,indra/newview/llspatialpartition.cpp,233,273174585,0.112512,581463,469,20,920286,2437.694573
+LLVOAvatar::isInMuteList,indra/newview/llvoavatar.cpp,4903,240323313,0.098981,5891325,40,1,76685,90.144655
+virtual LLSettingsVOSky::updateSettings,indra/newview/llsettingsvo.cpp,661,5219788,0.002150,757,6895,5080,28524,1580.011310
+LLTextureCache::readFromCache,indra/newview/lltexturecache.cpp,658,5333841,0.002197,740,7207,2034,34226,3946.246288
+LLGLSLShader::bindTexture,indra/llrender/llglslshader.cpp,1141,54033348,0.022255,2976363,18,1,69863,88.613704
+FTM_SIMULATE_PARTICLES,indra/newview/llviewerpartsim.cpp,730,118274209,0.048713,757,156240,83028,1783693,81841.123226
+LLTextureCache::readTexture,indra/newview/lltexturecache.cpp,554,31439780,0.012949,740,42486,20,310468,43934.708110
+LLDrawPoolBump::endFullbrightShiny,indra/newview/lldrawpoolbump.cpp,390,115259,0.000047,4265,27,1,11111,171.222881
+LLSpatialPartition::remove,indra/newview/llspatialpartition.cpp,993,11276925,0.004645,5753,1960,120,1676089,22876.360726
+LLCalculateTangentArray,indra/llmath/llvolume.cpp,7102,43884,0.000018,6,7314,832,22202,9313.428864
+LLMeshRepository::hasSkinInfo,indra/newview/llmeshrepository.cpp,5624,15959978,0.006573,18200,876,410,65424,802.134357
+LLPerfStats::StatsRecorder::processUpdate,indra/newview/llperfstats.h,263,3779577,0.001557,9084,416,60,19237,452.948067
+LLPerfStats::StatsRecorder::toggleBuffer,indra/newview/llperfstats.cpp,170,773967,0.000319,757,1022,671,9508,444.601229
+render_ui_3d,indra/newview/llviewerdisplay.cpp,1876,943117,0.000388,757,1245,892,3286,221.550423
+LLDrawPoolBump::renderFullbrightShiny,indra/newview/lldrawpoolbump.cpp,358,2547876,0.001049,4791,531,50,88748,1411.382962
+virtual LLDrawPoolAvatar::beginPostDeferredPass,indra/newview/lldrawpoolavatar.cpp,238,7536900,0.003104,2546,2960,1292,31069,1959.970879
+LLTextureFetch::removeFromHTTPQueue,indra/newview/lltexturefetch.cpp,3051,1244461,0.000513,1775,701,410,5290,476.605784
+virtual LLTrace::AccumulatorBuffer<class LLTrace::SampleAccumulator>::~AccumulatorBuffer,indra/llcommon/lltraceaccumulators.h,79,225385,0.000093,1514,148,30,1042,118.923095
+lllog,indra/llmessage/llcoproceduremanager.cpp,441,2425,0.000001,16,151,20,271,55.468309
+vftuf - has raw image,indra/newview/llviewertexture.cpp,2020,3941666,0.001623,1219,3233,511,24296,2221.453974
+lllog,indra/newview/llvoavatar.cpp,7951,88771,0.000037,3123,28,1,1011,48.102586
+LLAudioEngine::getAudioData,indra/llaudio/llaudioengine.cpp,957,1002,0.000000,1,1002,1002,1002,0.000000
+LLMeshRepository::unregisterSkinInfo,indra/newview/llmeshrepository.cpp,4702,149540,0.000062,160,934,410,7093,815.241439
+LL::WorkQueueBase::postMaybe,indra/llcommon/workqueue.h,554,8546,0.000004,5,1709,1382,2104,279.030016
+virtual LLTextureFetch::update,indra/newview/lltexturefetch.cpp,3386,35082163,0.014449,757,46343,4348,656025,68807.792876
+proxy skin look,indra/newview/llproxyskins.h,545,226144360,0.093142,1610,140462,13065,535806,71394.908467
+LLDrawPoolAvatar::beginDeferredImpostor,indra/newview/lldrawpoolavatar.cpp,568,490496,0.000202,1512,324,170,1503,144.477025
+LLPipeline::renderDeferredLighting,indra/newview/pipeline.cpp,10573,4753866416,1.957963,1060,4484779,43402,24307537,2664714.589987
+lllog,indra/newview/llvovolume.cpp,2899,358092,0.000147,32237,11,1,6983,43.278160
+rmmun - clear,indra/newview/llreflectionmapmanager.cpp,1106,33042,0.000014,38,869,70,1704,322.651347
+virtual LLViewerLODTexture::processTextureStats,indra/newview/llviewertexture.cpp,3269,24573444,0.010121,183923,133,40,20529,131.422802
+virtual LLViewerFetchedTexture::setKnownDrawSize,indra/newview/llviewertexture.cpp,1842,88684,0.000037,1551,57,20,902,64.868457
+lllog,indra/newview/llviewermedia_streamingaudio.cpp,102,25729,0.000011,1,25729,25729,25729,0.000000
+FTM_APPEND_MESSAGE,indra/newview/fschathistory.cpp,1471,315617,0.000130,4,78904,54624,106992,24955.574855
+LLShaderUniforms::apply,indra/llrender/llglslshader.cpp,2109,85854395,0.035361,285512,300,1,153722,556.114037
+FTM_AGENT_POSITION,indra/newview/llappviewer.cpp,6288,3854473,0.001588,757,5091,3256,31881,1674.099888
+List,indra/newview/llviewerdisplay.cpp,1020,1625582717,0.669525,757,2147401,1855819,2935317,130585.021852
+virtual LLDrawPoolFullbrightAlphaMask::renderPostDeferred,indra/newview/lldrawpoolsimple.cpp,196,10612770,0.004371,2774,3825,110,29396,3568.522969
+AllInside,indra/newview/llvieweroctree.cpp,1357,2434239265,1.002584,2742593,887,20,540194,8157.960239
+lllog,indra/newview/lltexturefetch.cpp,2119,107859,0.000044,679,158,1,4869,218.427455
+updateTextureThreads,indra/newview/llappviewer.cpp,1922,44407236,0.018290,757,58662,12714,705969,71644.502190
+LLGLTFMaterialList::getMaterial,indra/newview/llgltfmateriallist.cpp,633,84506,0.000035,930,90,1,952,157.771721
+LLNotificationsUI::LLScreenChannelBase::getChannelRect,indra/newview/llscreenchannel.cpp,56,2685,0.000001,8,335,60,1123,453.245912
+proxy range bounds,indra/newview/llproxypass.h,295,90267820,0.037178,55305,1632,30,91774,884.403935
+lllog,indra/newview/llattachmentdelivery.cpp,285,97186,0.000040,757,128,50,872,54.645442
+LLGLSLShader::getUniformLocation,indra/llrender/llglslshader.cpp,1755,11646450,0.004797,366093,31,1,73710,155.940004
+virtual LLDrawPoolSimple::renderDeferred,indra/newview/lldrawpoolsimple.cpp,111,61450235,0.025309,1500,40966,151,206101,35494.095338
+LLFace::getGeometryVolume,indra/newview/llface.cpp,1285,121772998,0.050154,21031,5790,140,306000,17752.846740
+LLViewerTexture::reorganizeFaceList,indra/newview/llviewertexture.cpp,1110,8231814,0.003390,180117,45,1,10550,50.026370
+LLViewerTextureList::addImageToList,indra/newview/llviewertexturelist.cpp,728,19500,0.000008,63,309,100,872,179.458460
+LLReflectionMapManager::getReflectionMaps,indra/newview/llreflectionmapmanager.cpp,636,1249428,0.000515,1576,792,261,3857,357.203555
+LLVOAvatar::getAssociatedVolumes,indra/newview/llvoavatar.cpp,12365,14414402,0.005937,927,15549,511,75233,10115.444432
+lllog,indra/newview/lltexturefetch.cpp,1471,3467,0.000001,109,31,10,341,33.733981
+LLTextureFetch::cmdDequeue,indra/newview/lltexturefetch.cpp,4305,1288350,0.000531,758,1699,450,237230,9748.465528
+lllog,indra/newview/lltexturefetch.cpp,2069,102487,0.000042,726,141,1,772,114.761648
+lllog,indra/newview/llvoavatar.cpp,9710,160,0.000000,1,160,160,160,0.000000
+LLViewerObjectList::findOrphans,indra/newview/llviewerobjectlist.cpp,2524,295132,0.000122,12562,23,1,1143,60.435862
+proxy skin copy,indra/newview/llproxyskins.h,427,104262787,0.042942,49,2127811,181925,4325504,1070681.395656
+LLGLSLShader::getUniformLocation,indra/llrender/llglslshader.cpp,1781,24174176,0.009957,2444400,9,1,28874,30.284794
+LLMeshRepoThread::fetchMeshHeader,indra/newview/llmeshrepository.cpp,2179,1717137,0.000707,41,41881,30307,149263,20001.633440
+LLWorld::setLandFarClip,indra/newview/llworld.cpp,1299,56581,0.000023,757,74,50,932,48.310326
+tfwdw - WRITE_TO_CACHE,indra/newview/lltexturefetch.cpp,2133,1790140,0.000737,744,2406,521,39885,3626.058934
+genDrawInfo - sort,indra/newview/llvovolume.cpp,6997,1081913,0.000446,37313,28,1,35167,303.129179
+LLViewerDynamicTexture::updateAllInstances()::(lambda)::operator(),indra/newview/lldynamictexture.cpp,220,3323294,0.001369,8327,399,20,16001,696.925595
+LLTrace::AccumulatorBufferGroup::merge,indra/llcommon/lltraceaccumulators.cpp,114,3257424,0.001342,5299,614,341,66426,936.430124
+virtual LLOctreeCull::frustumCheckObjects,indra/newview/llspatialpartition.cpp,1113,1799498,0.000741,80216,22,1,8707,37.369268
+virtual LLOctreeCull::frustumCheck,indra/newview/llspatialpartition.cpp,1102,13340555,0.005495,329849,40,1,13836,61.204617
+virtual LLTrace::AccumulatorBuffer<class LLTrace::CountAccumulator>::~AccumulatorBuffer,indra/llcommon/lltraceaccumulators.h,79,204755,0.000084,1514,135,20,912,97.214976
+LLPipeline::processPartitionQ,indra/newview/pipeline.cpp,3434,38730,0.000016,757,51,30,3777,147.703787
+lllog,indra/newview/llviewermessage.cpp,5402,50,0.000000,1,50,50,50,0.000000
+LLVOAvatar::updateTooSlow,indra/newview/llvoavatar.cpp,10130,1678111,0.000691,54684,30,1,982,35.614745
+LLViewerWindow::setup3DViewport,indra/newview/llviewerwindow.cpp,6916,813665,0.000335,50274,16,1,12183,64.531125
+lllog,indra/llwindow/llwindowwin32.cpp,5219,40453,0.000017,936,43,1,301,24.885814
+render impostor,indra/newview/lldrawpoolavatar.cpp,892,22375649,0.009216,17449,1282,70,505939,4106.693915
+virtual LLVOVolume::getCostData,indra/newview/llvovolume.cpp,4826,7663200,0.003156,12040,636,40,13836,417.699100
+UI 2D,indra/newview/llviewerdisplay.cpp,1720,393000670,0.161864,757,519155,354121,4849758,227318.153482
+virtual (anonymous namespace)::RecordToWinDebug::recordMessage,indra/llcommon/llerror.cpp,347,8487,0.000003,94,90,1,541,142.758424
+lllog,indra/newview/llvovolume.cpp,2895,356400,0.000147,31573,11,1,801,16.092533
+LLFileSystem::write,indra/llfilesystem/llfilesystem.cpp,201,922215240,0.379831,569,1620764,46899,15450545,1614322.305367
+LLRenderPass::pushUntexturedRiggedGLTFBatches,indra/newview/lldrawpool.cpp,1069,24813307,0.010220,5924,4188,1,83348,7609.322651
+renderSkinned,indra/newview/lldrawpoolavatar.cpp,952,43097072,0.017750,24538,1756,480,89320,1412.640529
+LLPipeline::calcNearbyLights,indra/newview/pipeline.cpp,6405,86615861,0.035674,2850,30391,20,170740,26809.626233
+lllog,indra/newview/llsechandler_basic.cpp,1103,51,0.000000,1,51,51,51,0.000000
+LLTextBase::appendText,indra/llui/lltextbase.cpp,2814,587556,0.000242,75,7834,40,28374,7271.578070
+virtual LLControlAvatar::getAttachedAvatar,indra/newview/llcontrolavatar.cpp,84,206664,0.000085,3467,59,1,962,92.048171
+LLImageGL::setSubImage,indra/llrender/llimagegl.cpp,1194,66136,0.000027,5,13227,10981,14979,1732.161006
+glEndQuery,indra/newview/llvieweroctree.cpp,1280,758146,0.000312,72684,10,1,871,13.564895
+lllog,indra/newview/llavatarrenderinfoaccountant.cpp,158,10,0.000000,1,10,10,10,0.000000
+LLDrawPoolAvatar::endDeferredImpostor,indra/newview/lldrawpoolavatar.cpp,585,983354,0.000405,1512,650,391,7965,302.114001
+lllog,indra/newview/lltexturefetch.cpp,3232,23984,0.000010,1073,22,1,140,16.783576
+unmapBuffer - index,indra/llrender/llvertexbuffer.cpp,1831,9085432,0.003742,9425,963,40,59883,3131.748919
+UI 3D,indra/newview/llviewerdisplay.cpp,1702,1047873,0.000432,757,1384,1022,3487,232.518797
+LLQueuedThread::completeRequest,indra/llcommon/llqueuedthread.cpp,369,2024346,0.000834,2073,976,451,21802,935.174983
+virtual LLTextureFetchWorker::CacheWriteResponder::completed,indra/newview/lltexturefetch.cpp,335,260635,0.000107,114,2286,891,14362,1841.353424
+lllog,indra/newview/llvoavatar.cpp,939,315459,0.000130,4,78864,65134,92145,11200.698267
+proxy crowd geometry,indra/newview/llproxypass.h,292,1671377058,0.688386,54548,30640,5250,4352735,76481.049286
+LLTrace::Recording::update,indra/llcommon/lltracerecording.cpp,102,15940322,0.006565,2277,7000,50,107260,10241.146105
+LLDrawPoolAvatar::getModelView,indra/newview/lldrawpoolavatar.cpp,154,1105283,0.000455,87071,12,1,9508,36.321472
+renderAlpha - group,indra/newview/lldrawpoolalpha.cpp,1000,810292889,0.333733,936789,864,1,124777,1489.131570
+LLGLSLShader::uniform1i,indra/llrender/llglslshader.cpp,1813,11179676,0.004605,216271,51,20,15079,98.851276
+lllog,indra/newview/llviewermedia.cpp,937,83396,0.000034,757,110,1,922,64.378901
+System Messages,indra/newview/llappviewer.cpp,1708,14352619,0.005911,757,18959,2625,445545,26776.481882
+shadow alpha masked,indra/newview/pipeline.cpp,12030,58429866,0.024065,12008,4865,120,152849,8297.245827
+LLViewerWindow::updateLayout,indra/newview/llviewerwindow.cpp,4282,6427428,0.002647,757,8490,4769,25649,1874.480065
+cglt - delete callback,indra/llrender/llimagegl.cpp,1897,365204,0.000150,1248,292,10,3347,308.682827
+virtual LLWorkerThread::WorkRequest::finishRequest,indra/llcommon/llworkerthread.cpp,193,2935027,0.001209,1598,1836,20,21410,2282.932450
+lllog,indra/llplugin/llpluginclassmedia.cpp,1164,10940,0.000005,238,45,1,561,81.579088
+LLFace::genVolumeBBoxes,indra/newview/llface.cpp,842,1769566,0.000729,40701,43,1,64052,327.225041
+LLOcclusionCullingGroup::getNewOcclusionQueryObjectName,indra/newview/llvieweroctree.cpp,801,725948,0.000299,71180,10,1,9878,45.599997
+LLFace::LLFace,indra/newview/llface.h,88,793713,0.000327,8918,89,20,6793,134.994922
+lllog,indra/newview/llvoavatar.cpp,8043,2516,0.000001,169,14,1,320,31.523423
+LLPipeline::updateMoveDampedAsync,indra/newview/pipeline.cpp,2328,104578148,0.043072,331697,315,80,83268,520.848629
+LLVOAvatar::idleUpdateMisc,indra/newview/llvoavatar.cpp,3545,535144465,0.220409,55305,9676,211,950603,16946.446213
+LLViewerTexture::reorganizeVolumeList,indra/newview/llviewertexture.cpp,1134,1437283,0.000592,144821,9,1,872,9.349978
+LLTrace::AccumulatorBuffer<class LLTrace::CountAccumulator>::reset,indra/llcommon/lltraceaccumulators.h,132,519475,0.000214,12112,42,20,104513,949.638330
+LLMeshRepoThread::fetchMeshLOD,indra/newview/llmeshrepository.cpp,2276,1990105,0.000820,48,41460,20729,161346,40439.414563
+FTM_UI_STRING,indra/llui/lluistring.cpp,129,11199547,0.004613,5946,1883,60,52269,1312.062961
+LLViewerFetchedTexture::postCreateTexture,indra/newview/llviewertexture.cpp,1727,308667,0.000127,1248,247,20,34977,1006.520741
+virtual LLVOVolume::~LLVOVolume,indra/newview/llvovolume.cpp,273,251574,0.000104,181,1389,10,7394,1014.714741
+virtual LLVolumeImplFlexible::doUpdateGeometry,indra/newview/llflexibleobject.cpp,756,59493,0.000025,85,699,50,11221,1931.246322
+unmapBuffer - vertex,indra/llrender/llvertexbuffer.cpp,1797,95906131,0.039501,32929,2912,40,317603,15495.549440
+LLPipeline::resolveShadowStochastic,indra/newview/pipeline.cpp,8864,3929815,0.001619,756,5198,4037,24547,1052.037976
+LLOcclusionCullingGroup::earlyFail,indra/newview/llvieweroctree.cpp,1059,1174684,0.000484,78271,15,1,941,17.680700
+lllog,indra/newview/llviewertexturelist.cpp,477,3366,0.000001,169,19,1,90,18.650450
+rebuildMesh - gen draw info,indra/newview/llvovolume.cpp,6792,127032600,0.052321,4434,28649,30,1815494,97818.007748
+lllog,indra/llui/llview.cpp,814,653,0.000000,13,50,1,261,82.423197
+virtual LLDrawPoolAvatar::renderDeferred,indra/newview/lldrawpoolavatar.cpp,226,74178063,0.030552,270993,273,30,506240,1214.128421
+LLGLSLShader::enableTexture,indra/llrender/llglslshader.cpp,1237,50452147,0.020780,3386618,14,1,61136,62.634436
+LLMotionController::activateMotionInstance,indra/llcharacter/llmotioncontroller.cpp,940,1049734,0.000432,474,2214,10,45687,4615.884218
+LLViewerObjectList::removeFromLocalIDTable,indra/newview/llviewerobjectlist.cpp,198,170943,0.000070,593,288,1,1262,153.727157
+LLPumpIO::pump,indra/llmessage/llpumpio.cpp,435,456281,0.000188,757,602,451,2104,126.315705
+vb cache clean,indra/llrender/llrender.cpp,1786,8758946,0.003608,14,625639,354102,1587135,340981.799726
+deferred poolrender,indra/newview/pipeline.cpp,4670,1054410119,0.434277,21351,49384,10,1803114,198623.233710
+LLClusteredLighting::dispatchAndRender,indra/newview/llslangcluster.cpp,266,6528390,0.002689,757,8624,5189,126630,4973.641036
+LLFolderView::update,indra/llui/llfolderview.cpp,1827,35151109,0.014478,5299,6633,1212,50907,6681.151357
+LLMeshRepoThread::headerReceived,indra/newview/llmeshrepository.cpp,2481,1418810,0.000584,41,34605,20669,136098,19007.519664
+lllog,indra/llwindow/llwindowwin32.cpp,5227,96377,0.000040,939,102,10,421,46.783252
+df mainloop,indra/newview/llappviewer.cpp,1729,12187865,0.005020,757,16100,8196,662717,46186.371202
+LLCore::HttpRequest::requestGet,indra/llcorehttp/httprequest.cpp,190,60055,0.000025,17,3532,1152,4649,777.221373
+virtual LLVolumeGeometryManager::rebuildMesh,indra/newview/llvovolume.cpp,6787,148267670,0.061067,2018447,73,1,1815564,4776.947200
+LLGLSLShader::uniform1f,indra/llrender/llglslshader.cpp,1890,11159210,0.004596,180443,61,20,73780,239.320925
+glTexImage2D alloc + copy,indra/llrender/llimagegl.cpp,1559,16197444,0.006671,1225,13222,70,1028341,57559.814194
+vb cache hit,indra/llrender/llrender.cpp,1770,21816078,0.008985,154985,140,20,59793,186.688207
+virtual LLEyeMotion::onUpdate,indra/llcharacter/llheadrotmotion.cpp,465,6145975,0.002531,1087,5654,90,83498,13149.743480
+renderDeferredLighting - local lights,indra/newview/pipeline.cpp,10981,2701844337,1.112802,1060,2548909,12684,16096991,1649530.017348
+LLTextureCache::writeTexture,indra/newview/lltexturecache.cpp,582,4735568,0.001950,114,41540,9098,180683,22964.312232
+lllog,indra/newview/lltexturefetch.cpp,2537,7559,0.000003,113,66,9,581,76.058072
+check appearance,indra/newview/lldrawpoolavatar.cpp,858,3096576,0.001275,107528,28,1,13275,49.351663
+lllog,indra/newview/llavatarrenderinfoaccountant.cpp,352,40,0.000000,1,40,40,40,0.000000
+virtual LLDrawable::makeActive,indra/newview/lldrawable.cpp,510,5753725,0.002370,355071,16,1,22493,53.716464
+LLGLState::LLGLState,indra/llrender/llgl.cpp,2629,34244876,0.014104,2257834,15,1,42361,44.411098
+df pauseMainloopTimeout2,indra/newview/llappviewer.cpp,1852,1643999,0.000677,757,2171,1242,9218,831.348963
+df LLTrace,indra/newview/llappviewer.cpp,1674,31511783,0.012979,757,41627,35287,145932,6418.412267
+virtual LLTrace::AccumulatorBuffer<class LLTrace::TimeBlockAccumulator>::~AccumulatorBuffer,indra/llcommon/lltraceaccumulators.h,79,368704,0.000152,1514,243,30,3336,188.736583
+LLRenderTarget::allocate,indra/llrender/llrendertarget.cpp,107,2657579,0.001095,3,885859,866673,907040,20257.213604
+lllog,indra/newview/fslslbridge.cpp,561,40,0.000000,1,40,40,40,0.000000
+virtual LLDrawable::updateDistance,indra/newview/lldrawable.cpp,878,291093129,0.119892,470036,619,1,85753,1068.184796
+lllog,indra/newview/llvoavatar.cpp,7790,292,0.000000,16,18,1,50,16.317680
+tfwdw - SEND_HTTP_REQ,indra/newview/lltexturefetch.cpp,1627,775273,0.000319,114,6800,2214,31089,3733.527833
+getGeometryVolume - texgen,indra/newview/llface.cpp,1781,10939471,0.004506,10899,1003,20,63962,3306.646231
+LLPipeline::rebuildPools,indra/newview/pipeline.cpp,5896,3341332,0.001376,756,4419,3697,23465,996.901604
+virtual LLDrawPoolAvatar::prerender,indra/newview/lldrawpoolavatar.cpp,145,916062,0.000377,73926,12,1,24166,102.938676
+glTexImage2D alloc,indra/llrender/llimagegl.cpp,1566,24704,0.000010,104,237,10,1122,326.396715
+LLHUDNameTag::renderText,indra/newview/llhudnametag.cpp,243,149696794,0.061655,20237,7397,2645,4317038,39738.996716
+LLFace::calcImportanceToCamera,indra/newview/llface.cpp,2618,29611384,0.012196,1620353,18,1,28043,44.454412
+lllog,indra/newview/llviewerobjectlist.cpp,583,98754,0.000041,1796,54,1,1192,126.747862
+virtual LLTextureFetchWorker::onCompleted,indra/newview/lltexturefetch.cpp,2224,526903,0.000217,114,4621,1593,26666,3027.986040
+(anonymous namespace)::writeToRecorders,indra/llcommon/llerror.cpp,1243,2913683,0.001200,96,30350,17724,71756,15810.001891
+delete_buffers,indra/llrender/llvertexbuffer.cpp,319,110273,0.000045,4689,23,1,16731,343.597964
+LLVOAvatar::renderTransparent,indra/newview/llvoavatar.cpp,6486,40882351,0.016838,67920,601,49,83776,939.400036
+virtual LLSettingsVOWater::applySpecial,indra/newview/llsettingsvo.cpp,1096,890501,0.000367,1061,839,521,2745,255.210036
+LLPumpIO::callback,indra/llmessage/llpumpio.cpp,743,53483,0.000022,757,70,50,721,41.145840
+LLDiskCache::purge,indra/llfilesystem/lldiskcache.cpp,120,238233796,0.098121,1,238233796,238233796,238233796,0.000000
+rmmun - search,indra/newview/llreflectionmapmanager.cpp,1121,45516,0.000019,38,1197,551,3186,803.586589
+virtual LLVOVolume::updateTextures,indra/newview/llvovolume.cpp,900,326858184,0.134622,120197,2719,20,146147,2424.995114
+co - query result,indra/newview/llvieweroctree.cpp,1143,11043599,0.004549,91202,121,60,81154,297.306423
+pushRiggedGLTFBatch,indra/newview/lldrawpool.cpp,1059,38143478,0.015710,57864,659,120,53241,592.419706
+LLCore::HttpLibcurl::addOp,indra/llcorehttp/_httplibcurl.cpp,519,3262195,0.001344,291,11210,1884,250220,16286.700554
+virtual LLTrace::Recording::handleStart,indra/llcommon/lltracerecording.cpp,134,6746316,0.002779,757,8911,6923,113941,4173.003222
+LLGLSLShader::uniform4fv,indra/llrender/llglslshader.cpp,2026,3401661,0.001401,14639,232,20,13105,200.690078
+lllog,indra/newview/llattachmentdelivery.cpp,474,3996,0.000002,293,13,1,230,24.747146
+virtual LLDrawPoolWater::renderPostDeferred,indra/newview/lldrawpoolwater.cpp,144,1166697,0.000481,144,8102,6142,13866,1495.087796
+build render map,indra/newview/pipeline.cpp,3994,421682766,0.173677,8260,51051,1,388146,65098.216932
+LLMemoryInfo::loadStatsMap,indra/llcommon/llsys.cpp,952,491652,0.000202,43,11433,9478,16902,1502.813987
+LLError::Log::flush,indra/llcommon/llerror.cpp,1423,2952577,0.001216,96,30756,17864,72898,16171.694803
+vftuf - desired > max,indra/newview/llviewertexture.cpp,2335,224298,0.000092,21394,10,1,261,6.558860
+LLVOVolume::getRenderCost,indra/newview/llvovolume.cpp,4500,19753402,0.008136,12040,1640,150,15950,790.220905
+LLVOVolume::lodOrSculptChanged,indra/newview/llvovolume.cpp,2450,4730873,0.001948,2340,2021,30,31159,2794.717626
+Atmosphere Update,indra/newview/llviewerdisplay.cpp,896,4413289,0.001818,757,5829,4679,20980,1337.099042
+LLTrace::ThreadRecorder::pullFromChildren,indra/llcommon/lltracethreadrecorder.cpp,282,26505356,0.010917,757,35013,32050,99699,4749.348307
+LLAppViewer::idleNetwork,indra/newview/llappviewer.cpp,6786,359210640,0.147947,757,474518,20209,9783046,846001.173687
+FTM_REGION_UPDATE,indra/newview/llappviewer.cpp,6361,8396079,0.003458,757,11091,7334,46809,3738.112077
+lllog,indra/llmessage/llassetstorage.cpp,492,1263,0.000001,19,66,40,80,8.978369
+update_statistics,indra/newview/llviewerstats.cpp,469,25130120,0.010350,757,33196,9989,133068,7533.241933
+LFS Thread,indra/newview/llappviewer.cpp,1927,2948700,0.001214,757,3895,1854,103716,4182.273480
+lllog,indra/llcharacter/llkeyframemotion.cpp,2459,1232,0.000001,20,61,20,100,21.640605
+virtual LLPath::generate,indra/llmath/llvolume.cpp,1473,358722,0.000148,216,1660,90,8947,1943.474671
+LLTrace::AccumulatorBufferGroup::AccumulatorBufferGroup,indra/llcommon/lltraceaccumulators.cpp,41,35417,0.000015,1424,24,1,321,13.059919
+LLPipeline::renderGeomPostDeferred,indra/newview/pipeline.cpp,4590,1172934460,0.483094,2850,411555,11592,2156044,561538.659733
+LLRenderPass::pushUntexturedBatches,indra/newview/lldrawpool.cpp,455,356204989,0.146709,77663,4586,1,192280,12536.999625
+LLGLTFMaterial::getHash,indra/llprimitive/llgltfmaterial.cpp,871,706201,0.000291,1286,549,370,12453,421.611045
+virtual LLTextureCache::update,indra/newview/lltexturecache.cpp,415,8300880,0.003419,757,10965,4398,83699,6188.578373
+virtual LLPelvisFixMotion::onUpdate,indra/newview/llvoavatar.cpp,611,2836,0.000001,61,46,10,150,21.114766
+lllog,indra/newview/llvovolume.cpp,1890,1396438,0.000575,137301,10,1,1072,11.943149
+df Snapshot,indra/newview/llappviewer.cpp,1834,624135065,0.257061,757,824484,6192,14191392,1728298.104955
+virtual LLCore::HttpOpRequest::stageFromActive,indra/llcorehttp/_httpoprequest.cpp,306,301406,0.000124,291,1035,200,42791,2492.754285
+ImageRequest::finishRequest,indra/llimage/llimageworker.cpp,340,1913282,0.000788,740,2585,461,64763,2570.100294
+LLTrace::AccumulatorBuffer<class LLTrace::SampleAccumulator>::sync,indra/llcommon/lltraceaccumulators.h,142,1022707,0.000421,3785,270,90,1733,167.988564
+virtual LLSpatialPartition::calcDistance,indra/newview/llspatialpartition.cpp,672,18053928,0.007436,694964,25,1,20769,94.848988
+lllog,indra/llcommon/llmemory.cpp,199,23284,0.000010,1,23284,23284,23284,0.000000
+LLVOAvatar::renderSkinned,indra/newview/llvoavatar.cpp,6300,178864765,0.073669,107755,1659,350,89220,2018.386826
+virtual LLViewerFetchedTexture::processTextureStats,indra/newview/llviewertexture.cpp,1879,356665,0.000147,18625,19,1,12053,95.422999
+LLPipeline::setupHWLights,indra/newview/pipeline.cpp,6610,7866944,0.003240,5486,1434,20,82136,1498.829988
+vftuf - data good,indra/newview/llviewertexture.cpp,2031,3854873,0.001588,1219,3162,500,24176,2173.251274
+lllog,indra/llplugin/llpluginprocessparent.cpp,1050,8673,0.000004,362,23,1,191,24.352729
+LLRenderPass::pushRiggedMaskBatches,indra/newview/lldrawpool.cpp,682,189572068,0.078079,35664,5315,1,191132,15619.345387
+lllog,indra/llcorehttp/_httppolicy.cpp,426,69942,0.000029,1,69942,69942,69942,0.000000
+LLMotionController::updateLoadingMotions,indra/llcharacter/llmotioncontroller.cpp,778,2940647,0.001211,49886,58,1,140577,2166.655141
+rebuildGeom - face list,indra/newview/llvovolume.cpp,6273,31903501,0.013140,2491,12807,1,642969,33063.347629
+LLTrace::AccumulatorBufferGroup::append,indra/llcommon/lltraceaccumulators.cpp,105,9820112,0.004045,6056,1621,581,21030,722.097851
+df resumeMainloopTimeout,indra/newview/llappviewer.cpp,1793,1030882,0.000425,757,1361,951,3978,362.610813
+virtual LLTrace::Recording::handleReset,indra/llcommon/lltracerecording.cpp,123,5742310,0.002365,1514,3792,3346,68560,1832.217238
+LLStopWhenHandled::operator(),indra/llcommon/llevents.h,85,10831700,0.004461,782,13851,40,661154,45508.124178
+virtual LLHUDNameTag::render,indra/newview/llhudnametag.cpp,228,152133307,0.062659,20237,7517,2756,4317299,39742.400307
+lllog,indra/newview/llviewerassetstorage.cpp,384,1001,0.000000,19,52,40,80,9.407444
+tgd - transform,indra/newview/llface.cpp,2005,21107506,0.008693,23524,897,1,59763,2441.606726
+LLVOVolume::updateRiggedVolume,indra/newview/llvovolume.cpp,5429,2888209,0.001190,262693,10,1,84581,167.742139
+LLTextureFetch::removeFromNetworkQueue,indra/newview/lltexturefetch.cpp,3027,1175068,0.000484,1762,666,410,9288,521.349348
+Image Fetch,indra/newview/llappviewer.cpp,2029,35260049,0.014522,757,46578,4498,656265,68821.831583
+send_agent_update,indra/newview/llviewermessage.cpp,4211,5124689,0.002111,757,6769,1342,75964,15191.943229
+LLVertexBuffer::genIndices,indra/llrender/llvertexbuffer.cpp,1385,5208351,0.002145,5974,871,50,643200,10512.451324
+LLCore::HttpOpRequest::sslCertVerifyCallback,indra/llcorehttp/_httpoprequest.cpp,1199,305189,0.000126,1,305189,305189,305189,0.000000
+LLTextureFetch::releaseHttpWaiters,indra/newview/lltexturefetch.cpp,4101,1479068,0.000609,758,1951,501,86233,3491.997924
+virtual LLDrawPoolBump::renderPostDeferred,indra/newview/lldrawpoolbump.cpp,600,15964723,0.006575,2774,5755,1192,94770,4028.977871
+lllog,indra/llui/lltextbase.cpp,2928,2661,0.000001,109,24,1,211,28.035526
+virtual LLImageJ2C::decode,indra/llimage/llimagej2c.cpp,150,815899866,0.336043,740,1102567,18305,18770181,1935379.808029
+LLAssetStorage::getAssetData,indra/llmessage/llassetstorage.cpp,488,2047413,0.000843,19,107758,68049,139324,22177.414949
+LLGLSLShader::uniform4f,indra/llrender/llglslshader.cpp,1936,1680073,0.000692,11504,146,20,11687,162.545449
+LLViewerFetchedTexture::preCreateTexture,indra/newview/llviewertexture.cpp,1564,2475664,0.001020,1225,2020,301,14664,1076.474819
+lllog,indra/newview/llvoavatar.cpp,11396,8400,0.000003,683,12,1,160,11.707080
+virtual LLDefaultVBOPool::allocate,indra/llrender/llvertexbuffer.cpp,460,22049330,0.009081,26465,833,30,4305946,31881.840679
+sub_image_lines,indra/llrender/llimagegl.cpp,1141,23845,0.000010,5,4769,4258,5430,432.961892
+LLViewerTexture::addTextureStats,indra/newview/llviewertexture.cpp,979,3613562,0.001488,185919,19,1,24797,66.204496
+LLVolumeFace::resizeVertices,indra/llmath/llvolume.cpp,6450,789305,0.000325,916,861,60,21952,1882.786284
+LLMotionController::updateMotions,indra/llcharacter/llmotioncontroller.cpp,826,1998460337,0.823101,18659,107104,4709,417953,52816.813728
+LLViewerFetchedTexture::destroyRawImage,indra/newview/llviewertexture.cpp,3028,105951,0.000044,1331,79,1,2325,112.917809
+LLSpatialGroup::removeObject,indra/newview/llspatialpartition.cpp,422,12216594,0.005032,11530,1059,20,1675868,16178.049676
+gad - check pending downloads,indra/llmessage/llassetstorage.cpp,555,120858,0.000050,19,6360,1112,9327,2454.934917
+LLCore::HttpOpRequest::setupGet,indra/llcorehttp/_httpoprequest.cpp,412,6729,0.000003,17,395,280,501,55.859198
+LLTrace::SampleAccumulator::sample,indra/llcommon/lltraceaccumulators.h,338,2162138,0.000891,20695,104,30,11391,134.289854
+lllog,indra/newview/lleventpoll.cpp,267,190,0.000000,1,190,190,190,0.000000
+LLRenderPass::pushBatch,indra/newview/lldrawpool.cpp,727,391842621,0.161387,2223568,176,30,131750,316.783162
+LLPipeline::doOcclusion,indra/newview/pipeline.cpp,2956,53860970,0.022184,756,71244,57509,124295,10385.436013
+LLTextBase::appendTextImpl,indra/llui/lltextbase.cpp,2654,552928,0.000228,54,10239,4168,28114,5731.651884
+PartiallyIn,indra/newview/llvieweroctree.cpp,1367,3452964821,1.422164,1091621,3163,20,540565,12705.306040
+LLViewerObjectList::updateActive,indra/newview/llviewerobjectlist.cpp,1920,732676,0.000302,13147,55,10,1112,54.259486
+(anonymous namespace)::RecordToStderr::writeANSI,indra/llcommon/llerror.cpp,283,80292,0.000033,96,836,241,3106,866.226626
+LLAppViewer::idle,indra/newview/llappviewer.cpp,5997,5544845354,2.283742,757,7324762,3949110,26301174,2383013.888370
+LLReflectionMap::autoAdjustOrigin,indra/newview/llreflectionmap.cpp,79,837131,0.000345,40645,20,1,20018,107.128281
+virtual LLViewerParcelOverlay::updateGL,indra/newview/llviewerparceloverlay.cpp,645,392488,0.000162,373,1052,531,17032,1668.359875
+renderDeferredLighting - projectors,indra/newview/pipeline.cpp,11180,203077391,0.083641,863,235315,14147,4603266,288412.468082
+virtual LLViewerTexture::removeFace,indra/newview/llviewertexture.cpp,1031,600279,0.000247,7321,81,1,8807,133.819359
+virtual LLGLTFMaterial::applyOverride,indra/llprimitive/llgltfmaterial.cpp,620,203828,0.000084,628,324,30,1863,317.221299
+LLTextureFetch::createRequest,indra/newview/lltexturefetch.cpp,2872,5456884,0.002248,728,7495,2986,92345,4925.313775
+lllog,indra/newview/llviewerwindow.cpp,1203,140,0.000000,1,140,140,140,0.000000
+virtual LLViewerObject::processUpdateMessage,indra/newview/llviewerobject.cpp,1267,33232386,0.013687,12571,2643,140,103567,2781.209792
+df LLVFSThread,indra/newview/llappviewer.cpp,1954,450,0.000000,8,56,40,80,13.027444
+shadow simple,indra/newview/pipeline.cpp,11980,719047792,0.296152,12008,59880,531,2536421,93259.576915
+display - 5,indra/newview/llviewerdisplay.cpp,1152,525652404,0.216499,756,695307,550995,1414603,100232.073850
+Rebuild all non-Rigged,indra/newview/llvovolume.cpp,6807,30470038,0.012550,8650,3522,1,200941,10104.791654
+LLDefaultVBOPool::clean,indra/llrender/llvertexbuffer.cpp,573,17610879,0.007253,56,314479,682,4305806,721975.799085
+LLViewerTextureList::getImageFromUrl,indra/newview/llviewertexturelist.cpp,447,344385,0.000142,536,642,130,1583,311.391057
+vftuf - create or missing,indra/newview/llviewertexture.cpp,2340,18986,0.000008,1047,18,1,41,11.845403
+LLPipeline::renderShadow,indra/newview/pipeline.cpp,11895,3512483380,1.446678,6004,585023,9959,6714315,658589.589124
+LLTerrainMaterials::getMaterialType,indra/newview/llvlcomposition.cpp,212,562783,0.000232,911,617,130,2094,259.048186
+vbo pool miss,indra/llrender/llvertexbuffer.cpp,475,2114476,0.000871,486,4350,90,134575,13662.103150
+LLSkinningUtil::updateRiggingInfo,indra/newview/llskinningutil.cpp,372,3556577,0.001465,188,18917,351,121791,21388.838598
+LLSpatialGroup::changeLOD,indra/newview/llspatialpartition.cpp,755,24846535,0.010233,2289081,10,1,116662,106.131976
+lllog,indra/llui/llbutton.cpp,723,1385,0.000001,29,47,40,60,6.959064
+LLPipeline::renderDebug,indra/newview/pipeline.cpp,5267,1191227,0.000491,2546,467,70,2565,356.940090
+LLViewerWindow::updateUI,indra/newview/llviewerwindow.cpp,3822,385639306,0.158832,757,509431,49764,3616830,275472.438235
+LLGLSLShader::unbindTexture,indra/llrender/llglslshader.cpp,1211,131685,0.000054,1514,86,20,351,39.065243
+LLOcclusionCullingGroup::releaseOcclusionQueryObjectName,indra/newview/llvieweroctree.cpp,824,1057743,0.000436,76117,13,1,1503,27.966625
+LLFontGL::maxDrawableChars,indra/llrender/llfontgl.cpp,621,301976,0.000124,248,1217,10,9087,1873.752113
+Emissives,indra/newview/lldrawpoolalpha.cpp,928,2842986,0.001171,15439,184,120,6402,141.722360
+LLDrawable::setNumFacesFast,indra/newview/lldrawable.cpp,450,2354045,0.000970,1240,1898,261,17373,1724.607717
+LLVolume::generate,indra/llmath/llvolume.cpp,2053,958868,0.000395,222,4319,180,20639,4192.426201
+virtual LLTrace::AccumulatorBuffer<class LLTrace::EventAccumulator>::~AccumulatorBuffer,indra/llcommon/lltraceaccumulators.h,79,245786,0.000101,1514,162,40,5291,166.664728
+lllog,indra/newview/llmeshrepository.cpp,2235,561,0.000000,35,16,1,50,12.137690
+LLMeshRepoThread::skinInfoReceived,indra/newview/llmeshrepository.cpp,2748,11746893,0.004838,70,167812,29416,646376,143478.661957
+LLViewerTextureList::updateImagesCreateTextures,indra/newview/llviewertexturelist.cpp,1142,4351967,0.001792,757,5748,151,90562,7360.562925
+virtual LLTrace::AccumulatorBufferGroup::~AccumulatorBufferGroup,indra/llcommon/lltraceaccumulators.cpp,55,52530,0.000022,1504,34,1,371,24.353982
+LLRenderTarget::releaseColorAttachment,indra/llrender/llrendertarget.cpp,193,291,0.000000,4,72,10,141,72.601653
+LLStringUtilBase<char>::format,indra/llcommon/llstring.cpp,1804,421784,0.000174,48,8787,2104,15089,3792.684745
+LLWorld::renderPropertyLines,indra/newview/llworld.cpp,1210,76032,0.000031,757,100,60,341,34.400997
+LLVertexBuffer::destroyGLIndices,indra/llrender/llvertexbuffer.cpp,1470,4145332,0.001707,6083,681,60,1745070,23730.873987
+LLTrace::AccumulatorBufferGroup::handOffTo,indra/llcommon/lltraceaccumulators.cpp,60,8198128,0.003377,2271,3609,3336,108932,2794.795650
+LLViewerTextureList::updateImagesUpdateStats,indra/newview/llviewertexturelist.cpp,1362,29537,0.000012,757,39,30,250,13.545827
+getGeometryVolume - tangent,indra/newview/llface.cpp,2182,14190137,0.005844,2339,6066,40,76425,10763.645209
+LLViewerMedia::updateMedia,indra/newview/llviewermedia.cpp,664,32788022,0.013504,757,43313,20018,514426,60534.198537
+virtual LLSpatialPartition::cull,indra/newview/llspatialpartition.cpp,1472,666171107,0.274374,56341,11823,30,540685,33710.649332
+virtual LLTextBase::draw,indra/llui/lltextbase.cpp,1661,18950166,0.007805,7570,2503,911,20690,1729.763035
+LLOcclusionCullingGroup::checkOcclusion,indra/newview/llvieweroctree.cpp,1110,51724568,0.021304,1223185,42,1,97555,201.077187
+LLLayoutStack::updateLayout,indra/llui/lllayoutstack.cpp,469,700619,0.000289,55770,12,1,14898,73.115008
+LLImageGL::setManualImage,indra/llrender/llimagegl.cpp,1405,21249298,0.008752,1329,15988,1172,1034242,55653.925941
+LLTextBase::reflow,indra/llui/lltextbase.cpp,1974,1698169,0.000699,22710,74,20,6713,141.691481
+virtual LLDrawPoolAvatar::isDead,indra/newview/lldrawpoolavatar.cpp,126,582622,0.000240,45659,12,1,862,11.914043
+projector layout,indra/newview/llprojectorshadows.cpp,1795,29800291,0.012274,757,39366,28835,2715650,111861.766077
+LLGLSLShader::uniform4fv,indra/llrender/llglslshader.cpp,1609,35560646,0.014646,1459471,24,1,82436,90.847477
+WorldCamera,indra/newview/pipeline.cpp,3547,248452643,0.102330,2030,122390,20,873908,130891.779830
+lllog,indra/newview/pipeline.cpp,13661,30639,0.000013,515,59,10,331,31.330794
+LLTrace::AccumulatorBuffer<class LLTrace::TimeBlockAccumulator>::resize,indra/llcommon/lltraceaccumulators.h,182,603170,0.000248,1514,398,190,5681,231.294712
+LLRenderTarget::release,indra/llrender/llrendertarget.cpp,357,1983,0.000001,4,495,90,1683,791.542587
+doOcclusion - render,indra/newview/llvieweroctree.cpp,1205,31046355,0.012787,91374,339,170,15971,207.114002
+LLDrawable::addFace,indra/newview/lldrawable.cpp,401,204364,0.000084,463,441,140,14468,751.628968
+lllog,indra/llmessage/llcoproceduremanager.cpp,507,1983,0.000001,15,132,1,170,38.032881
+virtual LLVOPartGroup::updateGeometry,indra/newview/llvopartgroup.cpp,232,74930140,0.030861,22646,3308,210,147790,3654.531566
+virtual LLScrollListCtrl::addElement,indra/llui/llscrolllistctrl.cpp,3607,28086515,0.011568,1451,19356,15319,69481,6777.361381
+LLVOVolume::updateSpotLightPriority,indra/newview/llvovolume.cpp,3748,2541422,0.001047,20419,124,30,24837,210.701222
+LLImageGL::uploadImage,indra/llrender/llimagegl.cpp,814,28098384,0.011573,1230,22844,1473,1136175,68055.818388
+LLDate::toHTTPDateString,indra/llcommon/lldate.cpp,103,192111,0.000079,144,1334,271,6071,1612.725736
+LLSpatialBridge::LLSpatialBridge,indra/newview/lldrawable.cpp,1299,31519,0.000013,19,1658,311,4990,1496.058915
+lllog,indra/newview/llvovolume.cpp,1879,511,0.000000,21,24,10,150,32.472296
+LLImageGL::setSubImage,indra/llrender/llimagegl.cpp,1318,68531,0.000028,5,13706,11382,15499,1789.594856
+pass 0,indra/newview/lldrawpoolavatar.cpp,883,23273110,0.009585,29545,787,30,505950,3217.476800
+LLPerfStats::StatsRecorder::endFrame,indra/newview/llperfstats.h,205,963488,0.000397,757,1272,832,9759,463.458842
+LLOcclusionCullingGroup::doOcclusion,indra/newview/llvieweroctree.cpp,1174,37293349,0.015360,107562,346,1,19748,260.944871
+lllog,indra/newview/llviewermedia_streamingaudio.cpp,76,48652,0.000020,1,48652,48652,48652,0.000000
+LLViewerFetchedTexture::cleanup,indra/newview/llviewertexture.cpp,1347,22699,0.000009,100,226,30,561,124.252147
+Sleep2,indra/newview/llappviewer.cpp,1861,50115711,0.020641,757,66203,17523,717691,72449.913644
+lllog,indra/newview/llvoavatar.cpp,7516,40,0.000000,2,20,10,30,14.142136
+LLViewerObject::recursiveGetScaledSurfaceArea,indra/newview/llviewerobject.cpp,4374,1938475,0.000798,833,2327,60,59162,5852.765875
+df gMeshRepo,indra/newview/llappviewer.cpp,1942,565821,0.000233,757,747,380,88899,3216.903568
+virtual LLAudioEngine::idle,indra/llaudio/llaudioengine.cpp,241,17331503,0.007138,757,22894,13736,678727,36048.540798
+lllog,indra/newview/llvoavatar.cpp,7980,1573,0.000001,105,14,1,201,23.856341
+LLImageGL::createGLTexture,indra/llrender/llimagegl.cpp,1621,449888548,0.185294,1225,367255,19877,9990614,492272.065492
+lllog,indra/llui/lluictrl.cpp,367,192,0.000000,12,16,1,51,16.320651
+LLCore::HttpOpRequest::setupGetByteRange,indra/llcorehttp/_httpoprequest.cpp,427,112157,0.000046,268,418,100,5009,430.989059
+LLReflectionMap::doOcclusion,indra/newview/llreflectionmap.cpp,348,12924072,0.005323,68759,187,1,24957,453.325967
+virtual LLDrawPoolAvatar::endPostDeferredPass,indra/newview/lldrawpoolavatar.cpp,254,1398529,0.000576,2546,549,350,5962,243.776356
+LLViewerTexture::updateClass,indra/newview/llviewertexture.cpp,505,1887645,0.000777,757,2493,1413,20298,2595.873205
+LLDrawable::addFace,indra/newview/lldrawable.cpp,355,40539,0.000017,100,405,110,2034,340.795727
+virtual LLViewerObject::getAvatar,indra/newview/llviewerobject.cpp,7890,193097070,0.079530,6538098,29,1,167688,128.385602
+lllog,indra/llplugin/llpluginmessagepipe.cpp,324,147838,0.000061,3183,46,1,461,49.464956
+qtpr - defer requeue,indra/llcommon/llqueuedthread.cpp,463,10264610,0.004228,3746,2740,511,142256,2726.834042
+LLDrawable::updateXform,indra/newview/lldrawable.cpp,622,47751356,0.019667,373021,128,10,74461,426.585368
+LLDrawable::init,indra/newview/lldrawable.cpp,112,847873,0.000349,595,1424,50,5550,1190.694790
+virtual LLDrawPoolAvatar::renderShadow,indra/newview/lldrawpoolavatar.cpp,370,164202934,0.067630,441532,371,1,88047,1185.565149
+LLDrawable::updatePartition,indra/newview/lldrawable.cpp,834,3938,0.000002,165,23,10,160,18.984108
+vftuf - request created,indra/newview/llviewertexture.cpp,2407,1011515,0.000417,728,1389,881,28537,1625.139227
+lllog,indra/newview/llvoavatar.cpp,7486,44812,0.000018,1727,25,1,601,45.051773
+display - 4,indra/newview/llviewerdisplay.cpp,1045,616919941,0.254089,756,816031,446286,2118047,289528.613185
+FTM_CLEANUP,indra/newview/llappviewer.cpp,6313,28657280,0.011803,757,37856,200,2776817,107780.841578
+virtual LLVOVolume::setVolume,indra/newview/llvovolume.cpp,1280,15860730,0.006533,12623,1256,19,73540,3178.468080
+LLGLSLShader::uniform3fv,indra/llrender/llglslshader.cpp,2001,635684,0.000262,4388,144,20,1293,113.629760
+lllog,indra/newview/llproxyskins.h,469,3696,0.000002,49,75,10,200,39.096835
+LLVolumeFace::createOctree,indra/llmath/llvolume.cpp,5710,8188648,0.003373,24,341193,1122,2411259,651534.518811
+LLVOAvatar::idleUpdateNameTag,indra/newview/llvoavatar.cpp,3959,238936003,0.098410,55304,4320,1,97034,2711.742625
+lllog,indra/llui/lluictrl.cpp,379,130,0.000000,8,16,10,40,11.880356
+lllog,indra/newview/llfirstuse.cpp,151,331,0.000000,8,41,10,81,30.159102
+LLVolumeFace::createSide,indra/llmath/llvolume.cpp,6637,908243,0.000374,414,2193,200,9769,2403.394018
+LLViewerRegion::idleUpdate,indra/newview/llviewerregion.cpp,1718,6828861,0.002813,757,9020,5972,28574,2287.353588
+lllog,indra/newview/llviewerdisplay.cpp,280,130208,0.000054,2,65104,62569,67639,3585.031381
+LLVOAvatar::calculateSpatialExtents,indra/newview/llvoavatar.cpp,1632,38660067,0.015923,927,41704,3807,919645,43374.570711
+lllog,indra/newview/lltexturefetch.cpp,2710,110293,0.000045,716,154,1,61887,2310.952218
+lllog,indra/newview/lltexturefetch.cpp,1404,25553,0.000011,595,42,1,351,36.181059
+virtual LLMeshSkinInfoHandler::processData,indra/newview/llmeshrepository.cpp,4381,22880,0.000009,70,326,30,1804,328.705013
+(anonymous namespace)::make_small_picture,indra/newview/lltexturecache.cpp,107,469912,0.000194,54,8702,411,32341,5374.761397
+LLTextureFetch::cmdDoWork,indra/newview/lltexturefetch.cpp,4322,1444062,0.000595,758,1905,601,237480,9750.417963
+gl_segmented_rect_3d_tex,indra/llrender/llrender2dutils.cpp,1567,7678756,0.003163,20237,379,260,13385,386.327807
+virtual LLCore::HttpOpRequest::stageFromRequest,indra/llcorehttp/_httpoprequest.cpp,283,802566,0.000331,290,2767,491,42751,3740.205341
+proxy pose and upload,indra/newview/llproxypass.h,272,3376841762,1.390812,757,4460821,3663078,10143905,772552.269930
+virtual LLSpatialPartition::move,indra/newview/llspatialpartition.cpp,1011,318448580,0.131159,582060,547,60,920456,2478.610709
+lllog,indra/llcommon/llprocess.cpp,1185,109961,0.000045,3071,35,1,421,51.626212
+LLViewerRegion::applyCacheMiscExtras,indra/newview/llviewerregion.cpp,4238,1090201,0.000449,6630,164,1,2094,218.879079
+network,indra/newview/llappviewer.cpp,6100,6015673,0.002478,757,7946,2284,77096,15206.664872
+LLGLSLShader::unbind,indra/llrender/llglslshader.cpp,1115,2069349,0.000852,97082,21,1,14057,68.853585
+doOcclusion - push,indra/newview/llvieweroctree.cpp,1228,25687232,0.010580,91374,281,120,15931,185.837015
+virtual LLDrawPoolAvatar::beginShadowPass,indra/newview/lldrawpoolavatar.cpp,289,2829488,0.001165,13626,207,70,13797,248.506750
+virtual LLDrawable::movePartition,indra/newview/lldrawable.cpp,780,210931453,0.086876,287549,733,90,920526,3469.849493
+process_generic_streaming_message,indra/newview/llviewergenericmessage.cpp,99,1795781,0.000740,52,34534,8015,111241,23800.676045
+subimage - batched lines,indra/llrender/llimagegl.cpp,1154,21188,0.000009,5,4237,3797,4909,412.590899
+LLViewerObject::setParticleSource,indra/newview/llviewerobject.cpp,6624,204878,0.000084,59,3472,1623,5430,583.185071
+LLInventoryItemsList::idle,indra/newview/llinventoryitemslist.cpp,166,426827,0.000176,757,563,301,1473,127.915843
+LLGLSLShader::uniformMatrix4fv,indra/llrender/llglslshader.cpp,1734,29687168,0.012227,2142127,13,1,76134,74.420981
+gen_buffer,indra/llrender/llvertexbuffer.cpp,296,11895,0.000005,412,28,1,351,37.504679
+LLMeshRepository::notifyLoadedMeshes,indra/newview/llmeshrepository.cpp,4881,44848932,0.018472,7425,6040,1293,502423,12250.788844
+lllog,indra/newview/llviewermessage.cpp,5412,40,0.000000,1,40,40,40,0.000000
+tfwdw - WAIT_HTTP_RESOURCE,indra/newview/lltexturefetch.cpp,1594,107630,0.000044,113,952,491,4007,620.909256
+virtual LLVOAvatar::updateGeometry,indra/newview/llvoavatar.cpp,8619,30971,0.000013,257,120,60,371,30.780282
+virtual LLUIImageList::getUIImage,indra/newview/llviewertexturelist.cpp,1830,989755,0.000408,11399,86,40,2986,118.183322
+vftuf - current < min,indra/newview/llviewertexture.cpp,2345,155935,0.000064,12592,12,1,922,14.030258
+LLGLSLShader::uniform3f,indra/llrender/llglslshader.cpp,1387,2601968,0.001072,191297,13,1,26430,64.187914
+process_avatar_animation,indra/newview/llviewermessage.cpp,5266,31329102,0.012903,598,52389,2825,4920586,283900.542539
+tfwdw - LOAD_FROM_TEXTURE_CACHE,indra/newview/lltexturefetch.cpp,1296,11102290,0.004573,1550,7162,1,139655,5706.983540
+LLDrawPoolAvatar::endDeferredRigid,indra/newview/lldrawpoolavatar.cpp,608,285163,0.000117,2028,140,40,12915,293.780236
+lllog,indra/llmessage/llcorehttputil.cpp,280,68700,0.000028,1,68700,68700,68700,0.000000
+lllog,indra/llfilesystem/lldiskcache.cpp,188,441,0.000000,1,441,441,441,0.000000
+LLVolumeImplFlexible::updateClass,indra/newview/llflexibleobject.cpp,95,10521971,0.004334,757,13899,2605,51558,8401.692497
+FTM_PROCESS_MESSAGES,indra/llmessage/lltemplatemessagereader.cpp,538,283911702,0.116934,3907,72667,1624,4936914,126508.674129
+lllog,indra/newview/aoengine.cpp,3946,210,0.000000,4,52,40,60,9.591663
+lllog,indra/newview/pipeline.cpp,14002,56924,0.000023,516,110,9,3878,178.531105
+lllog,indra/llmessage/llcorehttputil.cpp,1376,64192,0.000026,1,64192,64192,64192,0.000000
+LLImageGL::deleteTextures,indra/llrender/llimagegl.cpp,1393,42418,0.000017,1125,37,1,682,47.907523
+LLPipeline::updateMoveNormalAsync,indra/newview/pipeline.cpp,2359,25891458,0.010664,70317,368,80,54173,778.435341
+deferred,indra/newview/pipeline.cpp,10600,3700823852,1.524249,1060,3491343,29946,22477973,2232388.142219
+LLTrace::AccumulatorBuffer<class LLTrace::EventAccumulator>::resize,indra/llcommon/lltraceaccumulators.h,182,394982,0.000163,1514,260,101,1483,157.958360
+LLPerfStats::StatsRecorder::doUpd,indra/newview/llperfstats.h,313,942339,0.000388,8327,113,10,1733,101.084197
+LLCore::HttpOpRequest::prepareRequest,indra/llcorehttp/_httpoprequest.cpp,571,2881085,0.001187,291,9900,1684,241121,15505.614136
+LLImageGL::syncUploadedTexture,indra/llrender/llimagegl.cpp,1850,416382140,0.171494,1225,339903,14207,9957141,466905.330866
+lllog,indra/newview/llvoavatar.cpp,11412,7055,0.000003,609,11,1,180,14.445906
+virtual LLScrollListCtrl::addRow,indra/llui/llscrolllistctrl.cpp,3617,17196231,0.007083,1451,11851,8576,61266,5074.912208
+LLVOAvatar::calculateUpdateRenderComplexity,indra/newview/llvoavatar.cpp,13018,36241721,0.014927,2557,14173,1,1904312,112996.115276
+LL::WorkQueueBase::postTo,indra/llcommon/workqueue.h,503,623411,0.000257,1225,508,40,20038,830.113410
+lllog,indra/newview/llviewerassetstorage.cpp,702,22313,0.000009,1,22313,22313,22313,0.000000
+lllog,indra/newview/llviewerwindow.cpp,1228,911,0.000000,3,303,120,641,292.525213
+lllog,indra/newview/llviewermessage.cpp,4713,211,0.000000,5,42,10,100,44.601009
+calcPixelArea - rigged,indra/newview/llface.cpp,2424,1126463132,0.463954,1521867,740,30,117934,610.189801
+display - 2,indra/newview/llviewerdisplay.cpp,950,7304666418,3.008555,757,9649493,6811860,17656013,1738296.288824
+LLViewerTextureList::updateImagesLoadingFastCache,indra/newview/llviewertexturelist.cpp,1244,397238,0.000164,756,525,10,74491,4623.174795
+LLCore::HttpLibcurl::processTransport,indra/llcorehttp/_httplibcurl.cpp,449,122416187,0.050419,7922,15452,1343,750073,33514.110425
+LLRenderPass::pushUntexturedRiggedBatches,indra/newview/lldrawpool.cpp,566,320009791,0.131802,70411,4544,1,2195624,22922.370070
+LLVOVolume::updateTextureVirtualSize,indra/newview/llvovolume.cpp,927,336004016,0.138389,126998,2645,9,171926,2503.330205
+LLMemory::updateMemoryInfo,indra/llcommon/llmemory.cpp,112,644353,0.000265,43,14984,12554,23394,2318.271405
+LLGLSLShader::uniform4fv,indra/llrender/llglslshader.cpp,2041,114032,0.000047,1590,71,1,1022,55.473680
+LLFontGL::getWidthF32,indra/llrender/llfontgl.cpp,553,3698024,0.001523,8783,421,1,70764,1007.949818
+lllog,indra/newview/llvoavatar.cpp,7469,1,0.000000,1,1,1,1,0.000000
+sort alpha groups,indra/newview/pipeline.cpp,4130,6242941,0.002571,7581,823,1,76185,2366.042291
+tracy::GpuCtx::Collect,build-vc180-64/packages/include/tracy/tracy/TracyOpenGL.hpp,144,28596179,0.011778,1982,14427,320,283758,17002.586670
+Clear stats maps,indra/newview/llperfstats.cpp,231,436165,0.000180,1514,288,10,5190,262.897313
+FTM_HUD_EFFECTS,indra/newview/llappviewer.cpp,6337,2898833,0.001194,757,3829,1624,93858,8188.275007
+process_terse_object_update_improved,indra/newview/llviewermessage.cpp,4662,23056028,0.009496,292,78959,14387,209417,35197.755763
+update rig info - get key,indra/newview/llvoavatar.cpp,12435,7997300,0.003294,927,8627,40,34015,6018.676759
+LLEnvironment::update,indra/newview/llenvironment.cpp,1779,46308616,0.019073,1061,43646,3126,135797,25864.015168
+getGeometryVolume - indices tail,indra/newview/llface.cpp,1519,130903,0.000054,9068,14,1,852,17.789881
+LLViewerJoystick::scanJoystick,indra/newview/llviewerjoystick.cpp,1429,48286,0.000020,757,63,40,350,31.297408
+lllog,indra/newview/llmeshrepository.cpp,2355,521,0.000000,5,104,10,181,86.419037
+LLTrace::PeriodicRecording::getPeriodMeanPerSec,indra/llcommon/lltracerecording.h,564,11063299,0.004557,3028,3653,802,30848,1974.213306
+virtual LLVOVolume::updateLOD,indra/newview/llvovolume.cpp,2055,76244830,0.031403,425267,179,30,81635,321.552048
+LLViewerObject::unpackParticleSource,indra/newview/llviewerobject.cpp,6656,9951251,0.004099,10351,961,521,41118,995.504900
+LLCore::HttpOpRequest::readCallback,indra/llcorehttp/_httpoprequest.cpp,953,8757,0.000004,5,1751,722,2845,909.892301
+LLVolumeFace::create,indra/llmath/llvolume.cpp,5194,1042039,0.000429,564,1847,220,10845,2255.275296
+LLQueuedThread::addRequest,indra/llcommon/llqueuedthread.cpp,249,4703899,0.001937,1582,2973,450,31881,2715.569276
+lllog,indra/llprimitive/llprimitive.cpp,1429,85036,0.000035,8066,10,1,772,12.008460
+LLRenderPass::pushRiggedGLTFBatches,indra/newview/lldrawpool.cpp,1050,39006628,0.016066,10461,3728,1,83138,8319.519562
+LLVolumeFace::resizeIndices,indra/llmath/llvolume.cpp,6574,338772,0.000140,916,369,40,37141,1598.521317
+proxy face submit,indra/newview/llproxypass.h,371,752735706,0.310027,63293,11892,5210,904796,10979.762738
+System Messages,indra/newview/llappviewer.cpp,1697,62770,0.000026,757,82,60,251,26.605038
+LLError::Log::shouldLog,indra/llcommon/llerror.cpp,1378,10009,0.000004,4,2502,952,3246,1047.473309
+virtual LLPhysicsMotionController::onUpdate,indra/newview/llphysicsmotion.cpp,456,382061325,0.157359,16525,23120,30,143342,22008.440697
+virtual LLQueuedThread::update,indra/llcommon/llqueuedthread.cpp,143,10618295,0.004373,2271,4675,1523,108065,4194.412242
+lllog,indra/llcommon/llmemory.cpp,201,23915,0.000010,1,23915,23915,23915,0.000000
+LLPipeline::renderAlphaObjects,indra/newview/pipeline.cpp,7777,265707144,0.109436,12008,22127,20,353747,43143.638394
+LLTextureCache::readFromFastCache,indra/newview/lltexturecache.cpp,725,257827,0.000106,63,4092,20,72948,12498.219189
+LLTrace::PeriodicRecording::nextPeriod,indra/llcommon/lltracerecording.cpp,455,30785699,0.012680,757,40668,34505,144730,6292.289002
+LLViewerTextureList::findImage,indra/newview/llviewertexturelist.cpp,714,36117802,0.014876,124409,290,20,79110,561.405644
+lllog,indra/llmessage/lltemplatemessagereader.cpp,608,76783,0.000032,7279,10,1,842,19.067939
+df processMiscNativeEvents,indra/newview/llappviewer.cpp,1692,126340208,0.052035,757,166895,3426,28610215,1255090.332676
+UI updateClass,indra/newview/llviewerwindow.cpp,3843,19723974,0.008124,757,26055,17353,185923,12777.535493
+LLPerfStats::updateClass,indra/newview/llperfstats.cpp,302,10316401,0.004249,757,13628,9237,77257,6063.000288
+LL::WorkQueueBase::postTo,indra/llcommon/workqueue.h,503,5549,0.000002,5,1109,1002,1272,111.175537
+LLCore::HttpOpRequest::curlSslCtxCallback,indra/llcorehttp/_httpoprequest.cpp,1172,9729,0.000004,6,1621,1072,1854,277.160964
+lllog,indra/newview/lltoolpie.cpp,951,90,0.000000,1,90,90,90,0.000000
+lllog,indra/newview/llgltfmateriallist.cpp,260,1567,0.000001,47,33,1,101,26.649088
+LLViewerObject::initRenderMaterial,indra/newview/llviewerobject.cpp,6053,649953,0.000268,1182,549,40,7043,597.170626
+virtual LLDrawPoolTerrain::renderShadow,indra/newview/lldrawpoolterrain.cpp,208,773872,0.000319,5430,142,1,6693,605.231017
+lllog,indra/llaudio/llaudioengine_soloud.cpp,467,171,0.000000,4,42,40,50,4.932883
+lllog,indra/llfilesystem/lldir.cpp,699,401,0.000000,3,133,121,150,14.866069
+LLTrace::AccumulatorBuffer<class LLTrace::TimeBlockAccumulator>::getDefaultBuffer,indra/llcommon/lltraceaccumulators.h,223,67019,0.000028,2742,24,1,742,30.645631
+virtual LLMeshHandlerBase::onCompleted,indra/newview/llmeshrepository.cpp,3887,215087567,0.088588,154,1396672,480,19568765,2689441.171737
+ARC - face list,indra/newview/llvovolume.cpp,4625,4939568,0.002034,12040,410,10,4238,240.688589
+virtual LLViewerJointMesh::drawShape,indra/newview/llviewerjointmesh.cpp,213,26597620,0.010955,182150,146,1,76696,445.448831
+Env Update,indra/newview/llviewerdisplay.cpp,1357,1385174,0.000571,304,4556,3227,19216,1467.275678
+LLTrace::AccumulatorBuffer<class LLTrace::TimeBlockAccumulator>::addSamples,indra/llcommon/lltraceaccumulators.h,112,3372409,0.001389,6056,556,270,15459,303.991416
+proxy state restore,indra/newview/llproxypass.h,377,7290284,0.003003,32263,225,80,14657,376.231287
+LLTrace::AccumulatorBuffer<class LLTrace::SampleAccumulator>::resize,indra/llcommon/lltraceaccumulators.h,182,591244,0.000244,1514,390,150,22362,616.229981
+FixBadDiscardLevel,indra/newview/lltexturecache.cpp,757,22793,0.000009,3,7597,6242,8416,1182.419130
+LLFontGL::render,indra/llrender/llfontgl.cpp,159,77148886,0.031775,61394,1256,1,95611,1423.920501
+LLFileSystem::getMaxSize,indra/llfilesystem/llfilesystem.cpp,351,1466,0.000001,41,35,30,50,6.064239
+LLViewerObjectList::killObject,indra/newview/llviewerobjectlist.cpp,1688,10371548,0.004272,423,24519,2655,1689164,106313.622809
+shadow fullbright alpha masked,indra/newview/pipeline.cpp,12046,18483700,0.007613,12008,1539,120,81665,2276.855896
+FTM_WINDOW_CHECK_SETTINGS,indra/newview/llviewerwindow.cpp,7208,94083,0.000039,757,124,80,1042,62.946133
+lllog,indra/newview/llviewerobject.cpp,1567,27332,0.000011,502,54,1,391,66.334271
+LLPath::genNGon,indra/llmath/llvolume.cpp,1236,295549,0.000122,149,1983,411,8045,1924.457895
+LLFace::getTextureVirtualSize,indra/newview/llface.cpp,2352,266926885,0.109939,396437,673,1,118285,623.752302
+df resumeMainloopTimeout,indra/newview/llappviewer.cpp,1976,882538,0.000363,757,1165,821,6091,454.871767
+virtual LLTextureCacheWorker::finishWork,indra/newview/lltexturecache.cpp,371,2710376,0.001116,854,3173,430,21370,2251.872049
+projector sweep,indra/newview/llprojectorshadows.cpp,1677,64415038,0.026530,757,85092,63671,217843,18368.677800
+lllog,indra/newview/llavatarrenderinfoaccountant.cpp,380,171,0.000000,4,42,40,50,4.932883
+df Display,indra/newview/llappviewer.cpp,1825,16220934347,6.680876,756,21456262,16068226,43774803,3996706.440922
+LLVolume::getLoDTriangleCounts,indra/llmath/llvolume.cpp,3772,232678,0.000096,1669,139,1,1032,115.839064
+virtual LLDrawPoolAvatar::endShadowPass,indra/newview/lldrawpoolavatar.cpp,357,437880,0.000180,13626,32,20,1082,23.771394
