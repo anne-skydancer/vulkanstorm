@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Loaded by the sequential analysis step for runs that include C++ on the Linux runner.
+// Loaded by the sequential analysis step on the Linux runner.
 'use strict';
 
 const { execFileSync } = require('node:child_process');
-const { readFileSync, readdirSync, writeSync } = require('node:fs');
+const { closeSync, fstatSync, openSync, readFileSync, readdirSync, readSync, writeSync } = require('node:fs');
+const { join } = require('node:path');
 const { isMainThread, Worker, workerData } = require('node:worker_threads');
 
 // Include CPU and writes from children collected by their parents between samples.
@@ -35,22 +36,75 @@ function sample(pid = process.pid, root = '/proc') {
     return { ticks, bytes, disk, processes };
 }
 
-function report(previous, current, hz, seconds) {
+// A chatty log can be large. Only inspect the end, and never print its contents.
+function exitedSuccessfully(file) {
+    const fd = openSync(file, 'r');
+    try {
+        const tail = Buffer.alloc(256);
+        const offset = Math.max(0, fstatSync(fd).size - tail.length);
+        const bytes = readSync(fd, tail, 0, tail.length, offset);
+        return /^\[E \d{2}:\d{2}:\d{2} \d+\] Extractor exited successfully\r?$/m.test(tail.toString('utf8', 0, bytes));
+    } finally {
+        closeSync(fd);
+    }
+}
+
+// CodeQL 2.27.7 writes the command list before extraction, then nested
+// per-invocation logs. Retries and partial extractions can make these counts
+// differ. Neither count measures work remaining in the whole analysis.
+function cppProgress(logDir) {
+    let planned;
+    const confirmed = new Set();
+    return () => {
+        try {
+            if (planned === undefined) {
+                const commands = JSON.parse(readFileSync(join(logDir, 'extraction_commands.json'), 'utf8'));
+                if (!Array.isArray(commands)) return '';
+                planned = commands.length;
+            }
+            const plan = ` | C++ planned commands ${planned}`;
+            let files;
+            try {
+                files = readdirSync(join(logDir, 'extractor'), { recursive: true, withFileTypes: true });
+            } catch {
+                return plan + ' | successful extractor exits unavailable';
+            }
+            for (const entry of files) {
+                if (!entry.isFile() || !entry.name.endsWith('.log')) continue;
+                const file = join(entry.parentPath, entry.name);
+                if (confirmed.has(file)) continue;
+                try {
+                    if (exitedSuccessfully(file)) confirmed.add(file);
+                } catch {
+                    // A disappearing or unreadable file proves no exit. Retry next minute.
+                }
+            }
+            return plan + ` | confirmed successful extractor exits ${confirmed.size}`;
+        } catch {
+            // The plan may not exist yet, or may still be written.
+            return '';
+        }
+    };
+}
+
+function report(previous, current, hz, seconds, progress = '') {
     const delta = (key, divisor) => current[key] < previous[key] ? 'unavailable'
         : ((current[key] - previous[key]) / divisor).toFixed(1);
     return `CodeQL | last ${seconds}s | CPU seconds ${delta('ticks', hz)}` +
         ` | writes incl. pipes (MiB) ${delta('bytes', 1048576)}` +
-        ` | disk writes (MiB) ${delta('disk', 1048576)} | live processes ${current.processes}`;
+        ` | disk writes (MiB) ${delta('disk', 1048576)} | live processes ${current.processes}` + progress;
 }
 
 function monitor() {
     const hz = Number(execFileSync('getconf', ['CLK_TCK'], { timeout: 5000 }));
+    const temp = process.env.CODEQL_ACTION_TEMP || process.env.RUNNER_TEMP;
+    const progress = temp ? cppProgress(join(temp, 'codeql_databases', 'cpp', 'log')) : () => '';
     let previous = sample(), start = performance.now();
     // Write directly so synchronous work on the action's main thread cannot delay output.
     writeSync(1, 'CodeQL | reporting process tree activity every 60s\n');
     setInterval(() => {
         const current = sample(), now = performance.now();
-        writeSync(1, report(previous, current, hz, Math.round((now - start) / 1000)) + '\n');
+        writeSync(1, report(previous, current, hz, Math.round((now - start) / 1000), progress()) + '\n');
         previous = current;
         start = now;
     }, 60000);
@@ -70,4 +124,4 @@ if (!isMainThread && workerData === 'codeql-progress') {
     }
 }
 
-module.exports = { sample, report };
+module.exports = { sample, report, cppProgress };

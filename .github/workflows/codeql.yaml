@@ -3,7 +3,7 @@
 #
 # CodeQL code scanning (replaces GitHub's default setup).
 # Run all four languages on pull requests, line pushes, daily and on demand.
-# C/C++ uses build mode none. The daily run refreshes the default-branch database.
+# C/C++ uses build mode none. The daily run scans the default branch.
 # GitHub can post a neutral comparison after the first upload. Verify each
 # processed upload for this run and commit before reporting completion.
 name: Vulkanstorm CodeQL
@@ -51,6 +51,14 @@ jobs:
         id: scan
         env:
           NODE_OPTIONS: --require=./scripts/ci_codeql_progress.cjs
+          # C++ extractor level 2 is chatty. Keep debug artifact uploads off.
+          CODEQL_ACTION_EXTRA_OPTIONS: >-
+            {"database":{
+              "trace-command":["--verbosity=progress++","--extractor-option=cpp.log_verbosity=2"],
+              "finalize":["--verbosity=progress++"],
+              "run-queries":["--verbosity=progress++"],
+              "interpret-results":["--verbosity=progress++"]
+            }}
         with:
           upload: never
       - name: Check completeness and retain the existing language categories
