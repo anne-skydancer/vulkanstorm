@@ -11,19 +11,20 @@
 //    really worn only if the current region announced it (sent an object update for it) after the last
 //    region change began.  The start time rules out a return to the region that created the phantom (A to B
 //    to A); the host rules out late updates from the old region.
-//  - A missing item is asked for in rounds: round 1 asks again (ADD), the next rounds take the item off and wear
-//    it again by item.  At most 3 rounds per item per arrival, 10 s apart, then the item is refused.
+//  - Ask for a missing item again and allow a single rewear per arrival.
+//    Further requests are ADD only and back off while delivery is slow.
+//    A late response does not imply refusal.
 
 #ifndef LL_LLOUTFITCHECK_H
 #define LL_LLOUTFITCHECK_H
 
 namespace LLOutfitCheck
 {
-    constexpr int    MAX_ROUNDS = 3;                // per item per arrival
-    constexpr double ROUND_SPACING = 10.0;          // seconds between two rounds of one item
-    constexpr double QUIET_AFTER_ARRIVAL = 5.0;     // earliest check after an arrival
-    constexpr double QUIET_AFTER_ATTACHMENT = 2.0;  // no attachment arrived for this long
-    constexpr double LATEST_CHECK = 15.0;           // the check runs at the latest this long after the arrival
+    constexpr double ROUND_SPACING = 10.5;         // first retry, then back off
+    constexpr double QUIET_AFTER_ARRIVAL = 5.25;
+    constexpr double QUIET_AFTER_ATTACHMENT = 2.1;
+    constexpr double LATEST_CHECK = 15.75;
+    constexpr double REQUEST_LIFETIME = 31.5;
     constexpr double GATE_LIMIT = 30.0;             // a held teleport asks the user after this long (forced teleport)
     constexpr double GATE_LIMIT_USER = 10.0;        // the same for a teleport the user asked for
     constexpr double PENDING_LINK_STALE = 5.0;      // a COF link request older than this counts as done for the gate
@@ -129,7 +130,7 @@ namespace LLOutfitCheck
             || (since_arm >= QUIET_AFTER_ARRIVAL && now - last_arrival_time >= QUIET_AFTER_ATTACHMENT);
     }
 
-    enum class Action { Wait, Add, Rewear, Refuse };
+    enum class Action { Wait, Add, Rewear };
 
     struct RetryState
     {
@@ -145,20 +146,17 @@ namespace LLOutfitCheck
         {
             return Action::Wait;
         }
-        if (s.rounds > 0 && now - s.last_round < ROUND_SPACING)
+        // Double the interval up to 84 seconds. Keep accepting a late
+        // delivery until the item is worn, removed from the COF or blocked.
+        const int factor = s.rounds <= 1 ? 1 : s.rounds == 2 ? 2 : s.rounds == 3 ? 4 : 8;
+        if (s.rounds && now - s.last_round < ROUND_SPACING * factor)
         {
             return Action::Wait;
         }
-        if (s.rounds >= MAX_ROUNDS)
-        {
-            return Action::Refuse;
-        }
-        return s.rounds == 0 ? Action::Add : Action::Rewear;
+        return s.rounds == 1 ? Action::Rewear : Action::Add;
     }
 
-    // What a round does.  Every round asks again (ADD); a round that takes the item off first (round 2 and 3)
-    // does so only when a local object exists, and by item.  An item with no local object gets another ADD.
-    // Whether the COF link survives that detach is decided by keepCofLink.
+    // Only the second request may detach, and only with a local object.
     struct RoundPlan
     {
         bool add;
@@ -203,10 +201,6 @@ namespace LLOutfitCheck
         {
             ++s.rounds;
             s.last_round = now;
-        }
-        else if (a == Action::Refuse)
-        {
-            s.refused = true;
         }
     }
 }

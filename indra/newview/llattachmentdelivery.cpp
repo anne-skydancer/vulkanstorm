@@ -4,6 +4,7 @@
 #include "llattachmentdelivery.h"
 #include "llagent.h"
 #include "llthread.h"
+#include "llviewercontrol.h"
 #include "llviewerjointattachment.h"
 #include "llviewerobjectlist.h"
 #include "llviewerregion.h"
@@ -141,8 +142,8 @@ struct Session
         return deferredChildren.size() < max_deferred;
     }
 
-    // Check delivery against the live scene. Decloud can time out with a
-    // bare avatar, and local baking can continue after every root arrived.
+    // Check delivery against the live scene. Baking and elapsed time
+    // cannot establish whether the simulator supplied the requested roots.
     // Never walk linked children or depend on the profiling window here.
     static bool missingRoots(LLVOAvatar& av, const Outfit& outfit)
     {
@@ -222,6 +223,9 @@ struct Session
             region->updateInterestListMode();
             return;
         }
+        // Preserve mode negotiation, manual resets and targeted child recovery.
+        static LLCachedControl<bool> periodic_reset(gSavedSettings, "AutomaticAttachmentInterestReset");
+        if (!periodic_reset) return;
         for (const auto& [id, person] : people)
         {
             auto* live = gObjectList.findObject(id);
@@ -352,6 +356,17 @@ void appearance(LLVOAvatar& avatar, Outfit&& outfit)
     person->outfitRegion = avatar.getRegion();
     ++person->revision;
     person->outfit = std::move(outfit);
+}
+
+bool pendingOutfit(LLVOAvatar& avatar)
+{
+    if (!session || avatar.isSelf() || avatar.isUIAvatar() || avatar.isControlAvatar() ||
+        avatar.mIsDummy || avatar.isDead()) return false;
+    const Wearer* person = lookup(avatar);
+    // No accepted appearance for this instance and region is different from
+    // an accepted appearance with an empty list.
+    return !person || !person->revision || !person->outfitRegion ||
+           person->outfitRegion != avatar.getRegion() || Session::missingRoots(avatar, person->outfit);
 }
 
 void depart(LLVOAvatar& avatar)

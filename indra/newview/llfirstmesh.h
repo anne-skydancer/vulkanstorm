@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
-// First presentation only. The wearer owns the one-way visible latch, so
-// neither a later LOD transition nor a new outfit can hide a visible avatar.
+// First presentation of an outfit. Only the wearer can rearm the cloud
+// after an incomplete accepted outfit change. LOD transitions cannot.
 namespace llfirstmesh
 {
 struct Budget

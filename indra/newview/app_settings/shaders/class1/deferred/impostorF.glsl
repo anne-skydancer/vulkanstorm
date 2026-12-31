@@ -33,12 +33,12 @@ uniform float minimum_alpha;
 uniform sampler2D diffuseMap;
 uniform sampler2D normalMap;
 uniform sampler2D specularMap;
+uniform int material_attachments;
+#if defined(HAS_EMISSIVE)
+uniform sampler2D emissiveMap;
+#endif
 
 in vec2 vary_texcoord0;
-
-vec3 linear_to_srgb(vec3 c);
-
-vec4 encodeNormal(vec3 n, float env, float gbuffer_flag);
 
 void main()
 {
@@ -54,9 +54,17 @@ void main()
 
     frag_data[0] = vec4(col.rgb, 0.0);
     frag_data[1] = spec;
-    frag_data[2] = vec4(norm.xyz, GBUFFER_FLAG_HAS_ATMOS);
+    // The alpha mask owns diffuse.a. Material type lives in normal.a.
+    // Read that discrete flag without interpolating across a material seam.
+    // Alpha-only pixels and solid silhouettes retain the legacy path.
+    ivec2 size = textureSize(normalMap, 0);
+    ivec2 pixel = clamp(ivec2(vary_texcoord0 * vec2(size)), ivec2(0), size - 1);
+    bool pbr = material_attachments >= 3 &&
+               GET_GBUFFER_FLAG(texelFetch(normalMap, pixel, 0).a, GBUFFER_FLAG_HAS_PBR);
+    frag_data[2] = vec4(norm.xyz, pbr ? GBUFFER_FLAG_HAS_PBR : GBUFFER_FLAG_HAS_ATMOS);
 
 #if defined(HAS_EMISSIVE)
-    frag_data[3] = vec4(0);
+    frag_data[3] = pbr && material_attachments >= 4
+        ? vec4(texelFetch(emissiveMap, pixel, 0).rgb, 0.0) : vec4(0.0);
 #endif
 }

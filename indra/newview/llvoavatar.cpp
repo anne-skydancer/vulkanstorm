@@ -234,7 +234,7 @@ const U32 LLVOAvatar::VISUAL_COMPLEXITY_UNKNOWN = 0;
 const F64 HUD_OVERSIZED_TEXTURE_DATA_SIZE = 1024 * 1024;
 
 const F32 MAX_TEXTURE_WAIT_TIME_SEC = 60.f;
-const F32 MAX_ATTACHMENT_WAIT_TIME_SEC = 180; // owner, 2026-12-26
+const F32 MAX_ATTACHMENT_WAIT_TIME_SEC = 189.f; // mesh grace only, missing roots never time out
 
 const S32 MIN_NONTUNED_AVS = 5;
 
@@ -764,7 +764,6 @@ LLVOAvatar::LLVOAvatar(const LLUUID& id,
     mPreviousFullyLoaded(false),
     mFullyLoadedInitialized(false),
     mSimAttachmentCount(0),
-    mLastCloudAttachmentCount(-1),
     mFullyLoadedFrameCounter(0),
     mVisualComplexity(VISUAL_COMPLEXITY_UNKNOWN),
     mLoadedCallbacksPaused(false),
@@ -3828,7 +3827,6 @@ void LLVOAvatar::idleUpdateLoadingEffect()
             if (mFirstFullyVisible)
             {
                 mFirstFullyVisible = false;
-                mLastCloudAttachmentCount = getSimAttachmentCount();
                 mFirstDecloudTime = mFirstAppearanceMessageTimer.getElapsedTimeF32();
                 if (isSelf())
                 {
@@ -9900,30 +9898,11 @@ bool LLVOAvatar::updateIsFullyLoaded()
             loading = mWaitingForMeshes;
         }
 
-        // compare amount of attachments to one reported by simulator
-        if (!isSelf() && mLastCloudAttachmentCount < getSimAttachmentCount() && getSimAttachmentCount() > 0)
+        // The accepted outfit identifies deliverable roots. A stale local
+        // count, a rejected appearance or a timeout cannot grant visibility.
+        if (!loading)
         {
-            S32 attachment_count = getAttachmentCount();
-            if (mLastCloudAttachmentCount != attachment_count)
-            {
-                mLastCloudAttachmentCount = attachment_count;
-                if (attachment_count != getSimAttachmentCount())
-                {
-                    // attachment count changed, but still below desired, wait for more updates
-                    mLastCloudAttachmentChangeTime.reset();
-                    loading = true;
-                }
-            }
-            else if (mLastCloudAttachmentChangeTime.getElapsedTimeF32() < MAX_ATTACHMENT_WAIT_TIME_SEC)
-            {
-                // waiting
-                loading = true;
-            }
-            else if (!loading)
-            {
-                // for hasFirstFullAttachmentData
-                mLastCloudAttachmentCount = getSimAttachmentCount();
-            }
+            loading = LLAttachmentDelivery::pendingOutfit(*this);
         }
     }
     updateRezzedStatusTimers(rez_status);
@@ -10041,13 +10020,9 @@ bool LLVOAvatar::processFullyLoadedChange(bool loading)
 
 bool LLVOAvatar::isFullyLoaded() const
 {
-    return (mRenderUnloadedAvatar && !isSelf()) || mFullyLoaded;
-}
-
-bool LLVOAvatar::hasFirstFullAttachmentData() const
-{
-    return !mFirstFullyVisible // Avatar is fully visible, have all data
-        || mLastCloudAttachmentCount >= getSimAttachmentCount();
+    // A force-render preference must not expose an incomplete remote outfit.
+    return mFullyLoaded || (mRenderUnloadedAvatar && !isSelf() &&
+                            (!mFirstFullyVisible || mIsDummy || isUIAvatar() || isControlAvatar()));
 }
 
 bool LLVOAvatar::isTooComplex() const
@@ -11075,7 +11050,6 @@ void LLVOAvatar::parseAppearanceMessage(LLMessageSystem* mesgsys, LLAppearanceMe
     S32    attach_count = mesgsys->getNumberOfBlocksFast(_PREHASH_AttachmentBlock);
     LL_DEBUGS("AVAppearanceAttachments") << "Agent " << getID() << " has "
                                          << attach_count << " attachments" << LL_ENDL;
-    const S32 old_size = getSimAttachmentCount();
     auto& outfit = contents.mOutfit;
     for (S32 attach_i = 0; attach_i < attach_count; attach_i++)
     {
@@ -11094,19 +11068,6 @@ void LLVOAvatar::parseAppearanceMessage(LLMessageSystem* mesgsys, LLAppearanceMe
             // Worn, but the simulator has no id for it yet: a later list names it. It counts as still to come,
             // so the cloud does not end on a list that looks empty.
             outfit.unnamed.push_back(attach_point);
-        }
-    }
-
-    // Keep the historical count and timer behavior, even for an appearance
-    // whose visual parameters are rejected later. Only accepted lists own tasks.
-    mSimAttachmentCount = outfit.size();
-    if (old_size != getSimAttachmentCount())
-    {
-        mLastCloudAttachmentCount = 0;
-        mLastCloudAttachmentChangeTime.reset();
-        if (!isFullyLoaded())
-        {
-            mFullyLoadedTimer.reset();
         }
     }
 
@@ -11348,7 +11309,21 @@ void LLVOAvatar::processAvatarAppearance( LLMessageSystem* mesgsys )
 
     // <FS:Ansariel> [Legacy Bake]
     setIsUsingServerBakes(appearance_version > 0);
+    mSimAttachmentCount = contents->mOutfit.size();
     LLAttachmentDelivery::appearance(*this, std::move(contents->mOutfit));
+    // Check identity even when a new outfit has the same number of roots.
+    // Re-enter the cloud path only on an incomplete accepted update.
+    if (LLAttachmentDelivery::pendingOutfit(*this))
+    {
+        if (!mFirstFullyVisible)
+        {
+            mFirstMesh = {};
+            mWaitingForMeshes = false;
+        }
+        mFirstFullyVisible = true;
+        mFullyLoaded = false;
+        mFullyLoadedTimer.reset();
+    }
     mLastProcessedAppearance = contents;
 
     bool slam_params = false;

@@ -35,6 +35,153 @@ class ViewerLoadingBounds(unittest.TestCase):
             subprocess.run(command, check=True, cwd=work, env=env)
             subprocess.run([str(work / "test.exe")], check=True, cwd=work, env=env)
 
+    def test_outfit_visibility_and_interest_reset(self):
+        """Use the production identity, live-root and periodic reset checks."""
+        src = "indra/newview/llattachmentdelivery.cpp"
+        hdr = "indra/newview/llattachmentdelivery.h"
+        self.compile_and_run(r"""
+#include <array>
+#include <cassert>
+#include <chrono>
+#include <map>
+#include <vector>
+using U8 = unsigned char;
+using S32 = int;
+using U32 = unsigned;
+using LLUUID = unsigned;
+bool reset = false;
+int gSavedSettings;
+template<class T> struct LLCachedControl {
+    LLCachedControl(int, const char*) {}
+    operator bool() const { return reset; }
+};
+struct LLViewerRegion {
+    int resets = 0, modes = 0;
+    bool ready = true;
+    bool isAlive() const { return true; }
+    bool capabilitiesReceived() const { return true; }
+    bool isCapabilityAvailable(const char*) const { return true; }
+    bool interestList360Ready() const { return ready; }
+    void updateInterestListMode() { ++modes; }
+    void resetInterestList() { ++resets; }
+    auto& getHost() { return *this; }
+    unsigned getAddress() const { return 0; }
+    unsigned getPort() const { return 0; }
+} here, there;
+struct LLVOAvatar;
+struct Joint {
+    bool hud = false;
+    std::vector<LLVOAvatar*> mAttachedObjects;
+    bool getIsHUDAttachment() const { return hud; }
+    S32 getNumObjects() const { return S32(mAttachedObjects.size()); }
+    bool isObjectAttached(const LLVOAvatar* av) const {
+        for(auto* obj : mAttachedObjects) if(obj == av) return true;
+        return false;
+    }
+};
+struct LLVOAvatar {
+    LLViewerRegion* region = &here;
+    LLVOAvatar* parent = nullptr;
+    bool mIsDummy = false, dead = false, self = false;
+    std::map<int,Joint*> mAttachmentPoints;
+    auto getRegion() const { return region; }
+    auto getParent() const { return parent; }
+    bool isSelf() const { return self; }
+    bool isDead() const { return dead; }
+    bool isUIAvatar() const { return false; }
+    bool isControlAvatar() const { return false; }
+    bool isFullyLoaded() const { return true; }
+    U32 getID() const { return 1; }
+    U32 getLocalID() const { return 1; }
+    auto* asAvatar() { return this; }
+    int getAttachmentCount() const { return mAttachmentPoints.at(1)->getNumObjects(); }
+} av, item, extra, *gAgentAvatarp=&av;
+bool isAgentAvatarValid() { return true; }
+struct Agent {
+    auto* getRegion() { return &here; }
+    bool interestList360Enabled() { return true; }
+} gAgent;
+struct List {
+    U32 blocked = 0;
+    LLVOAvatar* findObject(U32 id) { return id==1 ? &av : id==2 ? &item : nullptr; }
+    bool isAttachmentBlocked(U32 id, bool) { return id==blocked; }
+} gObjectList;
+enum class TraceEvent {InterestReset};
+struct Info { const char* detail; };
+void traceArrival(TraceEvent, unsigned,unsigned,unsigned,unsigned,unsigned,Info) {}
+""" + section(hdr, "struct Outfit", "void start()") + section(
+            src, "using StartupClock", "const LLViewerObject* attachmentWearer") + r"""
+struct Session {
+    using Clock = StartupClock;
+    LLViewerRegion* interestRegion = nullptr;
+    Clock::time_point nextInterestCheck{};
+    std::map<LLUUID,Wearer> people;
+""" + section(src, "    static bool missingRoots", "std::unique_ptr<Session> session;") + r"""
+Session state, *session = &state;
+""" + section(src, "Wearer* lookup(", "\n}\n}") + "\n}\n" + section(
+            src, "bool pendingOutfit(", "void depart(") + r"""
+int main() {
+    using namespace std::chrono_literals;
+    Joint point, hud;
+    hud.hud = true;
+    av.mAttachmentPoints = {{1,&point},{2,&hud}};
+    assert(pendingOutfit(av));
+    av.self = true;
+    assert(!pendingOutfit(av));
+    av.self = false;
+    auto& wearer = state.people[1];
+    wearer.instance = &av;
+    wearer.outfitRegion = &here;
+    assert(pendingOutfit(av));
+    wearer.revision = 1;
+    assert(!pendingOutfit(av)); // accepted empty list
+    wearer.outfit.tasks[2] = 1;
+    point.mAttachedObjects = {&extra};
+    item.parent = extra.parent = &av;
+    assert(pendingOutfit(av)); // correct count, wrong UUID
+    point.mAttachedObjects = {&item};
+    assert(!pendingOutfit(av));
+    item.region = &there;
+    assert(pendingOutfit(av));
+    item.region = &here;
+    item.dead = true;
+    assert(pendingOutfit(av));
+    item.dead = false;
+    wearer.outfit.tasks[2] = 0;
+    wearer.outfit.tasks[3] = 2; // HUD
+    assert(!pendingOutfit(av));
+    wearer.outfit.unnamed = {1};
+    assert(pendingOutfit(av));
+    point.mAttachedObjects.push_back(&extra);
+    assert(!pendingOutfit(av));
+    wearer.outfit.unnamed = {0,0};
+    assert(pendingOutfit(av));
+    wearer.outfit.unnamed.clear();
+    item.parent = nullptr;
+    assert(pendingOutfit(av));
+    gObjectList.blocked = 2;
+    assert(!pendingOutfit(av));
+    gObjectList.blocked = 0;
+    wearer.outfitRegion = &there;
+    assert(pendingOutfit(av));
+    wearer.outfitRegion = &here;
+    auto t = Session::Clock::now();
+    state.checkInterest(t);
+    state.checkInterest(t+120s);
+    assert(here.resets==0);
+    here.ready = false;
+    state.checkInterest(t+240s);
+    assert(here.modes==1 && here.resets==0);
+    here.ready = true;
+    reset = true;
+    state.checkInterest(t+360s);
+    assert(here.resets==1);
+    item.parent = &av;
+    state.checkInterest(t+480s);
+    assert(here.resets==1 && !pendingOutfit(av));
+}
+""")
+
     def test_avatar_arrival_trace(self):
         """Exercise the real table operations and diagnostic limits without a simulator."""
         objects = "indra/newview/llviewerobjectlist.cpp"

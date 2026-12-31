@@ -51,32 +51,30 @@ namespace
     {
         check(!quietWindowOpen(3.0, 0.0, 0.0), "too early after the arrival");
         check(!quietWindowOpen(6.0, 0.0, 5.0), "an attachment arrived 1 s ago");
-        check(quietWindowOpen(7.5, 0.0, 5.0), "5 s after the arrival and 2 s of quiet");
-        check(!quietWindowOpen(14.0, 0.0, 13.5), "busy but not yet at the latest time");
-        check(quietWindowOpen(15.0, 0.0, 14.9), "never later than 15 s after the arrival");
+        check(!quietWindowOpen(5.24, 0.0, 0.0), "allow the extra arrival time");
+        check(quietWindowOpen(5.25, 0.0, 0.0), "first check after quiet arrival");
+        check(!quietWindowOpen(7.05, 0.0, 5.0), "still settling");
+        check(quietWindowOpen(7.11, 0.0, 5.0), "attachment quiet period elapsed");
+        check(!quietWindowOpen(15.0, 0.0, 14.9), "still busy");
+        check(quietWindowOpen(15.75, 0.0, 15.7), "latest check");
+        check(REQUEST_LIFETIME == 31.5, "extra request lifetime");
     }
 
     void rounds_and_refusal()
     {
         RetryState s;
         double now = 1000.0;
-        check(nextAction(s, now) == Action::Add, "round 1 is ADD");
-        apply(s, Action::Add, now);
-        check(s.rounds == 1, "one round counted");
-        check(nextAction(s, now + 9.9) == Action::Wait, "rounds are 10 s apart");
-        now += 10.0;
-        check(nextAction(s, now) == Action::Rewear, "round 2 takes off and wears again");
-        apply(s, Action::Rewear, now);
-        now += 10.0;
-        check(nextAction(s, now) == Action::Rewear, "round 3 takes off and wears again");
-        apply(s, Action::Rewear, now);
-        check(s.rounds == MAX_ROUNDS, "three rounds");
-        check(nextAction(s, now + 5.0) == Action::Wait, "wait after the last round");
-        now += 10.0;
-        check(nextAction(s, now) == Action::Refuse, "still missing after 3 rounds: refused");
-        apply(s, Action::Refuse, now);
-        check(s.refused && s.rounds == MAX_ROUNDS, "refused, no 4th round");
-        check(nextAction(s, now + 1000.0) == Action::Wait, "no retry until the next arrival");
+        for (int i = 0; i < 32; ++i)
+        {
+            const Action action = nextAction(s, now);
+            check(action == (i == 1 ? Action::Rewear : Action::Add), "one rewear only");
+            apply(s, action, now);
+            check(!s.refused && s.rounds == i + 1, "late delivery stays eligible");
+            now += i == 0 ? 10.5 : i == 1 ? 21.0 : i == 2 ? 42.0 : 84.0;
+            check(nextAction(s, now - 0.01) == Action::Wait, "respect backoff");
+        }
+        s.refused = true;
+        check(nextAction(s, now + 1000.0) == Action::Wait, "a real restriction stops requests");
 
         // a counter reset per arrival is a fresh state
         RetryState fresh;
@@ -155,14 +153,14 @@ namespace
     {
         // round 1 asks again and takes nothing off
         check(planRound(Action::Add, true).add && !planRound(Action::Add, true).detach, "round 1: ADD only");
-        // round 2 or 3 with a local object: ADD and take it off by item
+        // round 2 with a local object: ADD and take it off by item
         check(planRound(Action::Rewear, true).add && planRound(Action::Rewear, true).detach,
               "round 2: ADD and detach by item when a local object exists");
-        // round 2 or 3 without a local object: another ADD, nothing taken off
+        // round 2 without a local object: another ADD, nothing taken off
         check(planRound(Action::Rewear, false).add && !planRound(Action::Rewear, false).detach,
               "round 2 without a local object: ADD only");
-        check(!planRound(Action::Wait, true).add && !planRound(Action::Refuse, true).detach, "wait and refuse do nothing");
-        check(MAX_ROUNDS == 3 && GATE_LIMIT_USER < GATE_LIMIT, "limits");
+        check(!planRound(Action::Wait, true).add && !planRound(Action::Wait, true).detach, "wait does nothing");
+        check(GATE_LIMIT_USER < GATE_LIMIT, "limits");
     }
 
     void arrival_finish()

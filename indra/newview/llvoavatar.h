@@ -419,7 +419,6 @@ public:
     //--------------------------------------------------------------------
 public:
     bool            isFullyLoaded() const;
-    bool            hasFirstFullAttachmentData() const;
     F32             getFirstDecloudTime() const {return mFirstDecloudTime;}
 
     // check and return current state relative to limits
@@ -770,6 +769,7 @@ public:
     static void resetImpostors();
     static void updateImpostors();
     LLRenderTarget mImpostor;
+    bool mImpostorHasMaterials = false; // false when the cached image is a solid silhouette
 // [RLVa:KB] - Checked: RLVa-2.4 (@setcam_avdist)
     mutable bool mNeedsImpostorUpdate;
 // [/RLVa:KB]
@@ -1130,11 +1130,9 @@ public:
     attachment_map_t                                mAttachmentPoints;
     std::vector<LLPointer<LLViewerObject> >         mPendingAttachment;
 
-    // Preserve the existing presentation count independently of accepted outfit identities.
+    // Count from the last accepted appearance, used for rez status only.
     S32                 mSimAttachmentCount;
     S32                 getSimAttachmentCount() const { return mSimAttachmentCount; }
-    S32                                             mLastCloudAttachmentCount;
-    LLFrameTimer                                    mLastCloudAttachmentChangeTime;
 
     //--------------------------------------------------------------------
     // HUD functions

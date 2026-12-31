@@ -14026,6 +14026,7 @@ void LLPipeline::generateImpostor(LLVOAvatar* avatar, bool preview_avatar, bool 
     if (!preview_avatar && !for_profile)
     {
         avatar->mImpostor.flush();
+        avatar->mImpostorHasMaterials = !visually_muted && !too_complex && !rlv_silhouette;
         avatar->setImpostorDim(tdim);
     }
 
