@@ -131,6 +131,12 @@ def check_path_lists(documents):
             or "if" in init or "if" in named["scan"] or "if" in scan
             or named["scan"]["env"].get("NODE_OPTIONS") != "--require=./scripts/ci_codeql_progress.cjs"):
         errors.append("codeql.yaml: every event must include C/C++ and report activity")
+    options = json.loads(named["scan"]["env"].get("CODEQL_ACTION_EXTRA_OPTIONS", "{}"))
+    verbosity = "--verbosity=progress++"
+    if options.get("database") != {
+            "trace-command": [verbosity, "--extractor-option=cpp.log_verbosity=2"],
+            "finalize": [verbosity], "run-queries": [verbosity], "interpret-results": [verbosity]}:
+        errors.append("codeql.yaml: keep progress++ and chatty C++ extractor logs")
     if (named["scan"]["with"].get("upload") != "never"
             or named["upload"]["with"].get("sarif_file") != "${{ steps.scan.outputs.sarif-output }}"
             or named["upload"]["with"].get("wait-for-processing") is not True):
