@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Loaded only by the C++ analysis step on the Linux runner.
+// Loaded by the sequential analysis step for runs that include C++ on the Linux runner.
 'use strict';
 
 const { execFileSync } = require('node:child_process');
@@ -38,7 +38,7 @@ function sample(pid = process.pid, root = '/proc') {
 function report(previous, current, hz, seconds) {
     const delta = (key, divisor) => current[key] < previous[key] ? 'unavailable'
         : ((current[key] - previous[key]) / divisor).toFixed(1);
-    return `CodeQL C/C++ | last ${seconds}s | CPU seconds ${delta('ticks', hz)}` +
+    return `CodeQL | last ${seconds}s | CPU seconds ${delta('ticks', hz)}` +
         ` | writes incl. pipes (MiB) ${delta('bytes', 1048576)}` +
         ` | disk writes (MiB) ${delta('disk', 1048576)} | live processes ${current.processes}`;
 }
@@ -47,7 +47,7 @@ function monitor() {
     const hz = Number(execFileSync('getconf', ['CLK_TCK'], { timeout: 5000 }));
     let previous = sample(), start = performance.now();
     // Write directly so synchronous work on the action's main thread cannot delay output.
-    writeSync(1, 'CodeQL C/C++ | reporting process tree activity every 60s\n');
+    writeSync(1, 'CodeQL | reporting process tree activity every 60s\n');
     setInterval(() => {
         const current = sample(), now = performance.now();
         writeSync(1, report(previous, current, hz, Math.round((now - start) / 1000)) + '\n');

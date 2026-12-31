@@ -5,7 +5,8 @@
 # - Actions, Python and JavaScript/TypeScript: every pull request and push to a line (minutes).
 # - C/C++: every pull request, daily and on demand, without compiling the viewer.
 #   Refresh the cached default-branch database daily so PRs can reuse recent work.
-#   A pull request without C/C++ gets GitHub's warning "configuration not found".
+# GitHub can post a neutral comparison after the first upload. Verify each
+# processed upload for this run and commit before reporting completion.
 name: Vulkanstorm CodeQL
 
 on:
@@ -27,44 +28,60 @@ concurrency:
 
 jobs:
   analyze:
-    name: Analyze (${{ matrix.language }})
+    name: CodeQL scans and upload
     runs-on: ubuntu-latest
-    timeout-minutes: ${{ matrix.language == 'c-cpp' && 240 || 360 }}
+    timeout-minutes: 240
     permissions:
       contents: read
       security-events: write
       actions: read
-    strategy:
-      fail-fast: false
-      matrix:
-        language: [actions, python, javascript-typescript, c-cpp]
+    outputs:
+      sarif_id: ${{ steps.upload.outputs.sarif-id }}
     steps:
-      - name: Skip C/C++ on pushes
-        id: gate
-        shell: bash
-        env:
-          LANGUAGE: ${{ matrix.language }}
-          EVENT: ${{ github.event_name }}
-        run: |
-          if [ "$LANGUAGE" = c-cpp ] && [ "$EVENT" = push ]; then
-            echo "run=false" >> "$GITHUB_OUTPUT"
-            echo "C/C++ is scanned on pull requests, daily and on demand." >> "$GITHUB_STEP_SUMMARY"
-          else
-            echo "run=true" >> "$GITHUB_OUTPUT"
-          fi
       - uses: actions/checkout@v7
-        if: steps.gate.outputs.run == 'true'
         with:
           persist-credentials: false
+      # Listing languages directly runs them sequentially on one runner.
+      # Stop on the first failure and keep all reports local until complete.
       - uses: github/codeql-action/init@v4
-        if: steps.gate.outputs.run == 'true'
         with:
-          languages: ${{ matrix.language }}
+          languages: ${{ github.event_name == 'push' && 'actions,python,javascript-typescript' || 'actions,python,javascript-typescript,c-cpp' }}
           build-mode: none
-      - uses: github/codeql-action/analyze@v4
-        if: steps.gate.outputs.run == 'true'
-        # Report activity in this step's log even while the extractor is silent.
+      - name: Run CodeQL analyses in sequence
+        uses: github/codeql-action/analyze@v4
+        id: scan
         env:
-          NODE_OPTIONS: ${{ matrix.language == 'c-cpp' && '--require=./scripts/ci_codeql_progress.cjs' || '' }}
+          NODE_OPTIONS: ${{ github.event_name != 'push' && '--require=./scripts/ci_codeql_progress.cjs' || '' }}
         with:
-          category: /language:${{ matrix.language }}
+          upload: never
+      - name: Check completeness and retain the existing language categories
+        env:
+          REPORTS: ${{ steps.scan.outputs.sarif-output }}
+        run: python3 scripts/ci_codeql_results.py prepare
+      # One submission starts GitHub's comparison only after the last scan.
+      - name: Upload all CodeQL results together
+        uses: github/codeql-action/upload-sarif@v4
+        id: upload
+        with:
+          sarif_file: ${{ steps.scan.outputs.sarif-output }}
+          wait-for-processing: true
+
+  verify:
+    name: Verify CodeQL uploads
+    needs: analyze
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      security-events: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts/ci_codeql_results.py
+          sparse-checkout-cone-mode: false
+      - name: Verify processed results for this commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SARIF_ID: ${{ needs.analyze.outputs.sarif_id }}
+        run: python3 scripts/ci_codeql_results.py verify

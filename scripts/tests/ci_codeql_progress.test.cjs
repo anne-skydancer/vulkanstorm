@@ -31,7 +31,7 @@ test('reports measured CPU and writes without a fictitious completion percentage
     const before = { ticks: 25, bytes: 1048576, disk: 0, processes: 1 };
     const after = { ticks: 7125, bytes: 2621440, disk: 0, processes: 3 };
     assert.equal(report(before, after, 100, 60),
-        'CodeQL C/C++ | last 60s | CPU seconds 71.0 | writes incl. pipes (MiB) 1.5 | disk writes (MiB) 0.0 | live processes 3');
+        'CodeQL | last 60s | CPU seconds 71.0 | writes incl. pipes (MiB) 1.5 | disk writes (MiB) 0.0 | live processes 3');
     assert.match(report(after, before, 100, 61), /CPU seconds unavailable .*pipes \(MiB\) unavailable/);
 });
 

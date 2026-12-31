@@ -115,6 +115,21 @@ def check_path_lists(documents):
     workflows = {path.name: doc if isinstance(doc, dict) else {} for path, doc in documents.items()
                  if path.parent.name == "workflows"}
     errors.extend(check_build_jobs(workflows))
+    # Keep one sequential scan with no early upload. Both job names are
+    # consumed by PR readiness, and the analyze job ID is part of the baseline.
+    codeql = workflows["codeql.yaml"]["jobs"]
+    scan, verify = codeql["analyze"], codeql["verify"]
+    steps = scan["steps"]
+    actions = [step["uses"] for step in steps if step.get("uses", "").startswith("github/codeql-action/")]
+    if (actions != [f"github/codeql-action/{action}@v4" for action in ("init", "analyze", "upload-sarif")]
+            or "strategy" in scan or scan["name"] != "CodeQL scans and upload"
+            or verify["name"] != "Verify CodeQL uploads" or verify["needs"] != "analyze"):
+        errors.append("codeql.yaml: scan sequentially, then upload and verify")
+    named = {step["id"]: step for step in steps if "id" in step}
+    if (named["scan"]["with"].get("upload") != "never"
+            or named["upload"]["with"].get("sarif_file") != "${{ steps.scan.outputs.sarif-output }}"
+            or named["upload"]["with"].get("wait-for-processing") is not True):
+        errors.append("codeql.yaml: only the final batch may upload results")
     by_event = {event: {} for event in FILTERED_EVENTS}  # event -> {workflow: the paths list, in order}
     build_names = sorted(name for name in workflows
                          if name not in MANUAL_BUILDS and name.startswith("build-") and name.endswith((".yaml", ".yml")))

@@ -30,6 +30,7 @@ LEGACY_BUILD_WORKFLOW = ".github/workflows/build-windows.yaml"
 BAD_CONCLUSIONS = {"failure", "timed_out", "cancelled", "action_required", "startup_failure", "stale"}
 STATUS_MAX = 140
 OWN_JOB = "readiness"  # this workflow's job: never a build, and its own cancelled runs are not a failure
+CODEQL_VERIFY = "Verify CodeQL uploads"
 
 
 # ---------------------------------------------------------------- pure logic
@@ -154,13 +155,21 @@ def build_states(check_runs, workflows=None):
 def failed_checks(check_runs, workflows=None):
     """Names of the completed current jobs that failed (builds or any other)."""
     return sorted({name for (_, name), r in latest_runs(check_runs, workflows).items()
-                   if r.get("status") == "completed" and r.get("conclusion") in BAD_CONCLUSIONS})
+                   if r.get("status") == "completed" and (r.get("conclusion") in BAD_CONCLUSIONS
+                       or (name == CODEQL_VERIFY and r.get("conclusion") != "success"))})
 
 
 def running_checks(check_runs, workflows=None):
     """Names of the current jobs that have not finished (CI lint, Check PR, CodeQL, builds)."""
-    return sorted({name for (_, name), r in latest_runs(check_runs, workflows).items()
-                   if r.get("status") != "completed"})
+    latest = latest_runs(check_runs, workflows)
+    running = {name for (_, name), r in latest.items() if r.get("status") != "completed"}
+    # GitHub creates the verification check after the upload job succeeds.
+    # Keep waiting in between, even when GitHub's own CodeQL check is neutral.
+    # Older workflows (including canary) have no such verification job.
+    if any(name == "CodeQL scans and upload" and (workflow, CODEQL_VERIFY) not in latest
+           for workflow, name in latest):
+        running.add(CODEQL_VERIFY)
+    return sorted(running)
 
 
 def evaluate(pr):

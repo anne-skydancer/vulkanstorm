@@ -112,6 +112,24 @@ class Verdict(unittest.TestCase):
 
 
 class StaleAndRunning(unittest.TestCase):
+    def test_codeql_waits_for_the_current_verification(self):
+        github = {"name": "CodeQL", "status": "completed", "conclusion": "neutral"}
+        runs = GREEN + [github, run("Verify CodeQL uploads", workflow=10),
+                        run("CodeQL scans and upload", workflow=20)]
+        workflows = {"10": 3, "20": 3}
+
+        def state(extra):
+            return pr_readiness.evaluate(pr(check_runs=runs + extra, workflows=workflows))["state"]
+
+        self.assertEqual(state([]), "pending")
+        for result in ("skipped", "failure", "neutral", "cancelled"):
+            self.assertEqual(state([run("Verify CodeQL uploads", conclusion=result, workflow=20)]), "failure")
+        self.assertEqual(state([run("Verify CodeQL uploads", workflow=20)]), "success")
+        self.assertEqual(state([run("Verify CodeQL uploads", workflow=20),
+                                dict(github, id=2, conclusion="failure")]), "failure")
+        old = GREEN + [github, run("Analyze (actions)", workflow=5)]
+        self.assertEqual(pr_readiness.evaluate(pr(check_runs=old))["state"], "success")
+
     def test_failed_in_an_older_run_green_in_a_newer_one(self):
         runs = [run("check-description", conclusion="failure", id_=1, workflow=10),
                 run("check-description", id_=2, workflow=20), run("windows", id_=3, workflow=11),
