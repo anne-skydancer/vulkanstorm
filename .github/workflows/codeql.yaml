@@ -2,9 +2,8 @@
 # Copyright (C) 2026, Anne Skydancer (Vulkanstorm)
 #
 # CodeQL code scanning (replaces GitHub's default setup).
-# - Actions, Python and JavaScript/TypeScript: every pull request and push to a line (minutes).
-# - C/C++: every pull request, daily and on demand, without compiling the viewer.
-#   Refresh the cached default-branch database daily so PRs can reuse recent work.
+# Run all four languages on pull requests, line pushes, daily and on demand.
+# C/C++ uses build mode none. The daily run refreshes the default-branch database.
 # GitHub can post a neutral comparison after the first upload. Verify each
 # processed upload for this run and commit before reporting completion.
 name: Vulkanstorm CodeQL
@@ -45,13 +44,13 @@ jobs:
       # Stop on the first failure and keep all reports local until complete.
       - uses: github/codeql-action/init@v4
         with:
-          languages: ${{ github.event_name == 'push' && 'actions,python,javascript-typescript' || 'actions,python,javascript-typescript,c-cpp' }}
+          languages: actions,python,javascript-typescript,c-cpp
           build-mode: none
       - name: Run CodeQL analyses in sequence
         uses: github/codeql-action/analyze@v4
         id: scan
         env:
-          NODE_OPTIONS: ${{ github.event_name != 'push' && '--require=./scripts/ci_codeql_progress.cjs' || '' }}
+          NODE_OPTIONS: --require=./scripts/ci_codeql_progress.cjs
         with:
           upload: never
       - name: Check completeness and retain the existing language categories

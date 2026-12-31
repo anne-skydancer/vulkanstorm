@@ -126,6 +126,11 @@ def check_path_lists(documents):
             or verify["name"] != "Verify CodeQL uploads" or verify["needs"] != "analyze"):
         errors.append("codeql.yaml: scan sequentially, then upload and verify")
     named = {step["id"]: step for step in steps if "id" in step}
+    init = next(step for step in steps if step.get("uses") == "github/codeql-action/init@v4")
+    if (init["with"]["languages"] != "actions,python,javascript-typescript,c-cpp"
+            or "if" in init or "if" in named["scan"] or "if" in scan
+            or named["scan"]["env"].get("NODE_OPTIONS") != "--require=./scripts/ci_codeql_progress.cjs"):
+        errors.append("codeql.yaml: every event must include C/C++ and report activity")
     if (named["scan"]["with"].get("upload") != "never"
             or named["upload"]["with"].get("sarif_file") != "${{ steps.scan.outputs.sarif-output }}"
             or named["upload"]["with"].get("wait-for-processing") is not True):
