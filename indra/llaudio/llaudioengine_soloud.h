@@ -72,8 +72,10 @@ public:
 
 private:
     friend struct LLSoLoudTestAccess;
-    bool startBackend(unsigned int backend = SoLoud::Soloud::MINIAUDIO, unsigned int channels = 2);
-    bool reinitBackend(unsigned int backend = SoLoud::Soloud::MINIAUDIO, unsigned int channels = 2);
+    // Revision 7 treats a channel count of 2 as a stereo cap. Let MiniAudio use
+    // the device's speaker map on first open, device changes and rollback.
+    bool startBackend(unsigned int backend = SoLoud::Soloud::MINIAUDIO, unsigned int channels = SoLoud::Soloud::AUTO);
+    bool reinitBackend(unsigned int backend = SoLoud::Soloud::MINIAUDIO, unsigned int channels = SoLoud::Soloud::AUTO);
 
     static SoLoud::Soloud* sSoloud;
     static bool sBackendReady;
