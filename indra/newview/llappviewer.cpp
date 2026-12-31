@@ -1572,7 +1572,16 @@ bool LLAppViewer::frame()
     static CallbackClock::time_point last_return;
     static U64 callback_sequence = 0;
     ++callback_sequence;
-    const bool profiling_callback = LLProfiler::active && LL_PROFILE_IS_CONNECTED;
+    const bool connected = LL_PROFILE_IS_CONNECTED;
+#ifdef TRACY_ON_DEMAND
+    // Apply changes between captures so allocation and free hooks stay paired.
+    static LLCachedControl<bool> report_memory(gSavedSettings, "TracyMemoryReporting");
+    if (!connected)
+    {
+        LLProfiler::reportMemory.store(bool(report_memory), std::memory_order_relaxed);
+    }
+#endif
+    const bool profiling_callback = LLProfiler::active && connected;
     if (profiling_callback)
     {
         const auto now = CallbackClock::now();
@@ -1581,6 +1590,10 @@ bool LLAppViewer::frame()
             const auto gap = std::chrono::duration_cast<std::chrono::nanoseconds>(now - last_return);
             LL_PROFILE_PLOT("Viewer time outside callback (ns)", static_cast<int64_t>(gap.count()));
         }
+#ifdef TRACY_ON_DEMAND
+        LL_PROFILE_PLOT("Viewer memory reporting", static_cast<int64_t>(
+            LLProfiler::reportMemory.load(std::memory_order_relaxed)));
+#endif
         LL_PROFILE_PLOT("Viewer frame callback sequence", static_cast<int64_t>(callback_sequence));
         LL_PROFILE_PLOT("Viewer has focus", static_cast<int64_t>(gFocusMgr.getAppHasFocus()));
         LL_PROFILE_PLOT("Viewer minimized", static_cast<int64_t>(

@@ -85,10 +85,14 @@ namespace LLProfiler
 #if defined(LL_PROFILER_CONFIGURATION) && (LL_PROFILER_CONFIGURATION > LL_PROFILER_CONFIG_NONE)
     #if LL_PROFILER_CONFIGURATION == LL_PROFILER_CONFIG_TRACY || LL_PROFILER_CONFIGURATION == LL_PROFILER_CONFIG_TRACY_FAST_TIMER
         #include "tracy/Tracy.hpp"
-// <FS:Beq> Fixed mutual exclusion issues with RAM and GPU. NOTE: This might still break on Apple in which case we'll need to restrict that platform
-        //// GPU Mutually exclusive with detailed memory tracing
-        // USE_TRACY_GPU in Tracy.cmake controls the OpenGL zones.
-        #define LL_PROFILER_ENABLE_TRACY_MEMORY 0
+        #ifdef TRACY_ON_DEMAND
+            #include <atomic>
+            namespace LLProfiler
+            {
+                // Allocation hooks run on worker threads and during static initialization.
+                inline constinit std::atomic_bool reportMemory{true};
+            }
+        #endif
 
         // Enable RenderDoc labeling
         //#define LL_PROFILER_ENABLE_RENDER_DOC 0
@@ -252,7 +256,10 @@ namespace LLProfiler
 #define LL_PROFILER_GPU_CONTEXT_NS(name, size)           (void)name;(void)size;
 #endif // LL_PROFILER_ENABLE_TRACY_OPENGL
 
-#if LL_PROFILER_CONFIGURATION >= LL_PROFILER_CONFIG_TRACY
+#if LL_PROFILER_CONFIGURATION >= LL_PROFILER_CONFIG_TRACY && defined(TRACY_ON_DEMAND)
+#define LL_PROFILE_ALLOC(ptr, size) do { if (LLProfiler::reportMemory.load(std::memory_order_relaxed)) { TracyAlloc(ptr, size); } } while (false)
+#define LL_PROFILE_FREE(ptr)        do { if (LLProfiler::reportMemory.load(std::memory_order_relaxed)) { TracyFree(ptr); } } while (false)
+#elif LL_PROFILER_CONFIGURATION >= LL_PROFILER_CONFIG_TRACY
 #define LL_PROFILE_ALLOC(ptr, size)             TracyAlloc(ptr, size);
 #define LL_PROFILE_FREE(ptr)                    TracyFree(ptr);
 #else
