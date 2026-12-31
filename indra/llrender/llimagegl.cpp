@@ -1907,7 +1907,12 @@ void LLImageGL::syncUploadedTexture(LLGLuint new_tex_name, AlphaCoverage coverag
             unref();
         });
 
-    LL_PROFILER_GPU_COLLECT;
+#if LL_PROFILER_ENABLE_TRACY_OPENGL
+    {
+        LL_PROFILE_ZONE_NAMED_CATEGORY_TEXTURE("texture context Tracy GPU collection");
+        LL_PROFILER_GPU_COLLECT;
+    }
+#endif
 }
 
 

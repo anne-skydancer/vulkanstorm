@@ -1564,6 +1564,18 @@ LLTrace::BlockTimerStatHandle FTM_FRAME("Frame");
 
 bool LLAppViewer::frame()
 {
+    LL_PROFILE_ZONE_NAMED_CATEGORY_APP("viewer frame callback");
+#ifdef TRACY_ENABLE
+    static U64 callback_sequence = 0;
+    ++callback_sequence;
+    if (LLProfiler::active)
+    {
+        LL_PROFILE_PLOT("Viewer frame callback sequence", static_cast<int64_t>(callback_sequence));
+        LL_PROFILE_PLOT("Viewer has focus", static_cast<int64_t>(gFocusMgr.getAppHasFocus()));
+        LL_PROFILE_PLOT("Viewer minimized", static_cast<int64_t>(
+            gViewerWindow && gViewerWindow->getWindow() && gViewerWindow->getWindow()->getMinimized()));
+    }
+#endif
     bool ret = false;
 
     if (gSimulateMemLeak)
@@ -1669,7 +1681,12 @@ bool LLAppViewer::doFrame()
         }
 #endif
 // </FS:Beq>
-        nd::etw::logFrame(); // <FS:ND> Write the start of each frame. Even if our Provider (Firestorm) would be enabled, this has only light impact. Does nothing on OSX and Linux.
+#if LL_WINDOWS
+        {
+            LL_PROFILE_ZONE_NAMED_CATEGORY_APP("viewer frame ETW marker");
+            nd::etw::logFrame(); // Pair the existing ETW frame event with this Tracy span.
+        }
+#endif
         {
             LL_PROFILE_ZONE_NAMED_CATEGORY_APP("df LLTrace");
             if (LLFloaterReg::instanceVisible("block_timers"))
@@ -1871,6 +1888,7 @@ bool LLAppViewer::doFrame()
 
             if (gNonInteractive)
             {
+                LL_PROFILE_ZONE_NAMED_CATEGORY_APP("viewer noninteractive pacing");
                 S32 non_interactive_ms_sleep_time = 100;
                 LLAppViewer::getTextureCache()->pause();
                 ms_sleep(non_interactive_ms_sleep_time);
@@ -1892,6 +1910,8 @@ bool LLAppViewer::doFrame()
                 // of equal priority on Windows
                 if (milliseconds_to_sleep > 0)
                 {
+                    LL_PROFILE_ZONE_NAMED_CATEGORY_APP("viewer background pacing");
+                    LL_PROFILE_PLOT("Viewer requested background sleep (ms)", static_cast<int64_t>(milliseconds_to_sleep));
                     LLPerfStats::RecordSceneTime T ( LLPerfStats::StatType_t::RENDER_SLEEP );
                     ms_sleep(milliseconds_to_sleep);
                     // also pause worker threads during this wait period
@@ -1930,6 +1950,7 @@ bool LLAppViewer::doFrame()
 
                 if (io_pending > 1000)
                 {
+                    LL_PROFILE_ZONE_NAMED_CATEGORY_APP("viewer file IO pacing");
                     ms_sleep(llmin(io_pending/100,100)); // give the lfs some time to catch up
                 }
 
@@ -1967,6 +1988,7 @@ bool LLAppViewer::doFrame()
                 if (milliseconds_to_sleep > 0)
                 {
                     LL_PROFILE_ZONE_NAMED_CATEGORY_APP("sleep2");
+                    LL_PROFILE_PLOT("Viewer requested frame-limit sleep (ms)", static_cast<int64_t>(milliseconds_to_sleep));
                     ms_sleep(milliseconds_to_sleep);
                 }
             }

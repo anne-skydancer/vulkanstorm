@@ -327,9 +327,25 @@ static void delete_buffers(S32 count, GLuint* buffers)
         // Move current frame to free list
         U32 idx = LLImageGL::sFrameCount % BUCKET_COUNT;
 
-        for (S32 i = 0; i < count; ++i)
         {
-            sFreeList[idx].push_back(buffers[i]);
+            LL_PROFILE_ZONE_NAMED_CATEGORY_VERTEX("buffer delete queue append");
+#ifdef TRACY_ENABLE
+            const auto capacity_before = sFreeList[idx].capacity();
+#endif
+            for (S32 i = 0; i < count; ++i)
+            {
+                sFreeList[idx].push_back(buffers[i]);
+            }
+#if defined(TRACY_ENABLE)
+            if (LLProfiler::active)
+            {
+                LL_PROFILE_PLOT("Buffer names queued", static_cast<int64_t>(count));
+                if (sFreeList[idx].capacity() != capacity_before)
+                {
+                    LL_PROFILE_PLOT("Buffer delete queue grown capacity", static_cast<int64_t>(sFreeList[idx].capacity()));
+                }
+            }
+#endif
         }
 
         // Clear frame -3 (equals +1), this idx will be written over on the next call
@@ -337,7 +353,22 @@ static void delete_buffers(S32 count, GLuint* buffers)
 
         if (!sFreeList[idx].empty())
         {
-            glDeleteBuffers((GLsizei)sFreeList[idx].size(), sFreeList[idx].data());
+#ifdef TRACY_ENABLE
+            if (LLProfiler::active)
+            {
+                size_t pending_names = 0;
+                for (const auto& bucket : sFreeList)
+                {
+                    pending_names += bucket.size();
+                }
+                LL_PROFILE_PLOT("Buffer delete pending names before flush", static_cast<int64_t>(pending_names));
+                LL_PROFILE_PLOT("Buffer delete batch names", static_cast<int64_t>(sFreeList[idx].size()));
+            }
+#endif
+            {
+                LL_PROFILE_ZONE_NAMED_CATEGORY_VERTEX("buffer driver glDeleteBuffers");
+                glDeleteBuffers((GLsizei)sFreeList[idx].size(), sFreeList[idx].data());
+            }
             sFreeList[idx].resize(0);
         }
     }
@@ -572,7 +603,11 @@ public:
 
         LL_PROFILE_ZONE_SCOPED_CATEGORY_VERTEX;
 
-        std::unordered_map<U32, std::list<Entry>>* pools[] = { &mVBOPool, &mIBOPool };
+        Pool* pools[] = { &mVBOPool, &mIBOPool };
+#ifdef TRACY_ENABLE
+        uint64_t expired_count = 0;
+        uint64_t expired_bytes = 0;
+#endif
 
         using namespace std::chrono_literals;
 
@@ -580,6 +615,9 @@ public:
 
         for (auto* pool : pools)
         {
+            LL_PROFILE_ZONE_NAMED_CATEGORY_VERTEX("buffer pool scan");
+            LL_PROFILE_PLOT("Buffer pool size classes scanned", static_cast<int64_t>(pool->size()));
+            LL_PROFILE_PLOT("Buffer pool scan is IBO", static_cast<int64_t>(pool == &mIBOPool));
             for (Pool::iterator iter = pool->begin(); iter != pool->end(); )
             {
                 auto& entries = iter->second;
@@ -588,8 +626,15 @@ public:
                 {
                     LL_PROFILE_ZONE_NAMED_CATEGORY_VERTEX("vbo cache timeout");
                     auto& entry = entries.back();
-                    ll_aligned_free_16(entry.mData);
+                    {
+                        LL_PROFILE_ZONE_NAMED_CATEGORY_VERTEX("buffer pool staging free");
+                        ll_aligned_free_16(entry.mData);
+                    }
                     delete_buffers(1, &entry.mGLName);
+#ifdef TRACY_ENABLE
+                    ++expired_count;
+                    expired_bytes += iter->first;
+#endif
                     llassert(mReserved >= iter->first);
                     mReserved -= iter->first;
                     entries.pop_back();
@@ -606,6 +651,14 @@ public:
                 }
             }
         }
+#ifdef TRACY_ENABLE
+        if (LLProfiler::active)
+        {
+            LL_PROFILE_PLOT("Buffer pool expired entries", static_cast<int64_t>(expired_count));
+            LL_PROFILE_PLOT("Buffer pool expired bytes", static_cast<int64_t>(expired_bytes));
+            LL_PROFILE_PLOT("Buffer pool reusable bytes", static_cast<int64_t>(mReserved));
+        }
+#endif
 
 #if 0
         LL_INFOS() << llformat("(%d/%d)/%d MB (distributed/allocated)/total in VBO Pool. Overhead: %d percent. Hit rate: %d percent",

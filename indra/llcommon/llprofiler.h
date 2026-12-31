@@ -87,9 +87,8 @@ namespace LLProfiler
         #include "tracy/Tracy.hpp"
 // <FS:Beq> Fixed mutual exclusion issues with RAM and GPU. NOTE: This might still break on Apple in which case we'll need to restrict that platform
         //// GPU Mutually exclusive with detailed memory tracing
-        // #define LL_PROFILER_ENABLE_TRACY_OPENGL 0
+        // USE_TRACY_GPU in Tracy.cmake controls the OpenGL zones.
         #define LL_PROFILER_ENABLE_TRACY_MEMORY 0
-        #define LL_PROFILER_ENABLE_TRACY_OPENGL 1
 
         // Enable RenderDoc labeling
         //#define LL_PROFILER_ENABLE_RENDER_DOC 0
@@ -232,6 +231,10 @@ namespace LLProfiler
     #define LL_PROFILE_IS_CONNECTED
     // </FS:Ansariel>
 #endif // LL_PROFILER
+
+#ifndef LL_PROFILER_ENABLE_TRACY_OPENGL
+#define LL_PROFILER_ENABLE_TRACY_OPENGL 0
+#endif
 
 #if LL_PROFILER_ENABLE_TRACY_OPENGL
 #define LL_PROFILE_GPU_ZONE(name)         TracyGpuZone(name);
