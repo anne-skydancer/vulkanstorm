@@ -29,6 +29,7 @@
 #include "llfasttimer.h"
 #include "llsys.h"
 #include "llvertexbuffer.h"
+#include "llbufferretirement.h"
 // #include "llrender.h"
 #include "llglheaders.h"
 #include "llrender.h"
@@ -354,6 +355,7 @@ class LLVBOPool
     virtual void allocate(GLenum type, U32 size, GLuint& name, U8*& data) = 0;
     virtual void free(GLenum type, U32 size, GLuint name, U8* data) = 0;
     virtual U64 getVramBytesUsed() = 0;
+    virtual void clean() {}
 };
 
 // VBO Pool for Apple GPUs (as in M1/M2 etc, not Intel macs)
@@ -413,35 +415,27 @@ public:
 class LLDefaultVBOPool final : public LLVBOPool
 {
 public:
-    typedef std::chrono::steady_clock::time_point Time;
-    struct Entry
-    {
-        U8* mData;
-        GLuint mGLName;
-        Time mAge;
-    };
+    using Buffer = LLBufferRetirement::Buffer;
+    LLBufferRetirement mCache;
 
     ~LLDefaultVBOPool() override
     {
-        clear();
+        // Shutdown has no future frame. Retire even fresh entries.
+        mCache.drain([](Buffer buffer)
+        {
+            ll_aligned_free_16(buffer.data);
+            delete_buffers(1, &buffer.name);
+        });
     }
-
-    typedef std::unordered_map<U32, std::list<Entry>> Pool;
-
-    Pool mVBOPool;
-    Pool mIBOPool;
-
-    U32 mTouchCount = 0;
 
     U64 mDistributed = 0;
     U64 mAllocated = 0;
-    U64 mReserved = 0;
     U32 mMisses = 0;
     U32 mHits = 0;
 
     U64 getVramBytesUsed() override
     {
-        return mAllocated + mReserved;
+        return mAllocated + mCache.bytes();
     }
 
     // increase the size to some common value (e.g. a power of two) to increase hit rate
@@ -467,10 +461,8 @@ public:
         adjustSize(size);
         mAllocated += size;
 
-        auto& pool = type == GL_ELEMENT_ARRAY_BUFFER ? mIBOPool : mVBOPool;
-
-        Pool::iterator iter = pool.find(size);
-        if (iter == pool.end())
+        Buffer cached{};
+        if (!mCache.take(type == GL_ELEMENT_ARRAY_BUFFER, size, cached))
         { // cache miss, allocate a new buffer
             LL_PROFILE_ZONE_NAMED_CATEGORY_VERTEX("vbo pool miss");
             LL_PROFILE_GPU_ZONE("vbo alloc");
@@ -493,22 +485,9 @@ public:
         else
         {
             mHits++;
-            llassert(mReserved >= size); // assert if accounting gets messed up
-            mReserved -= size;
-
-            std::list<Entry>& entries = iter->second;
-            Entry& entry = entries.back();
-            name = entry.mGLName;
-            data = entry.mData;
-
-            entries.pop_back();
-            if (entries.empty())
-            {
-                pool.erase(iter);
-            }
+            name = cached.name;
+            data = cached.data;
         }
-
-        clean();
     }
 
     void free(GLenum type, U32 size, GLuint name, U8* data) override
@@ -517,8 +496,6 @@ public:
         llassert(type == GL_ARRAY_BUFFER || type == GL_ELEMENT_ARRAY_BUFFER);
         llassert(size >= 2);
         llassert(name != 0);
-
-        clean();
 
         llassert(mDistributed >= size);
         mDistributed -= size;
@@ -541,111 +518,31 @@ public:
         }
         // </Vulkanstorm>
 
-        mReserved += size;
-
-        auto& pool = type == GL_ELEMENT_ARRAY_BUFFER ? mIBOPool : mVBOPool;
-
-        Pool::iterator iter = pool.find(size);
-
-        if (iter == pool.end())
-        {
-            std::list<Entry> newlist;
-            newlist.push_front({ data, name, std::chrono::steady_clock::now() });
-            pool[size] = newlist;
-        }
-        else
-        {
-            iter->second.push_front({ data, name, std::chrono::steady_clock::now() });
-        }
-
+        mCache.put({data, name, size, type == GL_ELEMENT_ARRAY_BUFFER}, LLBufferRetirement::Clock::now());
     }
 
-    // clean periodically (clean gets called for every alloc/free)
-    void clean()
+    void clean() override
     {
-        mTouchCount++;
-        if (mTouchCount < 1024) // clean every 1k touches
-        {
-            return;
-        }
-        mTouchCount = 0;
-
         LL_PROFILE_ZONE_SCOPED_CATEGORY_VERTEX;
-
-        std::unordered_map<U32, std::list<Entry>>* pools[] = { &mVBOPool, &mIBOPool };
-
-        using namespace std::chrono_literals;
-
-        Time cutoff = std::chrono::steady_clock::now() - 5s;
-
-        for (auto* pool : pools)
+        using Clock = LLBufferRetirement::Clock;
+        mCache.retire(Clock::now, [&](Buffer buffer)
         {
-            for (Pool::iterator iter = pool->begin(); iter != pool->end(); )
-            {
-                auto& entries = iter->second;
-
-                while (!entries.empty() && entries.back().mAge < cutoff)
-                {
-                    LL_PROFILE_ZONE_NAMED_CATEGORY_VERTEX("vbo cache timeout");
-                    auto& entry = entries.back();
-                    ll_aligned_free_16(entry.mData);
-                    delete_buffers(1, &entry.mGLName);
-                    llassert(mReserved >= iter->first);
-                    mReserved -= iter->first;
-                    entries.pop_back();
-
-                }
-
-                if (entries.empty())
-                {
-                    iter = pool->erase(iter);
-                }
-                else
-                {
-                    ++iter;
-                }
-            }
-        }
-
-#if 0
-        LL_INFOS() << llformat("(%d/%d)/%d MB (distributed/allocated)/total in VBO Pool. Overhead: %d percent. Hit rate: %d percent",
-            mDistributed / 1000000,
-            mAllocated / 1000000,
-            (mAllocated + mReserved) / 1000000, // total bytes
-            ((mAllocated+mReserved-mDistributed)*100)/llmax(mDistributed, (U64) 1), // overhead percent
-            (mHits*100)/llmax(mMisses+mHits, (U32)1)) // hit rate percent
-            << LL_ENDL;
-#endif
-    }
-
-    void clear()
-    {
-        for (auto& entries : mIBOPool)
-        {
-            for (auto& entry : entries.second)
-            {
-                ll_aligned_free_16(entry.mData);
-                delete_buffers(1, &entry.mGLName);
-            }
-        }
-
-        for (auto& entries : mVBOPool)
-        {
-            for (auto& entry : entries.second)
-            {
-                ll_aligned_free_16(entry.mData);
-                delete_buffers(1, &entry.mGLName);
-            }
-        }
-
-        mReserved = 0;
-
-        mIBOPool.clear();
-        mVBOPool.clear();
+            LL_PROFILE_ZONE_NAMED_CATEGORY_VERTEX("vbo cache timeout");
+            ll_aligned_free_16(buffer.data);
+            delete_buffers(1, &buffer.name);
+        });
     }
 };
 
 static LLVBOPool* sVBOPool = nullptr;
+
+void LLVertexBuffer::retireExpiredBuffers()
+{
+    if (sVBOPool)
+    {
+        sVBOPool->clean();
+    }
+}
 
 void LLVertexBufferData::drawWithMatrix()
 {
