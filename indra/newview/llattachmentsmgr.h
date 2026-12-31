@@ -77,7 +77,7 @@ class LLViewerObject;
 //    request is aged from when it is sent (so it reaches the destination);
 //  - after every arrival checkOutfit() compares the COF with the attachments
 //    the region really announced (see lloutfitcheck.h) and asks again in
-//    rounds, then refuses the item with one notice;
+//    rounds with backoff while delivery is pending;
 //  - a teleport the viewer starts is held (gate) until the outfit is attached.
 //--------------------------------------------------------------------------------
 class LLAttachmentsMgr: public LLSingleton<LLAttachmentsMgr>

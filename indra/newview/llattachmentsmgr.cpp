@@ -56,7 +56,8 @@
 // [/RLVa:KB]
 
 const F32 COF_LINK_BATCH_TIME = 5.0F;
-const F32 MAX_ATTACHMENT_REQUEST_LIFETIME = 30.0F;
+const F32 MAX_ATTACHMENT_REQUEST_LIFETIME = LLOutfitCheck::REQUEST_LIFETIME;
+const F32 MAX_DETACH_REQUEST_LIFETIME = 30.0F;
 const F32 MIN_RETRY_REQUEST_TIME = 5.0F;
 const F64 OUTFIT_SCAN_INTERVAL = 1.0;       // the outfit check scans the COF at most once a second
 const size_t MAX_NAMES_IN_NOTICE = 10;
@@ -522,12 +523,12 @@ void LLAttachmentsMgr::expireOldDetachRequests()
     {
         std::map<LLUUID,LLTimer>::iterator curr_it = it;
         ++it;
-        if (curr_it->second.getElapsedTimeF32() > MAX_ATTACHMENT_REQUEST_LIFETIME)
+        if (curr_it->second.getElapsedTimeF32() > MAX_DETACH_REQUEST_LIFETIME)
         {
             LLInventoryItem *item = gInventory.getItem(curr_it->first);
             LL_WARNS("Avatar") << "ATT expiring request for detach "
                                 << (item ? item->getName() : "UNKNOWN") << " item_id " << curr_it->first
-                                << " after " << MAX_ATTACHMENT_REQUEST_LIFETIME << " seconds" << LL_ENDL;
+                                << " after " << MAX_DETACH_REQUEST_LIFETIME << " seconds" << LL_ENDL;
             mDetachRequests.erase(curr_it);
         }
     }
@@ -864,7 +865,6 @@ void LLAttachmentsMgr::showRefusedNotice()
     }
     LLSD args;
     args["ITEMS"] = names;
-    args["ATTEMPTS"] = LLOutfitCheck::MAX_ROUNDS;
     LLNotificationsUtil::add(region_reason && rlv_reason ? "OutfitItemsRefusedMixed"
                                                          : (rlv_reason ? "OutfitItemsBlocked" : "OutfitItemsRefused"), args);
     mOutfitRefused.clear();
@@ -949,10 +949,6 @@ void LLAttachmentsMgr::checkOutfit()
         {
             work_left = true;
         }
-        else if (action == LLOutfitCheck::Action::Refuse)
-        {
-            refuseOutfitItem(item_id, false);
-        }
         else
         {
             LL_INFOS("Outfit") << "OUTFIT round " << (state.rounds + 1) << " item " << item_id << LL_ENDL;
@@ -963,7 +959,7 @@ void LLAttachmentsMgr::checkOutfit()
                 continue;
             }
             work_left = true;
-            // Round 2 and 3: take a held object off and wear it again by item, keeping the COF link.  An item with
+            // Second request only: take a held object off and wear it again by item, keeping the COF link.  An item with
             // no local object (or one that cannot be taken off) gets another ADD, which was sent above.
             const bool has_local_object = isAgentAvatarValid() && gAgentAvatarp->isWearingAttachment(item_id);
             if (LLOutfitCheck::planRound(action, has_local_object).detach)
@@ -981,6 +977,8 @@ void LLAttachmentsMgr::checkOutfit()
         }
     }
 
+    // A different slow item can stay in recovery indefinitely.
+    showRefusedNotice();
     if (!work_left)
     {
         // Nothing more to do for this arrival
@@ -988,7 +986,6 @@ void LLAttachmentsMgr::checkOutfit()
         {
             LL_INFOS("Outfit") << "OUTFIT complete cof=" << scan.mCofCount << " worn=" << scan.mWorn << LL_ENDL;
         }
-        showRefusedNotice();
         mOutfitRewear.clear();
         mOutfitArmed = false;
     }

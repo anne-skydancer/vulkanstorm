@@ -15626,7 +15626,7 @@ Your outfit is still loading or changing. Teleporting now may leave your avatar 
    icon="alertmodal.tga"
    name="OutfitItemsRefused"
    type="alert">
-These outfit items could not be attached; the region did not attach them after [ATTEMPTS] attempts: [ITEMS]
+The viewer could not request these outfit items. [ITEMS]
     <tag>fail</tag>
     <usetemplate
      name="okbutton"
@@ -15648,7 +15648,7 @@ These outfit items could not be attached; restrictions (RLV) block them: [ITEMS]
    icon="alertmodal.tga"
    name="OutfitItemsRefusedMixed"
    type="alert">
-These outfit items could not be attached; the region did not attach them after [ATTEMPTS] attempts, or restrictions (RLV) block them: [ITEMS]
+The viewer could not request some outfit items. Restrictions (RLV) block others. [ITEMS]
     <tag>fail</tag>
     <usetemplate
      name="okbutton"

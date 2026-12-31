@@ -29,6 +29,7 @@ void tick(bool in_world);
 void finish();
 void arrive(LLVOAvatar& avatar);
 void appearance(LLVOAvatar& avatar, Outfit&& outfit);
+bool pendingOutfit(LLVOAvatar& avatar);
 void depart(LLVOAvatar& avatar);
 void crossing(LLVOAvatar& avatar);
 void leaveRegion(LLViewerRegion* region);

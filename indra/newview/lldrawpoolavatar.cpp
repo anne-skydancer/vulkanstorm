@@ -105,6 +105,7 @@ bool gAvatarEmbossBumpMap = false;
 static bool sRenderingSkinned = false;
 S32 normal_channel = -1;
 S32 specular_channel = -1;
+static S32 impostor_emissive_channel = -1;
 S32 cube_channel = -1;
 
 LLDrawPoolAvatar::LLDrawPoolAvatar(U32 type) :
@@ -573,6 +574,7 @@ void LLDrawPoolAvatar::beginDeferredImpostor()
     }
 
     sVertexProgram = &gDeferredImpostorProgram;
+    impostor_emissive_channel = sVertexProgram->enableTexture(LLViewerShaderMgr::EMISSIVE_MAP);
     specular_channel = sVertexProgram->enableTexture(LLViewerShaderMgr::SPECULAR_MAP);
     normal_channel = sVertexProgram->enableTexture(LLViewerShaderMgr::NORMAL_MAP);
     sDiffuseChannel = sVertexProgram->enableTexture(LLViewerShaderMgr::DIFFUSE_MAP);
@@ -585,6 +587,8 @@ void LLDrawPoolAvatar::endDeferredImpostor()
     LL_PROFILE_ZONE_SCOPED_CATEGORY_AVATAR;
 
     sShaderLevel = mShaderLevel;
+    sVertexProgram->disableTexture(LLViewerShaderMgr::EMISSIVE_MAP);
+    impostor_emissive_channel = -1;
     sVertexProgram->disableTexture(LLViewerShaderMgr::NORMAL_MAP);
     sVertexProgram->disableTexture(LLViewerShaderMgr::SPECULAR_MAP);
     sVertexProgram->disableTexture(LLViewerShaderMgr::DIFFUSE_MAP);
@@ -890,6 +894,7 @@ void LLDrawPoolAvatar::renderAvatars(LLVOAvatar* single_avatar, S32 pass)
         if (impostor || (LLVOAvatar::AOA_NORMAL != avatarp->getOverallAppearance() && !avatarp->needsImpostorUpdate()))
         {
             LL_PROFILE_ZONE_NAMED_CATEGORY_AVATAR("render impostor"); // <FS:Beq/> Tracy markup
+            S32 material_attachments = 0;
             if (LLPipeline::sRenderDeferred && !LLPipeline::sReflectionRender && avatarp->mImpostor.isComplete())
             {
                 // <FS:Ansariel> FIRE-9179: Crash fix
@@ -907,6 +912,21 @@ void LLDrawPoolAvatar::renderAvatars(LLVOAvatar* single_avatar, S32 pass)
                 {
                     avatarp->mImpostor.bindTexture(1, specular_channel);
                 }
+                if (avatarp->mImpostorHasMaterials && num_tex >= 3 &&
+                    normal_channel >= 0 && specular_channel >= 0)
+                {
+                    material_attachments = 3;
+                    if (impostor_emissive_channel >= 0 && num_tex >= 4)
+                    {
+                        avatarp->mImpostor.bindTexture(3, impostor_emissive_channel);
+                        material_attachments = 4;
+                    }
+                }
+            }
+            if (sVertexProgram == &gDeferredImpostorProgram)
+            {
+                static const LLStaticHashedString attachments("material_attachments");
+                sVertexProgram->uniform1i(attachments, material_attachments);
             }
             avatarp->renderImpostor(avatarp->getMutedAVColor(), sDiffuseChannel);
         }
