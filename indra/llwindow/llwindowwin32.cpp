@@ -3918,13 +3918,13 @@ bool LLWindowWin32::resetDisplayResolution()
 void LLWindowWin32::swapBuffers()
 {
     {
-        LL_PROFILE_ZONE_NAMED_CATEGORY_WIN32("viewer Win32 swap buffers");
+        LL_PROFILE_ZONE_NAMED_CATEGORY_DISPLAY("viewer Win32 swap buffers");
         SwapBuffers(mhDC);
     }
 
 #if LL_PROFILER_ENABLE_TRACY_OPENGL
     {
-        LL_PROFILE_ZONE_NAMED_CATEGORY_WIN32("viewer context Tracy GPU collection");
+        LL_PROFILE_ZONE_NAMED_CATEGORY_DISPLAY("viewer context Tracy GPU collection");
         LL_PROFILER_GPU_COLLECT;
     }
 #endif
