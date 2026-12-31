@@ -55,6 +55,8 @@ jobs:
         run: node --test scripts/tests/ci_publish_latest.test.cjs scripts/tests/ci_promote_stable.test.cjs
       - name: CodeQL activity reporting
         run: node --test scripts/tests/ci_codeql_progress.test.cjs
+      - name: CodeQL upload verification
+        run: python3 scripts/tests/ci_codeql_results_test.py
       - name: Build progress reporting
         run: python3 scripts/tests/ci_build_progress_test.py
       - name: PR readiness verdict
