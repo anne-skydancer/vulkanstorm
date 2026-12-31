@@ -361,6 +361,7 @@ LLViewerObject::LLViewerObject(const LLUUID &id, const LLPCode pcode, LLViewerRe
 
 LLViewerObject::~LLViewerObject()
 {
+    LL_PROFILE_ZONE_NAMED("viewer object destructor body");
     deleteTEImages();
 
     // unhook from reflection probe manager

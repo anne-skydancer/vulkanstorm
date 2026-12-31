@@ -1843,9 +1843,14 @@ void LLViewerObjectList::cleanDeadObjects(bool use_timer)
                 LL_PROFILE_ZONE_NAMED("dead object removal");
                 // <FS:Beq> FIRE-30694 DeadObject Spam
                 // mDeadObjects.erase(objectp->mID); // <FS:Ansariel> Use timer for cleaning up dead objects
-                auto delete_me = mDeadObjects.find(objectp->mID);
+                auto delete_me = [&]()
+                {
+                    LL_PROFILE_ZONE_NAMED("dead object lookup");
+                    return mDeadObjects.find(objectp->mID);
+                }();
                 if( delete_me !=mDeadObjects.end() )
                 {
+                    LL_PROFILE_ZONE_NAMED("dead object tracking erase");
                     mDeadObjects.erase( delete_me );
                 }
                 else
@@ -1854,8 +1859,14 @@ void LLViewerObjectList::cleanDeadObjects(bool use_timer)
                     num_divergent++; // this is the number we are adrift in the count
                 }
 
-                LLPointer<LLViewerObject>::swap(*iter, *target);
-                *target = NULL;
+                {
+                    LL_PROFILE_ZONE_NAMED("dead object pointer swap");
+                    LLPointer<LLViewerObject>::swap(*iter, *target);
+                }
+                {
+                    LL_PROFILE_ZONE_NAMED("dead object reference release");
+                    *target = NULL;
+                }
                 ++target;
                 num_removed++;
 

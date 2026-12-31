@@ -2,6 +2,7 @@
 #pragma once
 #include "llshadowbacking.h"
 #include "llimagegl.h"
+#include "llprofiler.h"
 #include <array>
 #include <cstdint>
 #include <cstring>
@@ -30,8 +31,26 @@ class LLShadowPages : public llshadowpages::Backing
 
     bool map(GLuint texture, const Rect& r, bool on)
     {
-        bind(texture);
-        change(GL_TEXTURE_2D,0,r.x,r.y,0,r.size,r.size,1,on ? GL_TRUE : GL_FALSE);
+        LL_PROFILE_ZONE_NAMED_CATEGORY_PIPELINE("projector sparse page mapping");
+        {
+            LL_PROFILE_ZONE_NAMED_CATEGORY_PIPELINE("projector sparse texture bind");
+            bind(texture);
+        }
+        // Keep driver time separate from binding, error checking and accounting.
+        const auto update = [&]()
+        {
+            change(GL_TEXTURE_2D,0,r.x,r.y,0,r.size,r.size,1,on ? GL_TRUE : GL_FALSE);
+        };
+        if (on)
+        {
+            LL_PROFILE_ZONE_NAMED_CATEGORY_PIPELINE("projector driver page commit");
+            update();
+        }
+        else
+        {
+            LL_PROFILE_ZONE_NAMED_CATEGORY_PIPELINE("projector driver page decommit");
+            update();
+        }
         const auto error = glGetError();
         gGL.getTexUnit(0)->unbind(LLTexUnit::TT_TEXTURE);
         if (error == GL_NO_ERROR) return true;
@@ -41,6 +60,7 @@ class LLShadowPages : public llshadowpages::Backing
 
     void account()
     {
+        LL_PROFILE_ZONE_NAMED_CATEGORY_PIPELINE("projector backing accounting");
         // Count actual committed pixels. The memory API accepts a rectangle
         // and a multiplicity. Flatten into 128-wide rows for exact totals.
         for (size_t i=0; i<names.size(); ++i)
@@ -146,6 +166,7 @@ public:
     // Memory for a tile of the buddy square, before anything is copied or drawn into it.
     bool back(const Rect& r)
     {
+        LL_PROFILE_ZONE_NAMED_CATEGORY_PIPELINE("projector tile backing");
         const U32 before = cellsBacked();
         const bool ok = Backing::back(r,[&](size_t i, const Rect& rect, bool on) { return map(names[i],rect,on); });
         if (cellsBacked() != before) account();

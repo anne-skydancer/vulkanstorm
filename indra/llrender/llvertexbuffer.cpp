@@ -321,6 +321,12 @@ static void delete_buffers(S32 count, GLuint* buffers)
     // synchronization issues with the GPU
     constexpr U32 BUCKET_COUNT = 4;
     static std::vector<GLuint> sFreeList[BUCKET_COUNT];
+#ifdef TRACY_ENABLE
+    // Same ownership and lifetime as the four deletion buckets. A bucket may
+    // survive multiple rotations when delete_buffers() is not called each frame.
+    static U32 first_queued_frame[BUCKET_COUNT] = {};
+    static U64 queued_since_flush = 0;
+#endif
 
     if (gGLManager.mInited)
     {
@@ -331,19 +337,21 @@ static void delete_buffers(S32 count, GLuint* buffers)
             LL_PROFILE_ZONE_NAMED_CATEGORY_VERTEX("buffer delete queue append");
 #ifdef TRACY_ENABLE
             const auto capacity_before = sFreeList[idx].capacity();
+            if (sFreeList[idx].empty() && count > 0)
+            {
+                first_queued_frame[idx] = LLImageGL::sFrameCount;
+            }
 #endif
             for (S32 i = 0; i < count; ++i)
             {
                 sFreeList[idx].push_back(buffers[i]);
             }
-#if defined(TRACY_ENABLE)
-            if (LLProfiler::active)
+#ifdef TRACY_ENABLE
+            // Aggregate appends instead of emitting a plot sample per GL name.
+            queued_since_flush += count;
+            if (LLProfiler::active && sFreeList[idx].capacity() != capacity_before)
             {
-                LL_PROFILE_PLOT("Buffer names queued", static_cast<int64_t>(count));
-                if (sFreeList[idx].capacity() != capacity_before)
-                {
-                    LL_PROFILE_PLOT("Buffer delete queue grown capacity", static_cast<int64_t>(sFreeList[idx].capacity()));
-                }
+                LL_PROFILE_PLOT("Buffer delete queue grown capacity", static_cast<int64_t>(sFreeList[idx].capacity()));
             }
 #endif
         }
@@ -354,13 +362,22 @@ static void delete_buffers(S32 count, GLuint* buffers)
         if (!sFreeList[idx].empty())
         {
 #ifdef TRACY_ENABLE
-            if (LLProfiler::active)
+            const bool report_flush = LLProfiler::active && LL_PROFILE_IS_CONNECTED;
+            if (report_flush)
             {
+                LL_PROFILE_PLOT("Buffer names queued since prior flush", static_cast<int64_t>(queued_since_flush));
                 size_t pending_names = 0;
-                for (const auto& bucket : sFreeList)
+                U32 oldest_age = 0;
+                for (U32 i = 0; i < BUCKET_COUNT; ++i)
                 {
-                    pending_names += bucket.size();
+                    pending_names += sFreeList[i].size();
+                    if (!sFreeList[i].empty())
+                    {
+                        oldest_age = llmax(oldest_age, LLImageGL::sFrameCount - first_queued_frame[i]);
+                    }
                 }
+                LL_PROFILE_PLOT("Buffer delete oldest pending age frames", static_cast<int64_t>(oldest_age));
+                LL_PROFILE_PLOT("Buffer delete batch age frames", static_cast<int64_t>(LLImageGL::sFrameCount - first_queued_frame[idx]));
                 LL_PROFILE_PLOT("Buffer delete pending names before flush", static_cast<int64_t>(pending_names));
                 LL_PROFILE_PLOT("Buffer delete batch names", static_cast<int64_t>(sFreeList[idx].size()));
             }
@@ -370,6 +387,18 @@ static void delete_buffers(S32 count, GLuint* buffers)
                 glDeleteBuffers((GLsizei)sFreeList[idx].size(), sFreeList[idx].data());
             }
             sFreeList[idx].resize(0);
+#ifdef TRACY_ENABLE
+            queued_since_flush = 0;
+            if (report_flush)
+            {
+                size_t remaining = 0;
+                for (const auto& bucket : sFreeList)
+                {
+                    remaining += bucket.size();
+                }
+                LL_PROFILE_PLOT("Buffer delete pending names after flush", static_cast<int64_t>(remaining));
+            }
+#endif
         }
     }
 }
@@ -616,6 +645,10 @@ public:
         for (auto* pool : pools)
         {
             LL_PROFILE_ZONE_NAMED_CATEGORY_VERTEX("buffer pool scan");
+#ifdef TRACY_ENABLE
+            const auto count_before = expired_count;
+            const auto bytes_before = expired_bytes;
+#endif
             LL_PROFILE_PLOT("Buffer pool size classes scanned", static_cast<int64_t>(pool->size()));
             LL_PROFILE_PLOT("Buffer pool scan is IBO", static_cast<int64_t>(pool == &mIBOPool));
             for (Pool::iterator iter = pool->begin(); iter != pool->end(); )
@@ -637,12 +670,15 @@ public:
 #endif
                     llassert(mReserved >= iter->first);
                     mReserved -= iter->first;
-                    entries.pop_back();
-
+                    {
+                        LL_PROFILE_ZONE_NAMED_CATEGORY_VERTEX("buffer pool list entry destruction");
+                        entries.pop_back();
+                    }
                 }
 
                 if (entries.empty())
                 {
+                    LL_PROFILE_ZONE_NAMED_CATEGORY_VERTEX("buffer pool empty class erase");
                     iter = pool->erase(iter);
                 }
                 else
@@ -650,6 +686,21 @@ public:
                     ++iter;
                 }
             }
+#ifdef TRACY_ENABLE
+            if (LLProfiler::active)
+            {
+                if (pool == &mIBOPool)
+                {
+                    LL_PROFILE_PLOT("IBO expired entries", static_cast<int64_t>(expired_count - count_before));
+                    LL_PROFILE_PLOT("IBO expired bytes", static_cast<int64_t>(expired_bytes - bytes_before));
+                }
+                else
+                {
+                    LL_PROFILE_PLOT("VBO expired entries", static_cast<int64_t>(expired_count - count_before));
+                    LL_PROFILE_PLOT("VBO expired bytes", static_cast<int64_t>(expired_bytes - bytes_before));
+                }
+            }
+#endif
         }
 #ifdef TRACY_ENABLE
         if (LLProfiler::active)

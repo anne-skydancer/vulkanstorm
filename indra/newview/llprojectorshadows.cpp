@@ -1046,7 +1046,10 @@ void LLProjectorShadows::placePages()
             }
         }
     }
-    pages.trim(backing);
+    {
+        LL_PROFILE_ZONE_NAMED_CATEGORY_PIPELINE("projector page trim");
+        pages.trim(backing);
+    }
 }
 
 // Places every record at the current level's sizes in a fresh layout (a level change, a tile that changed size, or a
@@ -1109,17 +1112,28 @@ bool LLProjectorShadows::layoutChanged()
     const auto paged = [&](const Record& r) { return mPages && r.placed && mPages->outside(r.rect); };
     if (mPages)
     {
+        LL_PROFILE_ZONE_NAMED_CATEGORY_PIPELINE("projector page settle");
         mPages->settle([&](auto tile) { for (const auto& entry : mRecords) if (entry.second.placed && !paged(entry.second)) tile(entry.second.rect); },
                        gFrameTimeSeconds);
     }
     std::vector<U32> bases;
-    bases.reserve(mRecords.size());
-    for (const auto& entry : mRecords)
     {
-        if (!paged(entry.second)) bases.push_back(entry.second.base);
+        LL_PROFILE_ZONE_NAMED_CATEGORY_PIPELINE("projector collect tile bases");
+        bases.reserve(mRecords.size());
+        for (const auto& entry : mRecords)
+        {
+            if (!paged(entry.second)) bases.push_back(entry.second.base);
+        }
     }
-    bool need_relayout = mLevel.update(bases, mAtlasSize, gFrameIntervalSeconds.value(), false);
-    mReceiverFloor = llshadowreceiver::assign(mRecords, mAtlasSize, mLevel.level(), paged);
+    bool need_relayout;
+    {
+        LL_PROFILE_ZONE_NAMED_CATEGORY_PIPELINE("projector level update");
+        need_relayout = mLevel.update(bases, mAtlasSize, gFrameIntervalSeconds.value(), false);
+    }
+    {
+        LL_PROFILE_ZONE_NAMED_CATEGORY_PIPELINE("projector receiver assignment");
+        mReceiverFloor = llshadowreceiver::assign(mRecords, mAtlasSize, mLevel.level(), paged);
+    }
     U32 resizes_now = 0;
     for (auto& entry : mRecords)
     {
@@ -1154,7 +1168,12 @@ bool LLProjectorShadows::layoutChanged()
         else if (!rec.placed && !need_relayout)
         {
             Rect r;
-            if (mBuddy.alloc(want, r))
+            bool allocated;
+            {
+                LL_PROFILE_ZONE_NAMED_CATEGORY_PIPELINE("projector buddy allocation");
+                allocated = mBuddy.alloc(want, r);
+            }
+            if (allocated)
             {
                 if (mPages && !mPages->back(r))
                 {

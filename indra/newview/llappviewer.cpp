@@ -1566,10 +1566,21 @@ bool LLAppViewer::frame()
 {
     LL_PROFILE_ZONE_NAMED_CATEGORY_APP("viewer frame callback");
 #ifdef TRACY_ENABLE
+    // The main loop is single-threaded. Measure the gap at the next entry
+    // without holding an open Tracy scope across callbacks or frame marks.
+    using CallbackClock = std::chrono::steady_clock;
+    static CallbackClock::time_point last_return;
     static U64 callback_sequence = 0;
     ++callback_sequence;
-    if (LLProfiler::active)
+    const bool profiling_callback = LLProfiler::active && LL_PROFILE_IS_CONNECTED;
+    if (profiling_callback)
     {
+        const auto now = CallbackClock::now();
+        if (last_return != CallbackClock::time_point{})
+        {
+            const auto gap = std::chrono::duration_cast<std::chrono::nanoseconds>(now - last_return);
+            LL_PROFILE_PLOT("Viewer time outside callback (ns)", static_cast<int64_t>(gap.count()));
+        }
         LL_PROFILE_PLOT("Viewer frame callback sequence", static_cast<int64_t>(callback_sequence));
         LL_PROFILE_PLOT("Viewer has focus", static_cast<int64_t>(gFocusMgr.getAppHasFocus()));
         LL_PROFILE_PLOT("Viewer minimized", static_cast<int64_t>(
@@ -1615,6 +1626,9 @@ bool LLAppViewer::frame()
         }
     }
 
+#ifdef TRACY_ENABLE
+    last_return = profiling_callback ? CallbackClock::now() : CallbackClock::time_point{};
+#endif
     return ret;
 }
 
