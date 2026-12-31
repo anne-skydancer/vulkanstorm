@@ -10,22 +10,21 @@ import time
 from urllib.parse import urlencode
 
 # The action names the reports after the extractors, not the language aliases.
-LANGUAGES = {"actions": "actions", "python": "python", "javascript": "javascript-typescript", "cpp": "c-cpp"}
+CATEGORIES = {
+    "actions.sarif": "/language:actions",
+    "python.sarif": "/language:python",
+    "javascript.sarif": "/language:javascript-typescript",
+    "cpp.sarif": "/language:c-cpp",
+}
 ANALYSIS_KEY = ".github/workflows/codeql.yaml:analyze"
 
 
-def categories(event):
-    return {f"{name}.sarif": f"/language:{language}" for name, language in LANGUAGES.items()
-            if event != "push" or name != "cpp"}
-
-
-def prepare(directory, event):
+def prepare(directory):
     """Use the former matrix categories in one upload. Never submit a partial set."""
-    expected = categories(event)
     reports = {p.name: p for p in directory.glob("*.sarif") if not p.name.endswith((".quality.sarif", ".csra.sarif"))}
-    if reports.keys() != expected.keys():
-        raise ValueError(f"Expected {sorted(expected)}, found {sorted(reports)}")
-    for name, category in expected.items():
+    if reports.keys() != CATEGORIES.keys():
+        raise ValueError(f"Expected {sorted(CATEGORIES)}, found {sorted(reports)}")
+    for name, category in CATEGORIES.items():
         path = reports[name]
         document = json.loads(path.read_text(encoding="utf-8"))
         runs = document.get("runs", [])
@@ -43,9 +42,9 @@ def analyses(repository, upload):
     return json.loads(subprocess.check_output(["gh", "api", path], timeout=30))
 
 
-def verify(event, ref, sha, upload, rows):
+def verify(ref, sha, upload, rows):
     """An earlier upload on the same ref or commit must never satisfy this run."""
-    expected = set(categories(event).values())
+    expected = set(CATEGORIES.values())
     received = set()
     for row in rows:
         if (row.get("sarif_id") == upload and row.get("commit_sha") == sha and row.get("ref") == ref
@@ -58,9 +57,8 @@ def verify(event, ref, sha, upload, rows):
 
 
 def main():
-    event = os.environ["GITHUB_EVENT_NAME"]
     if sys.argv[1] == "prepare":
-        prepare(Path(os.environ["REPORTS"]), event)
+        prepare(Path(os.environ["REPORTS"]))
         return
     if sys.argv[1] != "verify":
         sys.exit("Expected prepare or verify")
@@ -73,12 +71,12 @@ def main():
         if attempt:
             time.sleep(5)
         rows = analyses(os.environ["GITHUB_REPOSITORY"], upload)
-        missing = verify(event, os.environ["GITHUB_REF"], sha, upload, rows)
+        missing = verify(os.environ["GITHUB_REF"], sha, upload, rows)
         if not missing:
             break
         print("Waiting for " + ", ".join(sorted(missing)), flush=True)
     lines = [f"### CodeQL uploads for `{sha}`", ""]
-    for category in categories(event).values():
+    for category in CATEGORIES.values():
         status = "missing" if category in missing else "verified"
         lines.append(f"- `{category}` {status}")
     summary = "\n".join(lines) + "\n"

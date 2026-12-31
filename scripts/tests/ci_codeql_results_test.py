@@ -29,28 +29,29 @@ class CodeQLBatch(unittest.TestCase):
                              category=category, error="") for category in REPORTS.values()]
 
     def test_only_the_categories_change(self):
-        results.prepare(self.directory, "pull_request")
+        results.prepare(self.directory)
         for name, category in REPORTS.items():
             report = json.loads((self.directory / name).read_text(encoding="utf-8"))
             self.assertEqual(report["runs"][0]["automationDetails"].pop("id"), category + "/")
             self.assertEqual(report, {"runs": [self.sample]})
 
-    def test_only_push_omits_cpp(self):
+    def test_pushes_also_require_cpp(self):
         (self.directory / "cpp.sarif").unlink()
-        for event in ("pull_request", "schedule", "workflow_dispatch"):
-            with self.assertRaises(ValueError):
-                results.prepare(self.directory, event)
-        results.prepare(self.directory, "push")
-        self.assertFalse(self.verify(self.records[:-1], "push"))
+        with self.assertRaises(ValueError):
+            results.prepare(self.directory)
+        for ref in ("refs/heads/vkstorm-release", "refs/heads/vkstorm-devel"):
+            rows = [dict(row, ref=ref) for row in self.records]
+            self.assertEqual(results.verify(ref, "merge", "current", rows[:-1]), {"/language:c-cpp"})
+            self.assertFalse(results.verify(ref, "merge", "current", rows))
 
     def test_reject_empty_or_ambiguous_report(self):
         for runs in ([], [self.sample, self.sample], [{"tool": {"driver": {"name": "other"}}}]):
             (self.directory / "cpp.sarif").write_text(json.dumps({"runs": runs}), encoding="utf-8")
             with self.assertRaises(ValueError):
-                results.prepare(self.directory, "pull_request")
+                results.prepare(self.directory)
 
-    def verify(self, rows, event="pull_request"):
-        return results.verify(event, "refs/pull/42/merge", "merge", "current", rows)
+    def verify(self, rows):
+        return results.verify("refs/pull/42/merge", "merge", "current", rows)
 
     def test_exact_batch_only(self):
         self.assertFalse(self.verify(self.records))
