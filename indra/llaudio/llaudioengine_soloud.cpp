@@ -180,13 +180,7 @@ bool LLAudioEngine_SoLoud::startBackend(unsigned int backend, unsigned int chann
     // Enough active voices for all engine channels plus wind and headroom
     sSoloud->setMaxActiveVoiceCount(64);
 
-    if (sSoloud->getBackendChannels() == 8)
-    {
-        sSoloud->setSpeakerPosition(4, 2.f, 0.f, -1.f);
-        sSoloud->setSpeakerPosition(5, -2.f, 0.f, -1.f);
-        sSoloud->setSpeakerPosition(6, 2.f, 0.f, 0.f);
-        sSoloud->setSpeakerPosition(7, -2.f, 0.f, 0.f);
-    }
+    // SoLoud assigns speaker positions to match its routes on this device.
     sSoloud->setGlobalVolume(llmax(mInternalGain, 0.f));
     sBackendReady = true;
     mListenerp->commitDeferredChanges();

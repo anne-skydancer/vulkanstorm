@@ -1,6 +1,7 @@
 #include "linden_common.h"
 #include "llaudioengine_soloud.h"
 #include "llstreamingaudio.h"
+#include "soloud_speaker_layout.h"
 
 #include <cmath>
 #include <iostream>
@@ -94,17 +95,36 @@ public:
     bool looped() const { return mLoopedThisFrame; }
 };
 
+static void checkLayout(SoLoud::Soloud& soloud, unsigned int channels)
+{
+    require(soloud.getBackendChannels() == channels, "requested null backend layout");
+    SoLoud::SoloudSpeakerLayout layout{};
+    require(!SoLoud::soloud_get_speaker_layout(&layout), "null backend has no physical speaker map");
+
+    // The null backend puts sides before rears. The old Windows override
+    // swapped them even when the backend had already assigned its positions.
+    if (channels == 8)
+    {
+        float x, y, z;
+        require(soloud.getSpeakerPosition(4, x, y, z) == SoLoud::SO_NO_ERROR && z == 0.f,
+                "preserve backend side speaker");
+        require(soloud.getSpeakerPosition(6, x, y, z) == SoLoud::SO_NO_ERROR && z == -1.f,
+                "preserve backend rear speaker");
+    }
+}
+
 int main()
 {
     try
     {
-        for (const unsigned int channels : {2u, 6u, 8u})
+        for (const unsigned int channels : {1u, 2u, 3u, 4u, 5u, 6u, 8u})
         {
             LLAudioEngine_SoLoud engine;
             gAudiop = &engine;
             LLSoLoudTestAccess::init(engine, channels);
             auto* soloud = engine.getSoloud();
             require(soloud && soloud->getBackendId() == SoLoud::Soloud::NULLDRIVER, "no physical device");
+            checkLayout(*soloud, channels);
             require(soloud->getGlobalVolume() == 0.f, "startup must be silent");
             require(engine.createDefaultStreamingAudioImpl() == nullptr, "retain media plugin streaming");
             engine.setMasterGain(0.5f);
@@ -113,15 +133,6 @@ int main()
             require(soloud->getGlobalVolume() == 0.f, "mute");
             engine.setMuted(false);
             require(soloud->getGlobalVolume() == 0.5f, "unmute");
-
-            if (channels == 8)
-            {
-                float speaker_x, speaker_y, speaker_z;
-                soloud->getSpeakerPosition(4, speaker_x, speaker_y, speaker_z);
-                require(speaker_z == -1.f, "Windows 7.1 back channel order");
-                soloud->getSpeakerPosition(6, speaker_x, speaker_y, speaker_z);
-                require(speaker_z == 0.f, "Windows 7.1 side channel order");
-            }
 
             engine.setListener(LLVector3::zero, LLVector3(1.f, 2.f, 3.f),
                                LLVector3(0.f, 0.f, 1.f), LLVector3(1.f, 0.f, 0.f));
@@ -186,6 +197,7 @@ int main()
                     require(soloud->isValidVoiceHandle(voice), "retained WAV playback");
                     LLSoLoudTestAccess::restart(engine, channels);
                     soloud = engine.getSoloud();
+                    checkLayout(*soloud, channels);
                     require(soloud->getVoiceCount() == 0, "restart retires old voices");
                     require(retained_buffer->wav().mSoloud == nullptr && retained_buffer->wav().mAudioSourceID == 0,
                             "restart detaches WAV ownership and source IDs");
