@@ -1766,50 +1766,57 @@ void LLViewerObjectList::cleanDeadObjects(bool use_timer)
     LLTimer timer;
     // </FS:Ansariel>
 
-    vobj_list_t::reverse_iterator target = mObjects.rbegin();
-
-    vobj_list_t::iterator iter = mObjects.begin();
-    for ( ; iter != mObjects.end(); )
+    LL_PROFILE_PLOT("Dead object cleanup pending", static_cast<int64_t>(mNumDeadObjects));
+    LL_PROFILE_PLOT("Dead object cleanup list size", static_cast<int64_t>(mObjects.size()));
+    LL_PROFILE_PLOT("Dead object cleanup uses timer", static_cast<int64_t>(use_timer));
     {
-        // Scan for all of the dead objects and put them all on the end of the list with no ref count ops
-        objectp = *iter;
-        if (objectp == NULL)
-        { //we caught up to the dead tail
-            break;
-        }
+        LL_PROFILE_ZONE_NAMED("dead object scan and removal");
+        vobj_list_t::reverse_iterator target = mObjects.rbegin();
 
-        if (objectp->isDead())
+        vobj_list_t::iterator iter = mObjects.begin();
+        for ( ; iter != mObjects.end(); )
         {
-            // <FS:Beq> FIRE-30694 DeadObject Spam
-            // mDeadObjects.erase(objectp->mID); // <FS:Ansariel> Use timer for cleaning up dead objects
-            auto delete_me = mDeadObjects.find(objectp->mID);
-            if( delete_me !=mDeadObjects.end() )
+            // Scan for all of the dead objects and put them all on the end of the list with no ref count ops
+            objectp = *iter;
+            if (objectp == NULL)
+            { //we caught up to the dead tail
+                break;
+            }
+
+            if (objectp->isDead())
             {
-                mDeadObjects.erase( delete_me );
+                LL_PROFILE_ZONE_NAMED("dead object removal");
+                // <FS:Beq> FIRE-30694 DeadObject Spam
+                // mDeadObjects.erase(objectp->mID); // <FS:Ansariel> Use timer for cleaning up dead objects
+                auto delete_me = mDeadObjects.find(objectp->mID);
+                if( delete_me !=mDeadObjects.end() )
+                {
+                    mDeadObjects.erase( delete_me );
+                }
+                else
+                {
+                    LL_WARNS() << "Attempt to delete object " << objectp->mID << " but object not in dead list" << LL_ENDL;
+                    num_divergent++; // this is the number we are adrift in the count
+                }
+
+                LLPointer<LLViewerObject>::swap(*iter, *target);
+                *target = NULL;
+                ++target;
+                num_removed++;
+
+                // <FS:Ansariel> Use timer for cleaning up dead objects
+                //if (num_removed == mNumDeadObjects || iter->isNull())
+                if (num_removed == mNumDeadObjects || iter->isNull() || (use_timer && timer.getElapsedTimeF64() > max_time))
+                // </FS:Ansariel>
+                {
+                    // We've cleaned up all of the dead objects or caught up to the dead tail
+                    break;
+                }
             }
             else
             {
-                LL_WARNS() << "Attempt to delete object " << objectp->mID << " but object not in dead list" << LL_ENDL;
-                num_divergent++; // this is the number we are adrift in the count
+                ++iter;
             }
-
-            LLPointer<LLViewerObject>::swap(*iter, *target);
-            *target = NULL;
-            ++target;
-            num_removed++;
-
-            // <FS:Ansariel> Use timer for cleaning up dead objects
-            //if (num_removed == mNumDeadObjects || iter->isNull())
-            if (num_removed == mNumDeadObjects || iter->isNull() || (use_timer && timer.getElapsedTimeF64() > max_time))
-            // </FS:Ansariel>
-            {
-                // We've cleaned up all of the dead objects or caught up to the dead tail
-                break;
-            }
-        }
-        else
-        {
-            ++iter;
         }
     }
 
@@ -1823,7 +1830,11 @@ void LLViewerObjectList::cleanDeadObjects(bool use_timer)
     //// before blowing away the dead list.
     //mDeadObjects.clear();
     //mNumDeadObjects = 0;
-    mObjects.erase(mObjects.begin()+(mObjects.size()-num_removed), mObjects.end());
+    {
+        LL_PROFILE_ZONE_NAMED("dead object list tail erase");
+        mObjects.erase(mObjects.begin()+(mObjects.size()-num_removed), mObjects.end());
+    }
+    LL_PROFILE_PLOT("Dead objects removed", static_cast<int64_t>(num_removed));
     mNumDeadObjects -= num_removed;
 
     // TODO(Beq) If this still happens, we ought to realign at this point. Do a full sweep and reset.

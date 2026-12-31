@@ -627,6 +627,7 @@ void LLProjectorShadows::dropLamp(U32 lamp, const LLDrawable* drawable)
 // Allocation failure leaves the old slot intact for relayout.
 bool LLProjectorShadows::resizeInPlace(Record& rec, U32 want)
 {
+    LL_PROFILE_ZONE_NAMED_CATEGORY_PIPELINE("projector tile resize and backing");
     llassert(!mPages || !mPages->outside(rec.rect));
     Rect nr;
     if (!mBuddy.alloc(want, nr))
@@ -907,6 +908,7 @@ void LLProjectorShadows::blitRect(U32 from_fbo, const Rect& src, U32 to_fbo, con
 // undefined until the mandatory fixed draws complete.
 void LLProjectorShadows::applyPlan(const std::vector<LayoutRequest>& requests, const RepackPlan& plan)
 {
+    LL_PROFILE_ZONE_NAMED_CATEGORY_PIPELINE("projector apply repack");
     const llprojectorgrid::Policy grid{llproxy::enabled()};
     const U32 saved_fbo = LLRenderTarget::sCurFBO;
     // L may still be a lighting unit's texture from the last frame
@@ -996,6 +998,7 @@ void LLProjectorShadows::applyPlan(const std::vector<LayoutRequest>& requests, c
 // lower detail level and the very same current-pose and filtering rules.
 void LLProjectorShadows::placePages()
 {
+    LL_PROFILE_ZONE_NAMED_CATEGORY_PIPELINE("projector page placement and backing");
     auto& pages = *mPages;
     auto backing = [&](const Rect& r, bool on) { return pages.commit(r,on); };
     auto detach = [&](Record& r) {
@@ -1050,6 +1053,7 @@ void LLProjectorShadows::placePages()
 // compaction when an arrival found no room). A layout that does not fit steps the level down once more.
 bool LLProjectorShadows::relayout()
 {
+    LL_PROFILE_ZONE_NAMED_CATEGORY_PIPELINE("projector repack");
     const llprojectorgrid::Policy grid{llproxy::enabled()};
     std::vector<U32> bases;
     for (const auto& entry : mRecords)
@@ -1099,6 +1103,8 @@ bool LLProjectorShadows::relayout()
 // the level and the placement of this frame's light set (spec 4.2); true when a layout was applied
 bool LLProjectorShadows::layoutChanged()
 {
+    LL_PROFILE_ZONE_NAMED_CATEGORY_PIPELINE("projector tile layout");
+    LL_PROFILE_PLOT("Projector layout records", static_cast<int64_t>(mRecords.size()));
     if (mPages) placePages();
     const auto paged = [&](const Record& r) { return mPages && r.placed && mPages->outside(r.rect); };
     if (mPages)
@@ -1794,19 +1800,22 @@ void LLProjectorShadows::update(LLCamera& camera)
     {
         LL_PROFILE_ZONE_NAMED_CATEGORY_PIPELINE("projector layout"); // <Vulkanstorm> hotfix
         layoutChanged();
-        // the volume of each tile as it is drawn (a cell's frustum is widened by its guard in texels, so its world width follows its size)
-        for (auto& entry : mRecords)
         {
-            Record& rec = entry.second;
-            const U32 nc = rec.placed ? grid.width(rec) : desiredSize(rec);
-            if (rec.volumeValid && rec.volumeNc != nc)
+            LL_PROFILE_ZONE_NAMED_CATEGORY_PIPELINE("projector tile volume updates");
+            // the volume of each tile as it is drawn (a cell's frustum is widened by its guard in texels, so its world width follows its size)
+            for (auto& entry : mRecords)
             {
-                SpotGeom g;
-                if (read_spot(rec.drawable, g))
+                Record& rec = entry.second;
+                const U32 nc = rec.placed ? grid.width(rec) : desiredSize(rec);
+                if (rec.volumeValid && rec.volumeNc != nc)
                 {
-                    F32 far_clip = g.dist + g.radius * 1.5f;
-                    rec.volume = cell_volume(g, far_clip, rec.grid, rec.ci, rec.cj, nc, true);
-                    rec.volumeNc = nc;
+                    SpotGeom g;
+                    if (read_spot(rec.drawable, g))
+                    {
+                        F32 far_clip = g.dist + g.radius * 1.5f;
+                        rec.volume = cell_volume(g, far_clip, rec.grid, rec.ci, rec.cj, nc, true);
+                        rec.volumeNc = nc;
+                    }
                 }
             }
         }
