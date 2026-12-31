@@ -66,6 +66,7 @@ set(llrender_HEADER_FILES
     lluiimage.h
     lluniformvaluecache.h
     lluiimage.inl
+    llbufferretirement.h
     llvertexbuffer.h
     llglcommonfunc.h
     )

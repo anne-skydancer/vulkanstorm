@@ -121,6 +121,8 @@ public:
     static void flushBuffers();
     // <Vulkanstorm> top up the calling thread's buffer-name pool; call on the main thread at a frame boundary
     static void topUpNamePool();
+    // Main-thread frame service, including frames without allocation traffic.
+    static void retireExpiredBuffers();
 
     //WARNING -- when updating these enums you MUST
     // 1 - update LLVertexBuffer::sTypeSize
