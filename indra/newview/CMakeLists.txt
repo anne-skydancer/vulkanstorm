@@ -1213,6 +1213,7 @@ set(viewer_HEADER_FILES
     llfasttimerview.h
     llfavoritesbar.h
     llfeaturemanager.h
+    llgpurecommendation.h
     llfetchedgltfmaterial.h
     llfilepicker.h
     llfilteredwearablelist.h

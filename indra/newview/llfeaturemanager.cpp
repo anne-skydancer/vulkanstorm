@@ -33,6 +33,7 @@
 
 #include "llfeaturemanager.h"
 #include "llgraphicsidentity.h"
+#include "llgpurecommendation.h"
 #include "lldir.h"
 
 #include "llsys.h"
@@ -455,17 +456,19 @@ bool LLFeatureManager::loadGPUClass()
         gSavedSettings.setBOOL("UseOcclusion", false);
     }
 
+    mUltraCapable = false;
     if (!gSavedSettings.getBOOL("SkipBenchmark"))
     {
         F32 class1_gbps = gSavedSettings.getF32("RenderClass1MemoryBandwidth");
         //get memory bandwidth from benchmark
+        const bool no_probe = gSavedSettings.getBOOL("NoHardwareProbe");
         F32 gbps;
         try
         {
             // <FS:ND> Allow to skip gpu_benchmark with -noprobe.
             // This can make sense for some Intel GPUs which can take 15+ Minutes or crash during gpu_benchmark
             gbps = -1.0f;
-            if( !gSavedSettings.getBOOL( "NoHardwareProbe" ) )
+            if (!no_probe)
 #if LL_WINDOWS
                 gbps = logExceptionBenchmark();
 #else
@@ -479,58 +482,43 @@ bool LLFeatureManager::loadGPUClass()
             LL_WARNS("RenderInit") << "GPU benchmark failed: " << e.what() << LL_ENDL;
         }
 
-        mGPUMemoryBandwidth = gbps;
+        const bool measured = LLGPURecommendation::validBandwidth(gbps);
+        mGPUMemoryBandwidth = measured ? gbps : 0.f;
 
-        // bias by CPU speed
-        F32 cpu_basis_mhz = gSavedSettings.getF32("RenderCPUBasis");
-        F32 cpu_mhz = (F32) gSysCPU.getMHz();
-        F32 cpu_bias = llclamp(cpu_mhz / cpu_basis_mhz, 0.5f, 1.f);
-        gbps *= cpu_bias;
-
-        if (gbps < 0.f)
-        { //couldn't bench, default to Low
-    #if LL_DARWIN
-        //GLVersion is misleading on OSX, just default to class 3 if we can't bench
-        LL_WARNS("RenderInit") << "Unable to get an accurate benchmark; defaulting to class 3" << LL_ENDL;
-        mGPUClass = GPU_CLASS_3;
-    #else
-            mGPUClass = GPU_CLASS_0;
-    #endif
-        }
-        else if (gbps <= class1_gbps)
-        {
-            mGPUClass = GPU_CLASS_1;
-        }
-        else if (gbps <= class1_gbps *2.f)
-        {
-            mGPUClass = GPU_CLASS_2;
-        }
-        else if ((gbps <= class1_gbps*4.f)
-                 // Cap silicon's GPUs at med+ as they have high throughput, low capability
-                 || gGLManager.mIsApple)
-        {
-            mGPUClass = GPU_CLASS_3;
-        }
-        else if (gbps <= class1_gbps*8.f)
-        {
-            mGPUClass = GPU_CLASS_4;
-        }
-        else
-        {
-            mGPUClass = GPU_CLASS_5;
-        }
-
-    #if LL_WINDOWS
-        const F32Gigabytes MIN_PHYSICAL_MEMORY(8);
-
+        const F32 cpu_basis_mhz = gSavedSettings.getF32("RenderCPUBasis");
+        const F32 cpu_mhz = static_cast<F32>(gSysCPU.getMHz());
+        const F32 cpu_bias = cpu_mhz > 0.f && cpu_basis_mhz > 0.f
+            ? llclamp(cpu_mhz / cpu_basis_mhz, 0.5f, 1.f) : 1.f;
+        bool low_memory = false;
+#if LL_WINDOWS
         LLMemory::updateMemoryInfo();
-        F32Gigabytes physical_mem = LLMemory::getMaxMemKB();
-        if (MIN_PHYSICAL_MEMORY > physical_mem && mGPUClass > GPU_CLASS_1)
+        const F32Gigabytes physical_mem = LLMemory::getMaxMemKB();
+        low_memory = physical_mem < F32Gigabytes(8);
+#endif
+        // At window creation mVRAM is the driver value. mVRAMDetected is
+        // populated only after initWindow(). A manual cap may lower the
+        // recommendation but must never promote a smaller adapter.
+        U32 vram = gGLManager.mVRAM;
+        if (gSavedSettings.getBOOL("FSOverrideVRAMDetection"))
         {
-            // reduce quality on systems that don't have enough memory
-            mGPUClass = (EGPUClass)(mGPUClass - 1);
+            const U32 limit = gSavedSettings.getU32("FSForcedVideoMemory");
+            if (limit <= vram / 1024U) vram = limit * 1024U;
         }
-    #endif //LL_WINDOWS
+        const bool modern = gGLManager.mGLVersion >= 4.59f &&
+                            gGLManager.mNumTextureImageUnits > 16 &&
+                            gGLManager.mMaxVaryingVectors > 16;
+        const auto result = LLGPURecommendation::classify(mGPUMemoryBandwidth * cpu_bias,
+            class1_gbps, vram, modern, gGLManager.mIsApple, low_memory, no_probe);
+        mGPUClass = static_cast<EGPUClass>(result.gpuClass);
+        mUltraCapable = result.ultra;
+        LL_INFOS("RenderInit") << "GPU recommendation source="
+            << (no_probe ? "probe disabled" : measured ? "benchmark" : "hardware fallback")
+            << " bandwidth=" << mGPUMemoryBandwidth << " CPU factor=" << cpu_bias
+            << " VRAM MiB=" << vram << " GL=" << gGLManager.mGLVersion
+            << " texture units=" << gGLManager.mNumTextureImageUnits
+            << " varying vectors=" << gGLManager.mMaxVaryingVectors
+            << " class=" << result.gpuClass << " preset=" << getNameForGraphicsLevel(recommendedLevel())
+            << LL_ENDL;
     } //end if benchmark
     else
     {
@@ -571,11 +559,15 @@ void LLFeatureManager::initSingleton()
     applyBaseMasks();
 }
 
+U32 LLFeatureManager::recommendedLevel() const
+{
+    const auto level = LLGPURecommendation::preset({mGPUClass, mUltraCapable}, isSafe());
+    return llmin(static_cast<U32>(level), getMaxGraphicsLevel());
+}
+
 void LLFeatureManager::applyRecommendedSettings()
 {
-    // apply saved settings
-    // cap the level at 2 (high)
-    U32 level = llmax(GPU_CLASS_0, llmin(mGPUClass, GPU_CLASS_5));
+    const U32 level = recommendedLevel();
 
     LL_INFOS("RenderInit") << "Applying Recommended Features for level " << level << LL_ENDL;
 
@@ -816,12 +808,20 @@ LLSD LLFeatureManager::getRecommendedSettingsMap()
 
     LLSD map(LLSD::emptyMap());
 
-    U32 level = llmax(GPU_CLASS_0, llmin(mGPUClass, GPU_CLASS_5));
+    const U32 level = recommendedLevel();
     LL_INFOS("RenderInit") << "Getting the map of recommended settings for level " << level << LL_ENDL;
 
-    std::string features(isValidGraphicsLevel(level) ? getNameForGraphicsLevel(level) : "Low");
-
-    maskFeatures(features);
+    // A graphics mask can only reduce values. Generate the default from
+    // the hardware limits, independently of any current Low/custom mask.
+    LLFeatureList defaults("recommended");
+    auto& features = defaults.getFeatures();
+    features.swap(mFeatures);
+    applyBaseMasks();
+    features.swap(mFeatures);
+    if (auto* mask = findMask(getNameForGraphicsLevel(level)))
+    {
+        defaults.maskList(*mask);
+    }
 
     LLControlVariable* ctrl = gSavedSettings.getControl("RenderQualityPerformance"); // include the quality value for correct preset loading
     map["RenderQualityPerformance"]["Value"] = (LLSD::Integer)level;
@@ -831,7 +831,7 @@ LLSD LLFeatureManager::getRecommendedSettingsMap()
 
 
 
-    for (feature_map_t::iterator mIt = mFeatures.begin(); mIt != mFeatures.end(); ++mIt)
+    for (feature_map_t::iterator mIt = features.begin(); mIt != features.end(); ++mIt)
     {
         LLControlVariable* ctrl = gSavedSettings.getControl(mIt->first);
         if (ctrl == NULL)
@@ -842,15 +842,15 @@ LLSD LLFeatureManager::getRecommendedSettingsMap()
 
         if (ctrl->isType(TYPE_BOOLEAN))
         {
-            map[mIt->first]["Value"] = (LLSD::Boolean)getRecommendedValue(mIt->first);
+            map[mIt->first]["Value"] = (LLSD::Boolean)defaults.getRecommendedValue(mIt->first);
         }
         else if (ctrl->isType(TYPE_S32) || ctrl->isType(TYPE_U32))
         {
-            map[mIt->first]["Value"] = (LLSD::Integer)getRecommendedValue(mIt->first);
+            map[mIt->first]["Value"] = (LLSD::Integer)defaults.getRecommendedValue(mIt->first);
         }
         else if (ctrl->isType(TYPE_F32))
         {
-            map[mIt->first]["Value"] = (LLSD::Real)getRecommendedValue(mIt->first);
+            map[mIt->first]["Value"] = (LLSD::Real)defaults.getRecommendedValue(mIt->first);
         }
         else
         {

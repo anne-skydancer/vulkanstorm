@@ -156,6 +156,7 @@ public:
 
 protected:
     bool loadGPUClass();
+    U32 recommendedLevel() const;
 
     bool parseFeatureTable(std::string filename);
     ///< @returns true is file parsed correctly, false if not
@@ -168,6 +169,7 @@ protected:
     S32         mTableVersion;
     bool        mSafe;                  // Reinitialize everything to the "safe" mask
     EGPUClass   mGPUClass;
+    bool        mUltraCapable = false;
     F32         mGPUMemoryBandwidth = 0.f;  // measured memory bandwidth of GPU in GB/second
     F32         mExpectedGLVersion;     //expected GL version according to gpu table
     std::string mGPUString;
