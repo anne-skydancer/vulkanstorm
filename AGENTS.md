@@ -80,6 +80,11 @@ devel.
 - `vkstorm-release` is the default branch. The main checkout is `C:\Users\annes\source\repos\vulkanstorm`. Place
   worktrees only under `<repo>\work\<name>`. Use the existing `work\devel` checkout for devel. No extra release
   worktrees or staged viewer copies for patches.
+- **Publish qualified hotfixes.** Once an approved hotfix passes local qualification and builds cleanly, commit
+  only the fix and its tests and push to the corresponding remote branch without asking again. Fetch that branch,
+  fast-forward the applicable local tip with `git merge --ff-only` and verify both tips contain the fix. Repeat for
+  each affected line. If the branches diverge or local work blocks the fast-forward, preserve the work and report
+  the blocker. Keep download publication and any required in-world acceptance separate.
 - Never merge release and devel into one another, merge legacy `master` or `origin/master` into an active line, or
   force-push any `vkstorm-*` base. Never merge a base into a feature branch, use GitHub's **Update branch** or
   direct another agent to do so. Verify source and target before merging.
