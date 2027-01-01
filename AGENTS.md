@@ -1,68 +1,155 @@
-# Vulkanstorm development conventions
+# Working on Vulkanstorm
+
+Read this file in full before working in either checkout. [TODO.md](TODO.md) gives the order of work and the current
+qualification status. These rules apply to every agent, including planners, reviewers and testers.
+
+**Keep the existing viewer usable. Work bottom-up, one subsystem at a time.** Preserve visual quality first. Profile
+from the start, eliminate unnecessary work, bound what remains and measure the result. Keep new features outside the
+cleanup.
+
+## Define the scope and finish the work
+
+1. **Check the starting point.** Verify the checkout, branch, source and destination commits, local changes and the
+   relevant TODO item. Read the owning code, tests and callers. Preserve unrelated work.
+2. **State the scope.** Name the subsystem, observed problem, behaviour to preserve, planned change, exclusions and
+   measurable finish line. Reuse existing evidence when it still describes this code. Consult the relevant
+   literature, starting with *GPU Gems* and the *Real-Time Rendering*, 3rd edition survey for graphics work.
+3. **Propose before editing.** Get Anne's approval for the specific change. Work through the full approved scope,
+   including debugging and validation, without asking again. A roadmap entry by itself does not authorise edits. If
+   scope changes or an unexpected side effect emerges, explain the consequences and recommendation before proceeding
+   with the affected work. Never hide a trade-off in a workaround.
+4. **Finish the approved work.** Run commands, fix failures and collect evidence directly. Continue independent work
+   through blockers. Bring Anne a concrete decision only when needed. Report material issues promptly. Defer
+   unrelated findings to the owning subsystem. Do not send messages or publish changes without authorisation.
+5. **Close with evidence.** Verify the actual destination and diff. Report the exact commit or local state, what
+   changed, measured results, remaining risks and any action needed. Distinguish implemented, compiled, tested,
+   qualified, integrated and shipped.
+
+Approved code, visuals, settings, wording and decisions stay frozen. Report a newly found defect or incompatibility
+and seek approval for the correction. Do the same for indirect changes. Build **82842** and the work settled by
+2026-12-27 remain the foundation. Use the current build to measure today's behaviour. Earlier studies describe the
+code they measured. Pre-reset history is archived off-tree at `H:\vulkanstorm\archive-2026-10-02-clean-base`.
+
+## One subsystem at a time
+
+Follow the [subsystem order](TODO.md#subsystem-order). Take the next branch from the integrated tip. Finish the
+current subsystem before opening another cleanup branch. A `newview` area counts as one subsystem. Keep `llrender`
+separate for the OpenGL work. Use `release-clean` as historical evidence only. Keep the active viewer on release and
+devel.
+
+- **Survey first.** Compare current sources with the relevant `release-clean` findings and commits. Check the exact
+  commits before carrying any change forward. Trace inputs, owners, lifetimes, threads, failure paths and consumers.
+  Check every caller and thread before adding cleanup, frees, caches or shared state. Workers with shared GL
+  contexts can reach the same `shutdown()` paths.
+- **Review by risk.** Separate behaviour, safety and ownership changes from mechanical style changes. Review the
+  former line by line. When both are needed, land them in that order in separate PRs. Group style commits by
+  transformation. Compare generated code under matching build settings. If it differs or equivalence is unproven,
+  give the change full review.
+- **Keep public contracts stable during cleanup.** Record API problems, affected callers and risks in the subsystem
+  findings. A separately approved API change migrates every caller together. Avoid cosmetic API redesign.
+- **Use standard C++20 first**, then a suitable shipped library, then a maintained, licence-compatible specialist
+  library. Check transitive dependencies. Keep viewer integration small. A custom replacement for a general-purpose
+  facility requires separate approval.
+- **Close the subsystem** with its fixes, regression tests, before/after evidence, API notes, deferred items and
+  integration commit. Recheck affected consumers. Carry forward only evidence that applies to the exact
+  implementation.
+
+## DO NOT FORK IN REPO
 
 > [!CAUTION]
-> ## ⚠️ DO NOT FORK IN REPO FOR THIS CODEBASE
->
-> No agent may make an exception to this rule, for any reason.
->
-> **One thing, one implementation.** Every part of the viewer exists once, on the line it belongs to. Never build or keep a second version of the same code beside the first, and never let it grow apart from it. Forbidden, among other forms:
->
-> - **Parallel rewrites.** Writing your own version of a branch's work for another line, instead of bringing over the commits that were built, tested and approved. The 2026-12 llrender redesign was lost this way: about 96 % of the code lines added to `vkstorm-release` by #688–#709 were new code that came neither from the approved build nor from the redesign branch.
-> - **Variant switches.** Selecting different code paths by executable name, build-folder name or a hidden flag (for example `-proxy`, `-grid`, `-resident` or `-demand` builds of one tree). A behaviour that needs to be switched is a debug setting; everything else has one path.
-> - **Copies of files or subsystems** (`foo2.cpp`, `foo_new.h`, a second renderer or shader set kept "for comparison") and experiment folders that hold an alternative viewer.
-> - **Long-lived divergent branches.** A feature branch returns to its line through its PR, or it is closed. A branch is never kept alive as a second product.
->
-> **How work moves instead.** Approved work reaches another line as its own commits (cherry-pick `-x`, rebase, or the PR itself), so the code that ships is the code that was tested. When those commits cannot apply, stop and tell the owner; do not rewrite them quietly.
->
-> **Claims need proof.** "X is in release" is only said when the commits or the diff show it. Saying it otherwise is a false report.
->
-> **Experiments end.** An experiment is merged through its PR or deleted when it has answered its question. Its notes may stay, but its alternative code does not.
+> **One thing, one implementation. No agent may make an exception.**
 
-- Prefer correct, performant, maintainable code. Report measured results and qualification limits accurately.
-- Open every pull request ready for review unless Anne explicitly requests a draft for that specific pull request.
-- `vkstorm-release` is the release/default branch. Incorporate new features only through PRs after qualification and testing on their feature branches.
-- Develop new features only on feature branches created from `vkstorm-devel`. Use the `codex/` prefix by default.
-- `vkstorm-devel` is deleted until release's switch to the resident code and its follow-ups are done (owner, 2026-12-23: a clean break); a new `vkstorm-devel` is then cut from release's tip. Until then, create feature branches from the tip of `vkstorm-release`, and read the devel rules here as applying to that new line.
-- Product lines start from the tip of `vkstorm-release`, to build on what is proven rather than on the newest development. The planned lines are a fresh Rust line (see below) and then `vkstorm-vulkan`, created once the Rust port is complete (`doc/vulkan/direction-2026-10-29.md`). Feature work for a product line branches from that line and returns to it through PRs; `vkstorm-devel` is not its base.
-- No Rust line exists. `vkstorm-rust` was archived on 2026-11-18 (tag `archive/vkstorm-rust/2026-11-18`), and so was `vkstorm-core-rust` (last release `ffi-v0.5.4`). No Rust branch is created until the C++ is clean and lean and the OpenGL renderer is modern and performant; the port then restarts on a fresh line cut from the tip of `vkstorm-release`.
-- Apply hotfixes and patches directly on `vkstorm-release` in the main checkout (`C:\Users\annes\source\repos\vulkanstorm`), compile them as `Release` with LTO enabled, and produce an installer. Do not create or retain redundant worktrees or staged viewer copies for release patches. PRs are for feature/integration branches unless a concrete reason warrants an exception. Only hotfixes, critical fixes, or security patches may be directly committed to `vkstorm-devel`.
-- Never merge either release or development into the other. Integrate selected changes through a dedicated feature/integration branch and PR. Before every merge verify the destination branch and source.
-- Merges flow one way: a feature or PR branch is merged into its base line through its PR. Never merge a base line (`vkstorm-*`) into a feature or PR branch, including GitHub's "Update branch", and never instruct an agent to. To bring base changes into a feature branch, rebase it onto the base, cherry-pick them, or land the branch and follow up. `scripts/check_no_base_merges.py` enforces this in CI (Check PR) and, after `scripts/install-git-hooks.sh`, locally.
-- Never merge legacy `master` or `origin/master` into any active branch.
-- Keep development-only rendering hooks, capture harnesses, and profiling probes out of `vkstorm-release`. Run `scripts/tests/check_release_hooks.py` on release changes. Ordinary viewer debug facilities and standalone tools are permitted.
-- Feature work uses a feature branch and `RelWithDebInfo`, using the Release viewer's features and dependencies, without generating an installer. Build local `RelWithDebInfo` feature/profiling builds with Tracy enabled (`-DUSE_TRACY:BOOL=ON -DUSE_TRACY_GPU:BOOL=ON`, on-demand) and inspect per-pass CPU and OpenGL GPU render timings with `tracy-profiler` / `tracy-capture` + `tracy-csvexport`. Release patches use `Release` (Tracy off).
-- Use the existing Autobuild workflow. Stage runtime libraries, plugins, shaders, and application assets so the development viewer runs directly from its staged directory. Compiling the executable alone does not complete the build.
-- Each release platform has its own tag, advanced only by that platform's successful CI Release build of vkstorm-release: `windows-latest` and `linux-latest` on every push. There is one Linux build and one Linux package, for Ubuntu 24.04 and newer. `stable` is promoted on demand from those two by Promote stable, and the previous stable becomes `oldstable`. Canary publishes `experimental-*` and devel publishes `preview-*`, on demand; neither moves `windows-latest`, `linux-latest`, `stable` or `oldstable`. On a 403 from a publish job, move the tag by hand as doc/release_channels.md describes.
-- Pre-reset history is archived off-tree at `H:\vulkanstorm\archive-2026-10-02-clean-base`.
-- Licence: Vulkanstorm is licensed under `GPL-3.0-or-later` (`LICENSE`, `NOTICE.md`, `doc/licensing.md`; decided 2026-11-08, the LGPL-2.1 option is dropped). Linden Lab and Firestorm code stays LGPL-2.1, with its headers unchanged, and is combined into Vulkanstorm, which as a whole is licensed GPL-3.0-or-later (LGPL-2.1 is compatible with inclusion in a GPL-3.0 work). New files carry `SPDX-License-Identifier: GPL-3.0-or-later`; Linden Lab and Firestorm headers stay unchanged. A new linked or bundled library must be compatible with GPL-3.0 (no proprietary, GPL-2.0-only or extra-restriction licences); add it to the audit in `doc/licensing.md`. Proprietary SDKs (Vivox, KDU, FMOD, Havok, BugSplat, Discord Social SDK) are not built or shipped.
+- Never recreate another branch's work, maintain parallel implementations, copy subsystems, keep alternate renderers
+  or shader sets, or create a substitute target. No hidden variants selected by executable name, folder, flag or
+  build. Use approved debug settings for genuine tuning.
+- Move the reviewed commits by PR, rebase or `git cherry-pick -x`. If they do not apply cleanly, stop that transfer
+  and report the conflicts. Never substitute a rewrite or transfer approval to different code.
+- End experiments when they answer their question. Integrate through the approved PR or close and remove the
+  experiment. Keep the findings. Never let a feature branch become a second product.
 
-- `vkstorm-canary` follows upstream Firestorm `master` (`upstream/master`, upstream 7.3.x) and builds Vulkanstorm: it carries `vkstorm-release`'s workflows, build defaults (LTO, AVX2, no proprietary SDKs), `GPL-3.0-or-later` licence and features as its own commits, so every rule here applies to it. Do not reset canary to upstream or merge canary into release/development.
-- Bring upstream into canary through a dedicated integration branch and PR that merges `upstream/master`; carry later release changes by cherry-pick. `scripts/check_no_base_merges.py` exempts upstream's commits on canary's chain and any merge the upstream ref can reach (upstream's own history); canary's own commits are protected like any base line, and without the upstream ref fetched everything is checked.
-- Canary builds: a push or a pull request builds RelWithDebInfo (`planPlatform`: no tag, never publishes); an on-demand (`workflow_dispatch`) build without `publish` is the same RelWithDebInfo test build, with `publish` a Release package published as `experimental-*`. Canary builds never move `windows-latest`, `linux-latest`, `stable` or `oldstable`.
+## Branches and reviews
 
-## Working rules for agents
+| Work | Route |
+|---|---|
+| Cleanup, studies and features | Branch from the current `vkstorm-devel` tip with the `codex/` prefix by default. Return through a PR to devel. |
+| Qualified production work | Branch from `vkstorm-release`, bring across the approved commits and open a dedicated integration PR to release. Verify the production diff and exclusions. |
+| Bugs and hotfixes | Fix every affected line. Apply approved release patches directly in the main release checkout. Direct devel commits are limited to hotfixes, critical fixes and security patches. |
+| Canary | `vkstorm-canary` follows Firestorm `upstream/master`. Merge upstream only through a dedicated canary integration PR. Carry selected release commits separately. Preserve canary's CI, build defaults, licence and features. Never reset it to upstream or merge it into release or devel. |
+| Future product lines | Start from the proven release tip only at the agreed milestone. Branch their features from that product line. Rust follows C++ and OpenGL qualification. `vkstorm-vulkan` follows the completed Rust port. |
 
-These complete the rules above for every agent (planner, surveyor, coder, auditor, checker) and for anyone else working in this repo.
+- `vkstorm-release` is the default branch. The main checkout is `C:\Users\annes\source\repos\vulkanstorm`. Place
+  worktrees only under `<repo>\work\<name>`. Use the existing `work\devel` checkout for devel. No extra release
+  worktrees or staged viewer copies for patches.
+- Never merge release and devel into one another, merge legacy `master` or `origin/master` into an active line, or
+  force-push any `vkstorm-*` base. Never merge a base into a feature branch, use GitHub's **Update branch** or
+  direct another agent to do so. Verify source and target before merging.
+- Refresh feature branches by rebase, selected cherry-picks or a replacement PR. For stacked PRs, rebase successive
+  layers. Use `--force-with-lease` only for an authorised feature history rewrite. See
+  [merge checks](scripts/check_no_base_merges.py) and [local hooks](scripts/install-git-hooks.sh).
+- Open PRs ready for review unless Anne requests a draft for that PR. Once a PR is open, only Anne may request
+  additional commits, except for fixes from its own review process before handoff. With authorisation, reply to each
+  review thread with the fix or rationale and resolve it.
+- Identify the agent and model in a final `Co-Authored-By:` trailer on each commit and PR description. For example,
+  `Co-Authored-By: Codex GPT-6 <noreply@openai.com>`.
 
-- No visual regressions; this rule comes first. A new commit must not make anything look worse than it did after the previous commit. Every change that can affect the image is compared with the build before it in the same scenes (before/after captures, and the owner's in-world check for rendering changes) before it is called done. A change that worsens any part of the image is fixed or reverted before any other work continues. Changes that could make avatars, or parts of a build, disappear or flicker out are the highest risk: they always get the before/after check in a crowded scene and in a build scene.
-- Thoroughness is more valuable than speed (owner, 2026-12-25).
-- Always consult the available online literature, starting with GPU Gems and the Real-Time Rendering, 3rd Ed. survey (owner, 2026-12-19).
-- Git: base lines (`vkstorm-*`) are never force-pushed and never merged into a feature or PR branch. A feature or PR branch may be rebased onto its base and pushed with `--force-with-lease`; cherry-picking (`-x`) and re-cutting the branch (a new branch from the base tip with the PR's commits cherry-picked, and a new PR that supersedes the old one) remain alternatives. GitHub's stacked pull requests are allowed; inside a stack, bring a lower layer's commits up by rebasing the stack, not by cherry-picking. Once a PR is open, add commits only when the owner asks. The review pipeline's own fix commits (reviewer and auditor findings applied by the coder, then the checker) are part of producing the PR and are allowed until it is handed to the owner; after hand-off, add commits only when the owner asks.
-- Worktrees go in `<repo>\work\<name>`, never beside the repository.
-- Compiled fixture and integration tests run with `TMPDIR` (POSIX) or `TEMP`/`TMP` (Windows) pointing to the repo's `.fixture-tmp` folder, which is excluded from Defender.
-- Smoke launches use a scratch APPDATA/LOCALAPPDATA with no saved credentials, so they can never log in. Changes that touch rendering, shutdown or login need a Release build that reaches the world (owner-assisted) before they are called safe.
-- Before adding cleanup, frees, caching or shared/static state to a function, check every caller and every thread that runs it (worker threads with shared GL contexts call the same `shutdown()` paths).
-- OpenGL behaviour outside the change must stay identical. Renderer-free logic gets equivalence tests where a GLSL twin exists.
-- OpenGL oracle: Firestorm 7.2.5 (tag `Firestorm_Release_7.2.5.81788`) is the reference for visual parity when debugging the OpenGL renderer (owner, 2026-12-17). The oracle shows where we drifted: a bug we added is repaired back to the oracle's behaviour. A bug the oracle shares is fixed like any other bug (a bug is a bug; we neither wait for upstream nor report to them), and the image change it makes is named in the parity check. Debugging comes before modernisation (GL 4.6) and redesign.
-- Light and shadow work: the budget is a frame-rate floor (owner, 2026-11-16, moving floor lowered from 25 to 20 fps on 2026-12-19; it replaces the former +5 % over the 82178 Stochastic frame): about 60 fps standing still in a crowded room (about 60 avatars) and never below 20 fps while moving, at the default tier. Every stage's PR reports its own cost in ms and in fps against that floor; the owner's in-world check is the frame-level gate.
-- No Preferences entries unless the owner asks. Structural parts of a method are debug settings. Tuning panels (such as the Sky tab) and diagnostics live on `vkstorm-devel` only and are left out of every integration into `vkstorm-release`.
-- Bugs are hotfixes (see above), applied to every line the bug exists on. PRs are for features, studies and integrations.
-- CI and workflow changes are validated by `ci-lint` only, never by a viewer build. The exception is what decides how the viewer is compiled: `.github/build-platforms.json` (the compiler and its flags) and `.github/actions/viewer-build/` (the build steps) start viewer builds, like `autobuild.xml` (owner, 2026-12-23). Documentation-only changes are not linted and do not require a viewer build.
-- Review threads (Copilot or others) get a reply, with the fixing commit or the reason to decline, and are then resolved; none is left silent or open.
-- Approved work is frozen. Once the owner has approved something as good (a fix, a shader, a commit, a design decision, a setting or a passage of text), do not revisit, touch, refactor, "improve" or change it unless the owner specifically asks for that item. This holds even when an audit, a review or your own reading suggests a change: report the finding to the owner and leave the approved work as it is. A change elsewhere that would alter an approved item's behaviour needs the owner's go-ahead first.
-- Build 82842 is the baseline: all decisions, studies, code and analysis start from it.
-- Settled work is settled (owner, 2026-12-27). Everything in `vkstorm-release` as of 27 December 2026 and everything the owner approved up to that day is the ground: it is not relitigated, second-guessed, questioned, challenged, re-measured for its own sake or compared with earlier plans. Only a bug reopens it, and then as a hotfix. Decisions, rules and measurements made on the code before the resident base (the November 2026 studies among them) describe that code, not this one: judge today's code by what it does on screen and what it costs now, never against them.
-- Every agent marks its own work, so the owner can tell from the commit or PR alone who made it. Each commit ends with a `Co-Authored-By:` line naming the agent and its model (for example `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`; Codex and other agents use their own equivalent), and each PR description ends with a line naming the agent and model that opened it.
-- Do exactly what the owner decided (owner, 2026-12-27). If that has a side effect, tell the owner and ask; do not add code around it.
-- Propose before changing. When something needs to change, above all code that touches rendering, bring the owner a proposal and a recommendation first, and change nothing until the owner approves. A proposal must not reduce performance or worsen image quality; if no option meets both, say so plainly and show the trade-off with measurements.
-- When something already decided must change (because of a bug, an incompatibility or a poor fit with the code), propose an alternative and explain it in plain language: what is wrong, why the decision cannot stand, what the alternative does, what it costs and what it changes on screen. No hedging, no papering over, no glossing over, and nothing left out: state every consequence, including the bad ones.
+## Profiling and acceptance
+
+**Every subsystem needs a resource budget, bounded work, a predictable overload response and a measurable path to recovery.**
+Apply these checks to the workload in scope.
+
+- Capture a baseline first. Record build, hardware, driver, settings, workload, cache state and instrumentation.
+  Repeat under matched conditions. Separate measured results, estimates and hypotheses.
+- Track CPU and GPU time, calls, frame median, p95, p99 and worst frame, time to full detail and peak and steady
+  memory. Check first use, sustained load, bursts and recovery. Trace queue depth, oldest age, arrivals,
+  completions, retries and overruns where relevant.
+- Define limits for time, bytes, concurrency, outstanding work and retries. Explain what happens at capacity.
+  Coalesce duplicates, defer fairly and cancel obsolete work. Verify that valid work still progresses and that
+  queues drain. Check that moving work to a worker does not overwhelm the consumer.
+- **No visual regressions.** Compare every image-affecting commit with the preceding build in matched scenes and
+  obtain Anne's in-world check. Always check crowded and build scenes for disappearance or flicker. Stop on a
+  regression and fix or revert it within the approved scope before advancing.
+- For OpenGL debugging use Firestorm `Firestorm_Release_7.2.5.81788` as the visual reference. Correct unintended
+  drift. Fix shared defects here and name any intended image difference. Preserve unrelated GL behaviour. Test
+  renderer-independent logic against shader equivalents. Debug before redesign.
+- For lighting and shadows at the default tier, aim for about **60 FPS** standing in a room with roughly 60 avatars
+  and stay at or above **20 FPS** while moving. Report each PR's cost in milliseconds and FPS. Anne's in-world check
+  decides acceptance.
+- Proposals must preserve performance and image quality. If no option meets both, report the measured trade-off,
+  visible effects and alternatives for Anne to decide.
+
+## Validate at the right level
+
+Run focused checks as work progresses and broader qualification at meaningful integration points. Repeat when a
+change, failure or unresolved risk warrants it. Consolidate owner-assisted testing.
+
+| Change | Validation |
+|---|---|
+| Documentation only | Review the diff, paths, links and intended destinations. No lint or viewer build. |
+| CI or workflow only | Use `ci-lint`. Compiler inputs in `.github/build-platforms.json`, `.github/actions/viewer-build/` and `autobuild.xml` also require viewer builds. |
+| Local feature or profiling build | Use Autobuild, `RelWithDebInfo`, release features and dependencies, no installer. Enable on-demand Tracy with `-DUSE_TRACY:BOOL=ON -DUSE_TRACY_GPU:BOOL=ON`. Inspect CPU and OpenGL GPU timings per pass with `tracy-profiler`, `tracy-capture` and `tracy-csvexport`. Preserve agreed controls for matched profiling runs. |
+| Release code | Run `scripts/tests/check_release_hooks.py`. Build release patches as `Release` with ThinLTO, Tracy off, and produce the installer. Keep profiling probes, capture harnesses, tuning panels and development diagnostics on devel. Ordinary viewer debug facilities and standalone tools are permitted. |
+| Rendering, login or shutdown | Require an owner-assisted Release run that reaches the world before declaring the change safe. |
+
+- Use the existing Autobuild toolchain and stage runtime libraries, plugins, shaders and assets. Confirm the staged
+  viewer runs. Preserve explicit `/clang:-ffp-contract=off` on Windows.
+- Point `TEMP` and `TMP` on Windows or `TMPDIR` on POSIX to the checkout's `.fixture-tmp` for compiled fixtures and
+  integration tests. Smoke launches use scratch profiles with no saved credentials and cannot log in. Respect
+  field-test pauses. Keep raw logs and captures private.
+- Add Preferences entries only at Anne's request. Keep structural choices in debug settings and tuning panels such
+  as Sky on devel.
+
+## Packaging and licensing
+
+Follow [release channels](doc/release_channels.md). Keep Windows and Linux checks, builds and publishers independent
+and concurrent. Preserve separate manual jobs. A platform advances only its own tag after success.
+
+- Standard uses `Release` on release pushes (`windows-latest` and `linux-latest`). Development uses `RelWithDebInfo`
+  and packages on demand (`preview-*`). Canary normally tests `RelWithDebInfo` and packages `Release` on demand
+  (`experimental-*`). Preview and experimental builds never move the main tags. Promote `stable` and `oldstable`
+  only on request. For a 403 follow the documented tag procedure within authorisation.
+- Keep `VKSTORM_DOWNLOADS_HIDDEN=true` and viewer packages in draft until Anne confirms crowded-region avatar
+  delivery in world and approves reopening. Successful builds alone cannot lift this hold.
+- Vulkanstorm is `GPL-3.0-or-later`. Preserve Linden Lab and Firestorm LGPL-2.1 headers. New files carry
+  `SPDX-License-Identifier: GPL-3.0-or-later`. Audit new linked or bundled dependencies in
+  [licensing](doc/licensing.md). Exclude proprietary, GPL-2.0-only and extra-restriction licences. Never build or
+  ship Vivox, KDU, FMOD, Havok, BugSplat or Discord Social SDK. See [LICENSE](LICENSE) and [NOTICE](NOTICE.md).

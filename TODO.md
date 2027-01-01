@@ -2,130 +2,343 @@
 <!-- Copyright (C) 2026, Anne Skydancer (Vulkanstorm) -->
 # Vulkanstorm TODO
 
-Started 2026-12-22, the day of the cutoff. Both mesh store attempts (Codex's #710 and ours, #711) failed and were dropped that day; the llrender redesign continues. The work makes the code modern: OpenGL 4.6 as the minimum, shaders in Slang only, Clang as the compiler, and the code in modern C++20. macOS support is dropped from this codebase.
+**Decision of 1 January 2027.** Modernise Vulkanstorm in place. Keep the viewer usable throughout. Preserve the
+features that work, fix demonstrated defects and defer substantial new features until the foundations are sound.
 
-This file is the plan. Work branches are cut from the tip of `vkstorm-devel`.
+[1. Establish the baseline](#1-establish-the-baseline) · [2. Stabilise](#2-stabilise) · [3. Simplify](#3-simplify) ·
+[4. Modernise](#4-modernise) · [5. Advance](#5-advance)
 
-## Before reopening downloads
+**First task.** Trace why a partially loaded avatar can replace its cloud. Use existing evidence while field testing
+is paused. Start the [subsystem pass](#subsystem-order) with `llcommon` after stabilisation. Follow
+[AGENTS.md](AGENTS.md) for scope, approval, branches and qualification.
 
-- [ ] **Verify that avatars and attachments appear reliably in crowded regions.** Keep `VKSTORM_DOWNLOADS_HIDDEN=true` and the downloads in draft until the owner confirms the result in world.
-  - Test Standard and Development on Windows and Linux. Repeat the same route with cold and warm caches. Check arrival, movement, camera turns, a settled view, teleport away and return. Include avatars that arrive after the viewer does.
-  - Record the build, crowd size, time to full detail and any missing, flickering or misattached parts. Compare matched captures. On devel, use `AvatarArrivalTrace` to investigate failures in UUID and region-local ID matching, including attachments that arrive before their wearer. Keep raw traces private.
-  - Repeat the failing cases with tracing off. Verify recovery without a manual refresh and check a build scene for regressions. Record the owner's verdict before changing download visibility.
+**Downloads stay hidden.** Keep `VKSTORM_DOWNLOADS_HIDDEN=true` and viewer packages in draft until Anne confirms
+reliable avatar delivery in crowded regions and authorises reopening.
 
-## Priority: repository streamlining
+## 1. Establish the baseline
 
-These come before the main path.
+- [x] Record the starting builds. Standard
+  [82952](https://github.com/anne-skydancer/vulkanstorm/commit/6a252cf4efbeab8c97bc6f0b90cec81da86c53c3) and
+  Development [82965](https://github.com/anne-skydancer/vulkanstorm/commit/9d8a0cc61d5e0ba3ebb27bb5f64d48095b95fb02)
+  include the pool, attachment, impostor and GPU changes. Field qualification remains open. Keep build 82842 as the
+  historical baseline.
+- [x] Retain one Ubuntu 24.04 sysroot and package on `ubuntu-latest` after retiring `linux-lts` (#718), including
+  the libstdc++ and libgcc ABI used by prebuilt libraries. Release and devel use ClangCL on Windows, Clang on Linux,
+  LLVM 23.1.7 and ThinLTO (#731, #732). Canary tracks upstream separately.
+- [ ] **Inventory intentional differences from Firestorm.** Compare both active lines and `release-clean` with
+  Firestorm `Firestorm_Release_7.2.5.81788`. For each difference record purpose, owning subsystem, original commits,
+  dependencies, tests, qualification and disposition. Mark work inherited, preserved, needing requalification or
+  modernisation, superseded, retired or awaiting a decision. Verify the destination before marking work integrated.
+- [ ] **Map dependencies before changing them.** Trace owners, lifetimes, threads, data flow, queues, callbacks, GL
+  contexts and shader variants. Identify bottlenecks and missing measurements. Start with the problem under
+  investigation and extend the map as each subsystem comes up.
+- [ ] **Define repeatable workloads.** Include an empty region, Warehouse 21, a dense build, moving avatars, fast
+  camera turns, transparent layers, large inventories, music and media, teleport away and back, and a long session.
+  Exercise cold and warm caches. Keep saved comparison inputs private where necessary.
+- [ ] **Profile throughout.** Agree a time and memory budget for each workload. Compare frame times, CPU and GPU
+  calls, queue age, throughput and peak memory before and after each meaningful change. Measure the time until
+  visible assets are ready and backlogs drain. Include bursts, recovery and failures. Report which workloads were
+  actually tested.
 
-- [x] **One Linux build.** Build once, on GitHub's `ubuntu-latest` runner, with Clang and an Ubuntu 24.04 sysroot (a folder with 24.04's system libraries and headers that the compiler builds against). The viewer gets the newest compiler and still runs on Ubuntu 24.04 and newer. The third-party Linux packages are built against the same 24.04 floor. This moves Linux to Clang ahead of the main path's Clang step. Done: the one build with the 24.04 sysroot and `linux-lts` removed on 2026-12-25 (#718), Clang 23 in place of GCC 14 on 2026-12-30 (#731, #732). Canary keeps GCC 14.
-- [ ] **Drop OpenJPEG.** neo-j2k is built in statically, so OpenJPEG is no longer needed. Remove `llimagej2coj`, the `openjpeg` package, the `USE_NEOJ2K=OFF` path and the OpenJPEG CI builds. The OpenJPEG licence notice stays, because neo-j2k contains code ported from OpenJPEG. Allow the neo-j2k source build on FreeBSD, which today stops at the platform check.
-- [ ] **Review the CI workflows** across the whole repository for redundancies, and list them for a decision.
-- [ ] **Report linking progress consistently on Windows and Linux.** Identify the target and linker (`lld-link` or `ld.lld`) at link start. Every 60 seconds during a quiet ThinLTO link, show elapsed time and how much CPU time and I/O the linker used in that interval.
-  - Label unavailable counters explicitly. Show phases when the linker reports them and finish with duration and outcome. Never infer a percentage or a stall from silence. Test quiet, failed and concurrent links on both platforms.
-- [ ] **Retire obsolete CI dependency manifests.** Start with `scripts/ci_build_requirements.txt`. Trace each list through workflows, composite actions, local setup scripts and documentation. Compare its pins with what clean Windows and Linux builds actually install. Move any remaining consumers to the maintained list before removing a duplicate. Verify both setups and check GitHub's refreshed dependency graph for stale entries.
-- [ ] **Reconcile the remaining `release-clean` work.** Compare its plan and commits with both active lines. Record what landed, what was superseded and what still needs a decision. Start with `vlc_speakerfill`, its Windows output module, MinGW build step, tests and packaging. Check which audio paths still use them and verify equivalent playback and channel routing before proposing removal.
+### Preserve throughout
 
-## Main path, in order
+| Area | Behaviour to protect |
+|---|---|
+| SLua from day one | [Script creation, editing and compilation](doc/testplans/slua_editor.md), inventory metadata, simulator capabilities, external tools and VS Code. Keep LSL preprocessing, recovery, templates and restrictions working. |
+| Markdown chat | Preserve the setting, emphasis, emotes, literal underscores and [emoticons](doc/markdown_emoticons.md) across nearby chat and IM. |
+| Night sky | Preserve the stellar catalogue, Milky Way, observing location, time options and sky choices. Retain the tests and benchmark. Include the sky in shader comparisons. |
+| Everyday use | Preserve identity, icons, profiles, preferences and UI corrections, including contact panels, map, outfits and Marketplace. Record smaller differences as they are found. |
+| Rendering and media | Preserve approved lighting, shadows, materials, texture detail, neo-j2k decoding, sound and channel routing. Verify existing behaviour before replacing any dependency. |
 
-- [ ] **Clean up and rewrite the viewer’s OpenGL code from the ground up for OpenGL 4.6 Core** (owner, 2026-12-30).
-  - Require an OpenGL 4.6 or newer Core Profile context on Windows and Linux. If the driver cannot provide it, stop with a clear error. No compatibility contexts, version downgrades or legacy rendering paths.
-  - **Use optional extensions when the driver supports them.** Check the active context and required entry points. Use `GL_ARB_bindless_texture` when available and Core multi-bind otherwise. Keep the choice in the shared texture binding code and matching shader interface. Test both cases and compare image quality, memory use and frame times.
-  - Inventory every OpenGL call across the viewer, including calls outside `llrender`. Group calls by what they do. Get approval for the exact deletion list before changing code.
-  - **Profile before rewriting.** On Windows and Linux, record a baseline in a crowded region and a build scene. Repeat the same camera path and settings with cold and warm caches. Include arrival, movement, a settled view, teleport away and a return visit. Use Tracy to time CPU and GPU work per pass. Record median, 95th and 99th percentile frame times, the worst frame and time to full detail.
-  - **Lower memory requirements without sacrificing image quality.** Measure peak and steady system RAM and GPU memory separately. Track textures and mip levels, meshes, render targets, upload buffers and temporary copies. Distinguish allocated bytes from measured residency and label estimates. Look for duplicate copies, oversized buffers and resources retained after their last use. Check what remains after leaving a region and whether repeated visits increase it.
-  - **Eliminate wasted work.** Look for identical sequences in different files and for operations repeated within a frame. Check what changes between calls, including the active context and render pass. Remove redundant binds, state changes, uploads and calculations. Where several callers genuinely need the same sequence, put it in one shared helper.
-  - **Look through wrappers.** Trace each operation from its callers to the actual GL calls. Check for legacy setup and teardown around a modern Core call, such as saving, binding and restoring state that the operation no longer needs. Remove obsolete helpers, dead branches and unused state tracking.
-  - Rewrite every call site using modern OpenGL 4.6 Core. Give each operation one implementation. Move its callers over and delete the superseded code in the same change.
-  - Remove the Intel downgrade to 3.3, the GL3 and pre-3.0 feature masks, the version ladder in `llgl.cpp`, the compatibility-context option, the `glVertexAttribPointer` fallback and the GL3 shader retries. Remove the dead terrain code (`renderFull4TU`, `renderFull2TU`) and all macOS code and build branches.
-  - Repeat the profile after each change. Report memory saved in MiB and the effect on frame times and loading. Compare matched captures at unchanged texture resolution, mesh detail, draw distance, lighting and shadow quality. Check moving avatars and attachments for missing parts, flicker and delayed detail. Verify that unsupported contexts fail clearly.
-- [ ] **Rewrite every viewer shader in Slang** (owner, 2026-12-30).
-  - **Convert one shader at a time.** Identify its callers, variants and shared dependencies. Include shader strings embedded in C++. Capture the reference and profile the original, rewrite the shader in Slang, then check its outputs and performance in isolation before starting the next shader. Repeat the checks on each complete program that uses it.
-  - **No hybrid GLSL/Slang shaders or programs.** Author every stage, shared function and variant in Slang. Switch a linked program only when all its stages pass together. Never pair a Slang-generated stage with a handwritten GLSL stage, splice GLSL snippets into Slang, or inject handwritten GLSL into the generated output.
-  - For OpenGL 4.6 Core, generate GLSL 4.60 from Slang. For the future Vulkan renderer, generate SPIR-V from the same Slang sources. Treat generated files as compiler output and make fixes in Slang.
-  - No handwritten GLSL fallback. If translation, compilation or linking fails, report the shader, stage, variant and compiler or driver diagnostic. Remove the old implementation as soon as its last caller moves over.
-  - Verify that every stage of every program and variant can be regenerated entirely from Slang. Validate on Windows and Linux. Check resource bindings, buffer layouts and stage interfaces.
-  - **Require exactly the same output as the current GLSL.** Capture reference outputs before conversion. On each platform, replay identical inputs on the same GPU and driver with the same settings, camera, animation time, random seeds and frame history. Compare all written render targets and buffers, including depth, as well as the final image. Any difference blocks acceptance. Keep the references as test data only.
-  - **Profile the shaders before and after conversion.** Measure GPU time per program, variant and pass under the same workload. Record compilation and link times, first-use stalls and memory use. Investigate regressions even when the outputs match exactly.
-- [x] **Migrate to Clang.** Build with Clang on every platform, in place of MSVC on Windows and GCC on Linux. Done on 2026-12-30 (#731, #732): Clang 23.1.7 with ThinLTO on both.
-- [ ] **Dead code clean-up with Clang** (the owner's, 2026-12-30). What to watch for:
-  - **Map what each build actually compiles.** Capture the Windows ClangCL and Linux Clang invocations in separate `compile_commands.json` files for each platform and configuration. Preserve the source lists, defines, include paths, target and sysroot. Cover Release and RelWithDebInfo, assertions, Tracy on and off, optional features and tests.
-  - **Our build hides part of it.** `indra/cmake/00-Common.cmake` switches off `-Wunused-variable`, `-Wunused-but-set-variable` and, for Clang, `-Wunused-local-typedef`. `-Wunused-member-function`, `-Wunused-template` and `-Wunreachable-code` are not part of `-Wall` and have to be asked for. Warnings stop the build, so list them first in a build where they do not.
-  - **Clang looks at one file at a time.** It does not report a function that other files could call, even when none does. `-Wmissing-prototypes` lists the ones that could be private to their file; once they are, Clang reports them. The linker's list is no proof on its own: a function missing from it may only have been inlined.
-  - **Compare by symbol and source location.** Mark each candidate as used, compiled but unused, excluded or untested in each build. For example, `llassert` is empty in Release and Windows excludes Linux-only code. Neither case proves a symbol is dead. Keep untested cases open. Propose deletion only after checking every configuration that includes the code and the indirect uses and side effects below.
-  - **Called by name.** Menus and interface files (more than a thousand places), region messages and LEAP find functions by name. Clang counts these as used even when nothing asks for the name any more, so look for the name in the XUI files and settings too.
-  - **Registered, never mentioned.** 162 static objects only register an interface element, such as `Register<LLButton> r("button")`. If the file sits in one of our libraries and nothing else refers to it, the linker leaves the whole file out: no error, the element is just missing in the viewer. `llui.cpp` and `lllistview.cpp` have notes about this. Removing the last real reference to such a file has the same effect.
-  - **The value is unused, the call is not.** In `bool ok = send();` only `ok` can go. Locks and other guards do their work by existing.
-  - **A lost call looks like dead code.** Before deleting a function, look up in git when its last caller went, and whether that was meant.
-  - **Check after each batch:** both platforms build, the tests pass, and the viewer still opens its menus and windows, because a missing name only shows when the viewer runs.
-- [ ] **C++20.** Rewrite old-style code in modern C++20, module by module. The build already compiles as C++20; this step changes the code, not the language setting.
-  - **Review each module with [clang-tidy](https://clang.llvm.org/extra/clang-tidy/).** Use the platform compilation databases above. Start in report-only mode with selected `performance-*` and `modernize-*` checks plus `bugprone-branch-clone`. Look for unnecessary copies, repeated vector growth and identical branches. Record the tool version, enabled checks and affected configurations so the findings can be reproduced.
-  - Review fixes in small batches. Check ownership, lifetimes, aliasing and side effects before changing copies to references or combining branches. Test on both platforms and measure any claimed saving. Leave Boost replacements to the projects below.
+**Ready to proceed** when the current problem has a reproducible reference, a defined scope and a way to measure
+success. Reuse earlier captures where they still apply.
 
-## Third-party libraries
+## 2. Stabilise
 
-- [ ] **Update all third-party libraries to the latest stable upstream releases.** Start with Tracy. Update related libraries together and verify each group on Windows and Linux with Clang and ThinLTO. Keep Ubuntu 24.04 as the Linux minimum. Record any library that must stay on an older version and why.
-  - Check the actual archives and bundled sources against the versions in `autobuild.xml` and CMake. For example, the SDL2 entry says 2.24.1 but the Linux archive is 2.28.0.
-  - Fix Autobuild as needed so each platform fetches the intended archive, verifies its checksum and installs the right files. Check that the staged viewer loads the updated libraries.
+### Crowded regions and the download hold
 
-- [ ] **Remove Boost.** Decided by the owner on 2026-12-13, as two projects of their own. They start after the C++ clean-up, which includes the owner's dead code clean-up with Clang (2026-12-30), and its debugging. On 2026-12-30, 311 files include Boost.
-  - **First, replace three libraries.** `boost::regex` (51 files, chat links and keyword alerts among them) becomes PCRE2, with match limits for chat text. `boost::json` (glTF, translation, voice and others) becomes yyjson. `boost::url` (one class, `LLUriParser`, for links in text) becomes libcurl's URL API, which already ships. PCRE2 and yyjson go into the audit in `doc/licensing.md`.
-  - **Then remove the rest.** It starts with a feasibility check and a survey.
-    - `boost::bind`, about 4,700 uses, becomes lambdas. Clang's own tool can rewrite the simple ones (`clang-tidy`, check `modernize-avoid-bind`); to be tried in the survey.
-    - `boost::signals2`, 82 files (event pumps, interface callbacks), becomes a signal type of our own. It needs a design study first.
-    - Boost.Asio, under websocketpp and in `llprocess.cpp`: standalone Asio is the likely replacement.
-    - The COLLADA import package is built against Boost and has to be rebuilt without it.
-    - Boost.Wave, the LSL preprocessor of the script editor: open, the owner decides what replaces it.
-  - **Already done, but only on `release-clean`:** Boost.Fiber replaced by C++20 coroutines (#615 to #617).
+- [ ] **Keep incomplete avatars clouded.** Delivery is only partially working. The 2027-01-01 screenshots at
+  04:54:44, 04:54:54, 04:55:04 and 04:55:28 show incomplete avatars already visible. At the first visible frame
+  compare the latest accepted appearance, expected visible attachment roots, wearer identity, ready meshes and
+  actual draws. Counts alone cannot prove completeness.
+- [ ] Trace UUID and region-local ID associations with `AvatarArrivalTrace` on devel. Include children arriving
+  before wearers, late arrivals, crossings and outfit changes with unchanged counts. Brief clouding during an outfit
+  change is acceptable for now. Check that the avatar recovers.
+- [ ] **Investigate recovery.** Compare normal delivery, an explicit “Refresh avatar” pie-menu action and continued
+  requests while incomplete. Determine whether the simulator can target a single wearer. The existing interest reset
+  acts on a region. Measure effects on other residents and avoid resetting unrelated regions.
+- [ ] Coalesce duplicates, back off and bound traffic fairly. Stop on completion or departure. Include a permanently
+  missing attachment and verify that other wearers progress. Keep the automatic 120-second interest reset disabled.
+  Preserve the 5% longer grace period for the user's outfit and the removal of the three-round refusal.
+- [ ] **Qualify on Windows and Linux, Standard and Development.** Match route, crowd, cache state, settings and
+  camera. Check arrival, movement, turns, settled view, departure and return. Record build, time to full detail,
+  stalls, traffic, missing parts, flicker and misattachments. Repeat failures with tracing off. Verify automatic
+  recovery without manual refresh, check a build scene and record Anne's verdict.
 
-## Networking
+### Other open measurements
 
-- [ ] **Investigate the feasibility of using HTTP/2 for data transport.** Identify which services support HTTP/2, what changes the viewer would need and how throughput and latency would compare with the current transport.
+- [ ] **Vertex and index buffer retirement.** Warehouse 21 with bot 2 is paused. Wait for Anne to resume. Keep the
+  28 completed 82962 control visits, 14 per Tracy memory mode, and 112 measured captures. Exclude the interrupted
+  visit. Resume at 29 in a fresh batch and complete visits 29–32. Repeat 32 matched visits with only the
+  [82963 pool change](https://github.com/anne-skydancer/vulkanstorm/commit/899c362ed8fc7e6f775cbbcb331aca4e500c27c9),
+  memory reporting on and off. Check the soft per-frame limits of 1 ms and 16 MiB. Compare with 82961 under similar
+  crowd load. Separate pool time from frame time, count sweeps over 50 ms and check queued bytes, oldest buffer age
+  and peak memory.
+- [ ] **Impostor lighting and materials.** Use the 2027-01-01 recordings at 05:55:33, 05:56:01 and 05:56:53. In the
+  last clip, the seated avatar's boots change visibility around 1–2.5 seconds. Compare full geometry and impostors
+  in both directions with identical lighting and camera. Correlate appearance with actual mode, refreshes, mesh
+  readiness and CPU/GPU timings.
+- [ ] **Texture fetch failures.** Test the transport hypothesis. Separate connection failures and timeouts from HTTP
+  responses such as 403. Correlate the same asset's attempts, responses and eventual delivery across network paths
+  before assigning a cause.
+- [ ] **Remaining stalls.** Revisit `cleanDeadObjects()`, projector layout, message processing, mesh loading and UI
+  work. Measure calls per frame, repeated inputs, accumulated work and the cost of the worst bursts. Determine
+  whether the work can be removed, deferred or bounded.
+- [ ] **GPU recommendations.** Follow Firestorm with Ultra as the only additional tier for qualifying GPUs. Compare
+  fresh profiles and Recommended Settings on the RTX 5070 Ti and lower tiers, including failed benchmarks. Preserve
+  manual choices on ordinary startup.
+- [x] Close the `LLGLTFMaterialList::applyOverrideMessage` region assertion report. Anne identified the wrong viewer
+  and the assertion has not recurred.
 
-## Investigations
+**Finish** with the affected builds, matched results, remaining risks and an explicit qualification verdict for each
+fix. Keep the download decision separate.
 
-### Code clean-up alongside the main path
+## 3. Simplify
 
-- [ ] **Find repeated code across the repository with [PMD CPD](https://docs.pmd-code.org/latest/pmd_userdocs_cpd.html).** Start with the project's C++ sources and headers. Exclude generated files, third-party sources and build trees. Record the tool version, exclusions and minimum token count. Group matches by operation and list the file and line ranges for each copy.
-  - Compare callers, platform constraints, state changes and error handling. Flag copies that have drifted apart. Delete redundant work, extract a shared helper when the same behaviour is genuinely needed in several places, and document why other matches should stay separate.
-- [ ] **Find repeated work outside OpenGL.** Use Tracy call counts and timings to find work repeated within a frame, update or request. Start with message processing, mesh loading and UI updates. Check whether inputs or state changed between calls and whether each call has required side effects.
-  - Rank candidates by total time, allocations and bytes copied. Replay the same workload before and after each change. Report calls avoided, time and memory saved, and verify that results and event ordering stay correct.
+### Subsystem order
 
-### Mesh feasibility studies alongside the main path
+Use the
+[bottom-up order from release-clean](https://github.com/anne-skydancer/vulkanstorm/blob/0728ba78d2835e4ab89245d80c3226974ec7fe88/doc/clean/plan.md#order-bottom-up)
+on the active lines. Treat its
+[findings](https://github.com/anne-skydancer/vulkanstorm/tree/0728ba78d2835e4ab89245d80c3226974ec7fe88/doc/clean) as
+leads. Check each against today's code. A completed PR on that branch leaves the corresponding box open here until
+verified.
 
-- [ ] **Mesh store:** investigate whether the existing code can actually support a project like a mesh store. A mesh store keeps each mesh once, in its own coordinates, with placement, look, pose and draw order held as separate records.
-- [ ] **Clean-room redesign of mesh rendering.** Investigate a redesign based on Aurora Viewer's renderer, focusing on speed, visual accuracy, performance under stress and correctness.
+**One subsystem at a time.** Start each cleanup branch from the integrated `vkstorm-devel` tip. Work down the list.
+For each subsystem, survey and profile it, fix defects, remove proven waste, modernise the retained internals under
+[4.1](#41-c20-and-interfaces), then test and integrate. Tick each item only after integration and record the commit
+and evidence beside it. Keep shared API changes and the Boost migration for their own passes.
 
-### Performance work after the main path
+#### 1. Foundations
 
-- [ ] **Hunt bottlenecks:** find out where the GPU and the CPU waste time.
-- [ ] **Review the code for multithreading and multicore use.** Most of the work runs on a single thread, and that throttles the viewer. Identify which tasks can run in parallel across CPU cores and which must stay on the main thread.
-- [ ] **Review the code for SIMD opportunities.** Identify where vector instructions could improve performance.
+- [ ] `llcommon`
+- [ ] `llmath`
 
-## For later study: image details
+#### 2. Data and I/O
 
-Seen by the owner in 82829 (2026-12-26). Not blocking.
+- [ ] `llfilesystem`
+- [ ] `llimage` with `llimagej2cneo` and `llimagej2coj`
+- [ ] `llxml`
+- [ ] `llinventory`
+- [ ] `llprimitive`
 
-- [ ] **Leaves in front of a pendant lamp** show a bright edge where there should be none.
-- [ ] **Brightness changes with camera distance** on a lamp, hair and a table. It should stay the same.
+#### 3. Network
 
-## Safety faults
+- [ ] `llcorehttp`
+- [ ] `llmessage`
 
-From the code audit of 2026-12-28 (`doc/code-audit-2026-12-28.md`), checked in the code. Not blocking: each is unlikely to happen. They are fixed when the work reaches that code (owner, 2026-12-28).
+#### 4. Platform
 
-- [ ] **Animation** (C1.4): the length of a constraint chain is not checked against the room there is for it. The only one of the five that another resident might be able to trigger on purpose. Animations that work today must still play.
-- [ ] **Network packet, length of a field** (C1.1): not checked against the size of the packet. In practice only the region's own server can send one.
-- [ ] **Network packet, unpacking zeros** (C1.2): can write one byte too far. Harmless today, because the byte lands in the viewer's own next buffer.
-- [ ] **PNG** (C1.5, first part): a picture more than 65,535 pixels wide or high gets too little memory.
-- [ ] **JPEG** (C2.1): all decoding threads share one return point for errors, so a broken picture can disturb another that is being decoded.
+- [ ] `llwindow`
 
-## Open decisions
+Reserve `llrender` for the [OpenGL work](#44-slang-and-opengl-46-core).
 
-These questions remain from the legacy OpenGL survey of 2026-12-22.
+#### 5. Characters and audio
 
-- [ ] Late occlusion results: count them as visible and never wait, or render conditionally.
-- [ ] Shader variants: built at build time, or chosen at run time with defines.
-- [ ] How the Slang conversion is staffed and costed.
+- [ ] `llcharacter`
+- [ ] `llappearance`
+- [ ] `llaudio`
 
-## Decided
+#### 6. UI toolkit
 
-- Order of the work: clean-up first (owner, 2026-12-22).
+- [ ] `llui`
+
+#### 7. Viewer areas in `newview`
+
+- [ ] Render pipeline and draw pools.
+- [ ] Objects, prims, mesh and physics.
+- [ ] Avatars and animation.
+- [ ] Textures and images.
+- [ ] Lighting, shadows, sky and water.
+- [ ] Inventory and assets.
+- [ ] Chat, IM, voice and groups.
+- [ ] Agent, world, regions, networking and login.
+- [ ] Startup, settings and menus.
+- [ ] Floaters and panels.
+- [ ] Audio, media and web.
+- [ ] RLV and RLVa.
+- [ ] Firestorm and contributor features.
+
+#### 8. Supporting components
+
+- [ ] `llplugin`
+- [ ] `media_plugins`
+- [ ] Crash loggers
+- [ ] `viewer_components`
+- [ ] `llwebrtc`
+- [ ] `llmeshoptimizer`
+- [ ] `llphysicsextensionsos`
+- [ ] Test framework
+
+### Checks for each subsystem
+
+Apply these checks within the current scope. Record results with that subsystem and reuse unchanged build data.
+
+- **Establish reachability.** Capture separate `compile_commands.json` files for Windows ClangCL and Linux Clang.
+  Preserve sources, defines, includes, target and sysroot for Release, RelWithDebInfo, assertions, Tracy on/off,
+  optional features and tests. Classify each candidate by symbol and location as used, compiled but unused, excluded
+  or untested per configuration. A Windows build excludes Linux code and Release can erase `llassert`. Keep untested
+  cases open.
+- **Review Clang findings before removal.** Check suppressions in `indra/cmake/00-Common.cmake`. Report
+  `-Wunused-variable`, `-Wunused-but-set-variable`, `-Wunused-local-typedef`, `-Wunused-member-function`,
+  `-Wunused-template` and `-Wunreachable-code` separately without weakening normal builds. Check beyond `-Wall`. Use
+  `-Wmissing-prototypes` to find candidates for internal linkage. Inlining can hide a live symbol from linker
+  output.
+- **Follow indirect uses.** Check XUI, settings, menus, region messages, LEAP, callbacks and static registration
+  such as `Register<LLButton>`. Removing a library object's last reference can also discard its UI registrations.
+  See `llui.cpp` and `lllistview.cpp`. Trace the last caller in Git. Preserve side effects, locks and guards even
+  when a return value is unused. Build and test both platforms and exercise menus and windows after each batch.
+- **Find duplicated code.** Run [PMD CPD](https://docs.pmd-code.org/latest/pmd_userdocs_cpd.html) on owned C++
+  sources and headers. Exclude generated, third-party and build trees. Record version, threshold, exclusions and
+  matching ranges. Compare callers, platform constraints, state and error paths. Extract a helper only where the
+  same operation remains necessary.
+- **Find repeated work.** Rank hot calls by total time, allocations and bytes copied. Check whether inputs or state
+  changed. Replay the workload and report calls avoided, time, memory, output and ordering. Profile cold and steady
+  behaviour separately.
+- **Remove obsolete machinery.** Retire residual macOS code, build and packaging paths and unused proprietary SDK
+  hooks in their owning subsystems. Verify Windows and Linux remain complete. Preserve required notices.
+
+### Work to schedule with its owner
+
+| Area | Work and evidence |
+|---|---|
+| Images | Keep static neo-j2k. Verify progressive decoding and remove `llimagej2coj`, the `openjpeg` package and CI builds, and `USE_NEOJ2K=OFF`. Retain the OpenJPEG notice for ported code. Address the FreeBSD source-build platform check. |
+| Network | Study HTTP/2 per service. Compare support, throughput and latency with current transport. |
+| Audio and media | Compare `release-clean` with both lines. Preserve SoLoud revision 7 automatic layouts. Trace parcel music, in-world media, `vlc_speakerfill`, Windows output, MinGW, packaging and tests. Verify playback and channel routing before proposing removal. |
+| Rendering | Recheck the bright leaf edge in front of a pendant lamp and distance-dependent brightness on hair, a lamp and a table. Observed in 82829, nonblocking. |
+| Dependencies | Update related packages together to stable upstream releases. Check actual archives and bundled sources against `autobuild.xml`, CMake and licences. Verify the Tracy 0.15.1 packages and the SDL2 discrepancy (2.24.1 metadata versus 2.28.0 Linux archive). Fix Autobuild retrieval, checksums and staging as needed. Test both platforms under Clang and ThinLTO. Document justified holds. |
+
+### Existing audit follow-ups
+
+Handle the [2026-12-28 findings](doc/code-audit-2026-12-28.md) when the owning subsystem is reached. Preserve valid
+input behaviour and test the correction.
+
+- [ ] `llimage` — PNG dimensions above 65,535 and allocation size (C1.5, first part). Isolate JPEG error recovery
+  between decoder threads (C2.1).
+- [ ] `llmessage` — field lengths against remaining packet size (C1.1) and the one-byte overrun during zero decoding
+  (C1.2).
+- [ ] Animation — constraint chain length against available space (C1.4). Keep existing valid animations playable.
+
+### Repository maintenance
+
+Keep maintenance scoped independently of viewer changes.
+
+- [ ] Review CI workflows for redundant jobs and bring the list to Anne for a decision. Preserve concurrent,
+  independent Windows and Linux checks and manual builds.
+- [ ] Report ThinLTO linking consistently. Name the target and `lld-link` or `ld.lld` at start. During silence show
+  elapsed time and interval CPU and I/O every 60 seconds. Mark unavailable counters, report real phases only and
+  finish with duration and outcome. Test quiet, failing and concurrent links on both platforms.
+- [ ] Reconcile CI manifests starting with `scripts/ci_build_requirements.txt`. Trace workflow, composite action,
+  local setup and documentation consumers. Compare clean installs, move consumers before deleting duplicates and
+  verify both setups and the refreshed dependency graph.
+
+## 4. Modernise
+
+### 4.1 C++20 and interfaces
+
+- [ ] **During each subsystem pass**, modernise the code worth keeping. Use
+  [clang-tidy](https://clang.llvm.org/extra/clang-tidy/) in report-only mode first. Record tool versions, enabled
+  `performance-*`, `modernize-*` and `bugprone-branch-clone` checks and build configurations. Review copies, vector
+  growth, repeated branches, aliasing and side effects. Prove claimed savings.
+- [ ] Make ownership, lifetime, mutation, error handling and destruction explicit. Prefer RAII, value semantics and
+  standard containers where appropriate. Reduce hidden shared state. Check tests, affected callers and relevant
+  sanitizers before closing the subsystem.
+- [ ] **After the bottom-up pass**, rank API findings by the bugs they cause. Address demonstrated contract problems
+  in separate changes, including every caller. Recheck thread affinity, cancellation and shutdown. Finish cleanup
+  and debugging before removing Boost.
+
+### 4.2 Remove Boost
+
+Use standard C++20, then existing dependencies, then a maintained specialist library. Avoid in-house replacements.
+Escalate unresolved gaps to Anne. Recount direct and transitive uses on both platforms. The 2026-12-30 survey found
+311 files with Boost includes.
+
+- [ ] **First project.** Replace `boost::regex` with PCRE2 and match limits for chat links and keyword alerts.
+  Replace `boost::json` with yyjson for glTF, translation, voice and other consumers. Move `LLUriParser` from
+  `boost::url` to libcurl's URL API. Add new dependencies to [licensing](doc/licensing.md).
+- [ ] **Second project.** Survey feasibility and replace the remaining facilities, tracking Fiber and Context
+  through the execution work below.
+  - Convert `boost::bind` to lambdas. Trial `modernize-avoid-bind` on simple cases and verify captures and
+    lifetimes.
+  - For `boost::signals2` use ordinary callbacks where sufficient. Evaluate maintained libraries for multiple
+    listeners, ordering, disconnection, blocking, result combination and stopping on handled events.
+  - Evaluate standalone Asio for websocketpp and `llprocess.cpp`. Check the SLua editor bridge. Rebuild COLLADA
+    without Boost.
+  - Leave the Boost.Wave replacement for Anne's decision. Preserve LSL preprocessing and Lua bypass.
+
+### 4.3 Coroutines, then parallel work
+
+- [ ] Document launch and resume order, suspension points, thread affinity, cancellation, timeouts, error
+  propagation and shutdown. Review
+  [the earlier coroutine work](https://github.com/anne-skydancer/vulkanstorm/blob/0728ba78d2835e4ab89245d80c3226974ec7fe88/doc/clean/plan.md#coroutines-decided-2026-11-26)
+  (#615–617) and its ordering tests. The custom executor on `release-clean` changes two scheduling cases. Its
+  adoption requires a separate decision.
+- [ ] Evaluate maintained execution libraries and the existing viewer queues. Replace Boost.Fiber and Boost.Context
+  only after validating required behaviour. Verify no remaining Boost includes, linked libraries, packages or
+  transitive dependencies on either platform.
+- [ ] Profile existing workers and main-thread waits. Select independent CPU work by measured benefit. Bound
+  producers, queues and consumers together. Define who owns each input and where results are applied. Reject stale
+  results after outfit changes, teleports and shutdown. Check fairness, memory, scene completion and frame times
+  under load.
+- [ ] Evaluate SIMD on measured hotspots. Verify output and profile under the supported CPU and floating-point
+  settings.
+
+### 4.4 Slang and OpenGL 4.6 Core
+
+- [ ] **Survey early.** Inventory GL calls inside and outside `llrender`, contexts, passes, shader stages, variants,
+  shared functions and C++-generated snippets. Check Slang feasibility on UI, skinned avatars, indexed textures,
+  deferred PBR, shadows and shared shader code. Decide variant generation at build time or runtime, staffing and
+  cost, and whether late occlusion results should be treated as visible without waiting or use conditional
+  rendering.
+- [ ] **Establish the floor.** Start the separate GL work in `llrender`. Agree the exact deletion list first.
+  Require OpenGL 4.6 Core or newer on both platforms. Fail clearly on unsupported contexts. Remove compatibility
+  contexts, Intel's 3.3 downgrade, old feature masks, the version ladder in `llgl.cpp`, GL3 retries, the
+  `glVertexAttribPointer` fallback and dead terrain paths `renderFull4TU` and `renderFull2TU`.
+- [ ] **Convert one shader at a time.** Capture and profile the original. Author every stage, function and variant
+  in Slang. Generate GLSL 4.60 for OpenGL and later SPIR-V for Vulkan from the same sources. Treat generated files
+  as compiler output. Test each shader in isolation and every complete program that uses it. Switch a program only
+  when all stages pass together.
+- [ ] **No hybrid programs or handwritten GLSL fallback.** No injected snippets or mixed stages. Remove old code at
+  its last caller. Verify complete regeneration, interfaces, bindings and buffer layouts on Windows and Linux.
+  Report the exact shader, variant, stage and compiler or driver diagnostic on failure.
+- [ ] **Require exact output.** Replay identical inputs, settings, camera, animation time, random seeds and frame
+  history on the same GPU and driver per platform. Compare every written target and buffer, depth and final image.
+  Any difference blocks acceptance. Retain references as test data only. Compare compile and link times, first-use
+  stalls, GPU time per program, variant and pass, and memory.
+- [ ] **Modernise every GL operation.** Follow wrappers to the calls they issue. Remove redundant setup, binds,
+  state restoration, uploads and calculations. Migrate callers and delete the superseded path together. Make
+  resource ownership, transfers and synchronisation explicit. Use `GL_ARB_bindless_texture` when supported by the
+  active context and entry points, otherwise use Core multi-bind. Keep the choice in shared binding code and the
+  matching shader interface. Test both.
+- [ ] **Reduce memory without sacrificing quality.** Compare peak and steady RAM and GPU memory, allocations versus
+  residency, mip levels, meshes, targets, uploads, temporary copies and retention after repeated visits. Label
+  estimates. Report MiB saved, frame and loading costs after each change. Match texture resolution, mesh detail,
+  draw distance, lighting and shadows. Recheck moving avatars, attachments, sky and build scenes.
+
+**Finish** with a qualified, maintainable C++20 viewer on Windows and Linux, free of Boost, with bounded workloads,
+Slang sources and a modern OpenGL renderer. Record outstanding exceptions explicitly.
+
+## 5. Advance
+
+- [ ] **Mesh stores.** Investigate feasibility during the renderer survey. Keep one mesh in local coordinates with
+  separate placement, appearance, pose and draw order. Review the failed attempts #710 and #711, dropped 2026-12-22.
+  Use Aurora as a clean-room design reference only. Assess speed, fidelity, correctness and stress behaviour.
+  Qualify one implementation through `llrender`.
+- [ ] **Renderer improvements.** Preserve approved work on VSM, lighting, the night sky and volumetric clouds.
+  Qualify further changes individually against the modernised viewer.
+- [ ] **Rust.** Once C++ and OpenGL are clean, performant and qualified, start a fresh product line from the release
+  tip. Preserve contracts, test cases and performance baselines. The former `vkstorm-rust` and `vkstorm-core-rust`
+  lines were archived at `archive/vkstorm-rust/2026-11-18` and `ffi-v0.5.4`.
+- [ ] **Vulkan.** After the Rust port, start `vkstorm-vulkan` from the release tip in line with the
+  [agreed sequence](doc/vulkan/direction-2026-10-29.md). Generate SPIR-V from the same Slang sources and measure
+  image parity, latency, throughput, memory and recovery against the qualified OpenGL viewer.
