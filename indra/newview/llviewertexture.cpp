@@ -2114,14 +2114,14 @@ bool LLViewerFetchedTexture::processFetchResults(S32& desired_discard, S32 curre
         if ((decode_priority > 0) && no_data)
         {
             // We finished but received no data
-            // <Vulkanstorm> A retry cannot help when the server says the asset is not there (404) or when the failure
-            // is not the network's: the data arrived and did not decode (the fetcher retries a failed decode of cached
-            // data once), or it cannot arrive (a blacklisted asset, a local file). Server bakes keep the fetcher's own
-            // retries, and map tiles their old rule (an empty region has no tile, and says so with an HTTP error).
-            // Any other failure (an HTTP error such as 403 or 503, a time-out, an empty or broken reply, an aborted
-            // request) is retried after 1, 2 and 4 s (lltexturefetchpolicy.h).
+            // Match Firestorm on a refused ordinary texture. End this fetch on the first 403,
+            // keeping any existing detail. Refresh Textures can still request the asset again.
+            // Server bakes and map tiles keep their own rules. Transient errors such as 503
+            // and timeouts still use the bounded retry schedule in lltexturefetchpolicy.h.
+            static const LLCore::HttpStatus http_forbidden(HTTP_FORBIDDEN);
             static const LLCore::HttpStatus http_not_found(HTTP_NOT_FOUND);
             bool final_failure = mLastHttpGetStatus == http_not_found
+                                 || (getFTType() == FTT_DEFAULT && mLastHttpGetStatus == http_forbidden)
                                  || getFTType() == FTT_LOCAL_FILE
                                  || getFTType() == FTT_SERVER_BAKE
                                  || getFTType() == FTT_MAP_TILE
