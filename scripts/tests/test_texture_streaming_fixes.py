@@ -8,9 +8,9 @@ indra/newview/tests/lltexturefetchpolicy_test.cpp).
   lift the hold and the wait.
 - Every fetch that ends without data has its finished worker deleted at once, whatever the priority, so that a
   later request (a retry, a texture back on screen) is not refused on it.
-- A failure a retry cannot fix (a 404 or a failure that is not the network's: a failed decode, a blacklisted
-  asset, a local file; server bakes and map tiles keep their own rules) marks a texture's first fetch missing and
-  holds a refinement at once; any other failure gets the retries first.
+- An ordinary texture 403, a 404, a failed decode, a blacklisted asset or a local file ends the fetch
+  immediately. The viewer marks a first fetch missing or keeps the current detail on a refinement.
+  Server bakes and map tiles keep their own rules. Transient failures still get bounded retries.
 - A fetch worker whose request for more data failed decodes the data it holds only when that data reaches the
   requested level (LLTextureFetchPolicy::decodeAfterFailedRequest); otherwise the fetch ends without data
   ("fail harder"), so the texture's bounded retry applies, instead of the worker decoding that data again and
@@ -132,6 +132,15 @@ class FetchRetry(unittest.TestCase):
 
 class FinalFailures(unittest.TestCase):
     FIRST_FETCH_RETRY = 'if (!final_failure && mFetchRetry.onFailure(sCurrentTime))'
+
+    def test_ordinary_texture_403_stops_before_either_retry_path(self):
+        block = code(no_data_block())
+        self.assertIn('static const LLCore::HttpStatus http_forbidden(HTTP_FORBIDDEN);', block)
+        decision = block[block.index('bool final_failure ='):block.index('if (!final_failure)')]
+        self.assertIn('|| (getFTType() == FTT_DEFAULT && mLastHttpGetStatus == http_forbidden)', decision)
+        self.assertEqual(decision.count('mLastHttpGetStatus'), 2)
+        self.assertLess(block.index(decision), block.index(self.FIRST_FETCH_RETRY))
+        self.assertLess(block.index(decision), block.index(HOLD))
 
     def test_the_causes_a_retry_cannot_fix(self):
         block = no_data_block()

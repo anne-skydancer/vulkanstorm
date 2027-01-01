@@ -7,11 +7,10 @@
 // LLViewerFetchedTexture: updateFetch makes no request while the texture is at or below mMinDiscardLevel or
 // while a retry waits (FetchRetry::mayRequest); processFetchResults retries a failed refinement after 1, 2
 // and 4 s and holds the texture at its level (mMinDiscardLevel) only when the third retry fails too, or at
-// once for a failure a retry cannot fix (a 404, data that did not decode, data that cannot arrive); good
-// data and Refresh Textures (clearFetchedResults) start over.
-// A texture with no data yet whose fetch ends without data: a failure that may pass (an HTTP error other
-// than 404, a time-out, an empty reply, an abort) gets the same retries and marks the asset missing when they
-// are spent; a 404 or a failure that is not the network's marks it missing at once, as every failure did.
+// once for a final failure. Good data and Refresh Textures (clearFetchedResults) start over.
+// First fetches use the same retry schedule for transient errors. Final failures, including an ordinary
+// texture 403 or a 404, mark the asset missing immediately. The viewer classifies the failure in
+// processFetchResults. The source checks in test_texture_streaming_fixes.py cover that decision.
 // A fetch worker whose request for more data fails decodes the data it holds only when that data reaches the
 // requested level (decodeAfterFailedRequest); otherwise the fetch ends without data, so a refinement whose
 // request keeps failing sends four requests in about 7 s and is then held, instead of sending its request
@@ -79,8 +78,7 @@ namespace
             return retry.mayRequest(now);
         }
 
-        // processFetchResults: the refinement ended without data; a final failure (a 404, data that did not
-        // decode, data that cannot arrive) holds the texture at once
+        // A final refinement failure holds the texture at its current level immediately.
         void failed(float now, bool final_failure = false)
         {
             if (final_failure || !retry.onFailure(now))
@@ -138,7 +136,7 @@ namespace
 
     void test_final_refinement_failure_holds_at_once()
     {
-        // a 404 or data that did not decode: retrying would download the same range again for nothing
+        // A refusal preserves the existing image without scheduling another range request.
         Texture t;
         t.failed(100.f, true);
         check(t.min_discard == 4 && t.retry.mFailures == 0, "a final failure holds the texture at once, without a retry");
@@ -191,8 +189,7 @@ namespace
         check(waiting.requests(50.f), "Refresh Textures ends a retry wait");
     }
 
-    // A texture with no data yet: processFetchResults marks it missing (setIsMissingAsset) at once for a 404
-    // or a failure that is not the network's, and otherwise when the retries are spent
+    // Without an image, the first final failure or the last transient failure marks it missing.
     struct FirstFetch
     {
         bool missing = false;   // mIsMissingAsset: updateFetch makes no request
@@ -236,17 +233,24 @@ namespace
 
     void test_first_fetch()
     {
-        // the owner's persistent 403s: the first fetch and three retries over about 7 s, then missing, never more
+        // A persistent transient error still gets the first fetch and three retries over about 7 s.
         FirstFetch persistent;
         float when = 0.f;
         const int fetches = failEveryFetch(persistent, false, 0.f, 0.25f, 3600.f, when);
         check(fetches == 4, "a failure that may pass gets the first fetch and three retries");
         check(persistent.missing && when >= 7.f && when < 7.5f, "then the asset is missing, about 7 s after the first fetch");
 
-        // a 404, or the data did not decode (or cannot arrive): missing at the first failure, as before
-        FirstFetch not_found;
-        check(failEveryFetch(not_found, true, 0.f, 0.25f, 3600.f, when) == 1 && not_found.missing && when == 0.f,
-              "a 404 or a failure that is not the network's marks the asset missing at once");
+        FirstFetch refused;
+        check(failEveryFetch(refused, true, 0.f, 0.25f, 3600.f, when) == 1 && refused.missing && when == 0.f,
+              "a final failure marks the asset missing after one request");
+        check(refused.retry.mFailures == 0 && !refused.requests(3600.f), "no retry is scheduled after a refusal");
+
+        FirstFetch mixed;
+        mixed.failed(0.f, false);
+        check(mixed.requests(1.f), "a transient failure allows the first retry");
+        mixed.failed(1.f, true);
+        check(mixed.missing && mixed.retry.mFailures == 1 && !mixed.requests(3600.f),
+              "a refusal during backoff stops all remaining retries");
 
         // a transient failure (a 503, a time-out): the retry brings the data
         FirstFetch transient;

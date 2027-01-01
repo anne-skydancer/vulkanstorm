@@ -83,8 +83,8 @@ namespace LLTextureFetchPolicy
     }
 
     // Fetches in a row that end without data are retried after 1, 2 and 4 s. When the third retry
-    // fails too, or at once for a failure a retry cannot fix (a 404, data that did not decode, data
-    // that cannot arrive; the caller stops then without calling onFailure), a texture with data stops
+    // fails too, or immediately for a final failure (including an ordinary texture 403 or a 404,
+    // for which the caller skips onFailure), a texture with data stops
     // where it is (the caller sets mMinDiscardLevel) and a texture with no data yet is marked missing
     // (setIsMissingAsset), as both used to at the first failure. Good data and Refresh Textures start
     // over (reset).
